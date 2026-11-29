@@ -10,6 +10,8 @@ import '../../components/organisms/group_list_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/theme/smooth_page_route.dart';
+import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
+import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../models/group_models.dart';
 import 'create_group_screen.dart';
 import 'group_details_screen.dart';
@@ -17,18 +19,28 @@ import 'group_sheets.dart';
 
 /// 05.01 Groups list, opened from the Groups item in the bottom nav.
 class GroupsListScreen extends StatefulWidget {
-  const GroupsListScreen({super.key});
+  const GroupsListScreen({
+    super.key,
+    this.selectGroupForTrip = false,
+    this.initialGroups,
+    this.initialDetails = const {},
+  });
+
+  final bool selectGroupForTrip;
+  final List<GroupSummary>? initialGroups;
+  final Map<String, GroupDetails> initialDetails;
 
   @override
   State<GroupsListScreen> createState() => _GroupsListScreenState();
 }
 
 class _GroupsListScreenState extends State<GroupsListScreen> {
-  final List<GroupSummary> _groups = GroupSummary.sampleList();
+  late final List<GroupSummary> _groups =
+      widget.initialGroups?.toList() ?? GroupSummary.sampleList();
 
   /// Groups created or joined in this session, so their details survive
   /// reopening.
-  final Map<String, GroupDetails> _created = {};
+  late final Map<String, GroupDetails> _created = {...widget.initialDetails};
   GroupFilter _filter = const GroupFilter();
   String _query = '';
 
@@ -47,9 +59,53 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   void _openGroup(GroupSummary group) {
     final details =
         _created[group.id] ?? GroupDetails.sample(group.name, role: group.role);
+    if (widget.selectGroupForTrip) {
+      _planTrip(details);
+      return;
+    }
     Navigator.of(
       context,
     ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+  }
+
+  void _pickTripGroup() {
+    Navigator.of(context).push(
+      SmoothPageRoute(
+        page: GroupsListScreen(
+          selectGroupForTrip: true,
+          initialGroups: _groups,
+          initialDetails: _created,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _planTrip(GroupDetails group) async {
+    final result = await Navigator.of(context).push<CreateTripResult>(
+      SmoothPageRoute(page: CreateTripScreen(group: group)),
+    );
+    if (!mounted || result == null) return;
+    final navigator = Navigator.of(context);
+    navigator.pushReplacement(
+      SmoothPageRoute(
+        page: GroupDetailsScreen(
+          group: group.withTrip(result.trip),
+          focusedTripId: result.trip.id,
+        ),
+      ),
+    );
+    if (result.action == TripReadyAction.planItinerary) {
+      final trip = result.trip;
+      navigator.push(
+        SmoothPageRoute(
+          page: ItineraryScreen(
+            tripId: trip.id,
+            destination: trip.location,
+            tripDays: trip.days,
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _createGroup() async {
@@ -108,10 +164,12 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: AppMainTopBar(
-        onNotificationTap: () =>
-            Navigator.of(context).pushNamed(AppRoutes.notifications),
-      ),
+      appBar: widget.selectGroupForTrip
+          ? AppBar(title: const Text('Choose a group'))
+          : AppMainTopBar(
+              onNotificationTap: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.notifications),
+            ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
         children: [
@@ -121,38 +179,39 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             onFilterTap: _openFilter,
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  text: 'Create Group',
-                  borderRadius: 16,
-                  customHeight: 50,
-                  iconLeading: const Icon(
-                    Iconsax.people,
-                    size: 18,
-                    color: AppColors.white,
+          if (!widget.selectGroupForTrip)
+            Row(
+              children: [
+                Expanded(
+                  child: AppButton(
+                    text: 'Create Group',
+                    borderRadius: 16,
+                    customHeight: 50,
+                    iconLeading: const Icon(
+                      Iconsax.people,
+                      size: 18,
+                      color: AppColors.white,
+                    ),
+                    onPressed: _createGroup,
                   ),
-                  onPressed: _createGroup,
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppButton(
-                  text: 'Join with Code',
-                  variant: AppButtonVariant.secondary,
-                  borderRadius: 16,
-                  customHeight: 50,
-                  iconLeading: const Icon(
-                    Iconsax.key,
-                    size: 18,
-                    color: AppColors.secondaryDark,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AppButton(
+                    text: 'Join with Code',
+                    variant: AppButtonVariant.secondary,
+                    borderRadius: 16,
+                    customHeight: 50,
+                    iconLeading: const Icon(
+                      Iconsax.key,
+                      size: 18,
+                      color: AppColors.secondaryDark,
+                    ),
+                    onPressed: _joinWithCode,
                   ),
-                  onPressed: _joinWithCode,
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 22),
           if (groups.isEmpty)
             Padding(
@@ -176,61 +235,45 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
               ),
         ],
       ),
-      floatingActionButton: Semantics(
-        button: true,
-        container: true,
-        label: 'Group invitations',
-        excludeSemantics: true,
-        onTap: () => _showMessage('Group invitations are coming soon'),
-        child: GestureDetector(
-          onTap: () => _showMessage('Group invitations are coming soon'),
-          child: Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: AppColors.primaryNavy,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.secondaryDark, width: 2),
-              boxShadow: const [
-                BoxShadow(
-                  color: AppColors.secondaryDark,
-                  offset: Offset(0, 4),
-                  blurRadius: 0,
-                ),
-              ],
-            ),
-            child: const Icon(Iconsax.sms, color: AppColors.white, size: 24),
-          ),
-        ),
-      ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 3,
-        onTabSelected: (index) {
-          switch (index) {
-            case 0:
-              Navigator.of(context).popUntil((route) => route.isFirst);
-            case 1:
-              Navigator.of(context).push(
-                SmoothPageRoute(
-                  page: GroupDetailsScreen(
-                    group: GroupDetails.sample('The Group'),
+      floatingActionButton: widget.selectGroupForTrip
+          ? null
+          : Semantics(
+              button: true,
+              container: true,
+              label: 'Group invitations',
+              excludeSemantics: true,
+              onTap: () => _showMessage('Group invitations are coming soon'),
+              child: GestureDetector(
+                onTap: () => _showMessage('Group invitations are coming soon'),
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryNavy,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.secondaryDark,
+                      width: 2,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: AppColors.secondaryDark,
+                        offset: Offset(0, 4),
+                        blurRadius: 0,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Iconsax.sms,
+                    color: AppColors.white,
+                    size: 24,
                   ),
                 ),
-              );
-            case 3:
-              break;
-            default:
-              const destinations = [
-                'Home',
-                'Trips',
-                'Create trip',
-                'Groups',
-                'Profile',
-              ];
-              _showMessage('${destinations[index]} tapped');
-          }
-        },
-      ),
+              ),
+            ),
+      bottomNavigationBar: widget.selectGroupForTrip
+          ? null
+          : AppBottomNavigation(currentIndex: 3, onCreateTrip: _pickTripGroup),
     );
   }
 }
