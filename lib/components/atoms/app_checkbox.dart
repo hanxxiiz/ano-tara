@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 
@@ -10,7 +9,7 @@ enum AppCheckboxSize {
 
 /// Checkbox atom matching the Atomic Design specification (Atoms.png):
 /// - Clean white rounded square with 2.0px Ink (#0F0331) border
-/// - Checked state shows an Iconsax tick icon with smooth pop/fade animation
+/// - Checked state shows a bold Ink checkmark with smooth pop/fade animation
 /// - Supports Standard (28x28) and Mini (20x20) visual sizes while ensuring >= 44x44px touch target
 /// - Smooth tactile press feedback
 class AppCheckbox extends StatefulWidget {
@@ -20,6 +19,7 @@ class AppCheckbox extends StatefulWidget {
   final bool isEnabled;
   final AppCheckboxSize size;
   final Color activeBorderColor;
+  final Color activeFillColor;
   final Color checkColor;
 
   const AppCheckbox({
@@ -30,6 +30,7 @@ class AppCheckbox extends StatefulWidget {
     this.isEnabled = true,
     this.size = AppCheckboxSize.standard,
     this.activeBorderColor = AppColors.secondaryDark,
+    this.activeFillColor = AppColors.white,
     this.checkColor = AppColors.secondaryDark,
   });
 
@@ -52,15 +53,13 @@ class _AppCheckboxState extends State<AppCheckbox> {
     setState(() => _isPressed = false);
   }
 
-  Future<void> _handleTapUp(TapUpDetails details) async {
+  void _handleTapUp(TapUpDetails details) {
+    if (!_isPressed) return;
+    setState(() => _isPressed = false);
+  }
+
+  void _handleTap() {
     if (!_canInteract) return;
-    if (!_isPressed) {
-      setState(() => _isPressed = true);
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 90));
-    if (mounted) {
-      setState(() => _isPressed = false);
-    }
     widget.onChanged?.call(!widget.value);
   }
 
@@ -70,18 +69,22 @@ class _AppCheckboxState extends State<AppCheckbox> {
     final double boxSize = isMini ? 20.0 : 28.0;
     const double borderWidth = 2.0;
     final double borderRadius = isMini ? 5.5 : 8.0;
-    final double checkIconSize = isMini ? 14.0 : 18.0;
+    final double checkIconSize = isMini ? 15.0 : 20.0;
 
     final Color borderColor =
         widget.isEnabled ? widget.activeBorderColor : AppColors.shayne;
+    final Color fillColor = _isPressed
+        ? AppColors.primaryNavyLight
+        : (widget.value ? widget.activeFillColor : AppColors.white);
 
     final box = AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       width: boxSize,
       height: boxSize,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: _isPressed ? const Color(0xFFE8EEF5) : AppColors.white,
+        color: fillColor,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
           color: borderColor,
@@ -102,13 +105,11 @@ class _AppCheckboxState extends State<AppCheckbox> {
           );
         },
         child: widget.value
-            ? Center(
+            ? Icon(
+                Icons.check_rounded,
                 key: const ValueKey('checked'),
-                child: Icon(
-                  Iconsax.tick_square,
-                  size: checkIconSize,
-                  color: widget.isEnabled ? widget.checkColor : AppColors.shayne,
-                ),
+                size: checkIconSize,
+                color: widget.isEnabled ? widget.checkColor : AppColors.shayne,
               )
             : const SizedBox.shrink(key: ValueKey('unchecked')),
       ),
@@ -142,6 +143,7 @@ class _AppCheckboxState extends State<AppCheckbox> {
       onTapDown: _canInteract ? _handleTapDown : null,
       onTapUp: _canInteract ? _handleTapUp : null,
       onTapCancel: _canInteract ? _handleTapCancel : null,
+      onTap: _canInteract ? _handleTap : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 44.0, minHeight: 44.0),
         child: AnimatedScale(
