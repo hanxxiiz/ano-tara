@@ -12,6 +12,7 @@ import 'screens/home_screen.dart';
 import 'screens/messages_list_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/onboarding/onboarding_flow.dart';
+import 'screens/view_trip_members_screen.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -49,6 +50,7 @@ class AnoTaraApp extends StatelessWidget {
         AppRoutes.profile: (_) => const ProfileScreen(),
         AppRoutes.subscription: (_) => const SubscriptionScreen(),
         AppRoutes.messages: (_) => const MessagesListScreen(),
+        AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),
       },
     );
   }
