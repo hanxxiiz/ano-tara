@@ -172,26 +172,7 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 3, // Groups tab active matching Figma 05.02
-        onTabSelected: (index) {
-          if (index == 3) return;
-          if (index == 0) {
-            Navigator.of(context).maybePop();
-            return;
-          }
-          const destinations = [
-            'Home',
-            'Trips',
-            'Create trip',
-            'Groups',
-            'Profile',
-          ];
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${destinations[index]} tapped')),
-          );
-        },
-      ),
+      bottomNavigationBar: const AppBottomNavigation(currentIndex: 3),
     );
   }
 }

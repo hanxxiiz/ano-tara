@@ -1,0 +1,420 @@
+import 'package:flutter/material.dart';
+import 'package:iconsax/iconsax.dart';
+
+import '../../../../components/atoms/app_button.dart';
+import '../../../../components/atoms/app_input_field.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_typography.dart';
+import '../../data/place_service.dart';
+import '../widgets/itinerary_entry_widgets.dart';
+import '../widgets/itinerary_map.dart';
+
+/// App bar shared by the itinerary entry screens: back arrow, title, ink rule.
+PreferredSizeWidget itineraryAppBar(
+  BuildContext context,
+  String title, {
+  List<Widget> actions = const [],
+}) {
+  return AppBar(
+    backgroundColor: AppColors.background,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    titleSpacing: 0,
+    leading: IconButton(
+      tooltip: 'Back',
+      icon: const Icon(Iconsax.arrow_left, color: AppColors.secondaryDark),
+      onPressed: () => Navigator.of(context).maybePop(),
+    ),
+    title: Text(
+      title,
+      style: AppTypography.h3.copyWith(color: AppColors.secondaryDark),
+    ),
+    actions: actions,
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: Divider(height: 1, thickness: 1, color: AppColors.secondaryDark),
+    ),
+  );
+}
+
+/// Pops with the confirmed [PlaceResult], or `null` if the user backs out.
+class LocationSearchScreen extends StatefulWidget {
+  final String destination;
+  final PlaceService? placeService;
+
+  const LocationSearchScreen({
+    super.key,
+    required this.destination,
+    this.placeService,
+  });
+
+  @override
+  State<LocationSearchScreen> createState() => _LocationSearchScreenState();
+}
+
+class _LocationSearchScreenState extends State<LocationSearchScreen> {
+  late final PlaceService _service = widget.placeService ?? defaultPlaceService;
+  final _query = TextEditingController();
+  List<PlaceResult> _topPicks = const [];
+  List<PlaceResult> _results = const [];
+  PlaceResult? _selected;
+  int _searchToken = 0;
+
+  bool get _searching => _query.text.trim().isNotEmpty;
+  List<PlaceResult> get _shown => _searching ? _results : _topPicks;
+
+  @override
+  void initState() {
+    super.initState();
+    _service.topPicks(widget.destination).then((picks) {
+      if (mounted) setState(() => _topPicks = picks);
+    });
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onQueryChanged(String text) async {
+    final token = ++_searchToken;
+    setState(() => _selected = null);
+    final results = await _service.search(widget.destination, text);
+    if (!mounted || token != _searchToken) return;
+    setState(() => _results = results);
+  }
+
+  void _select(PlaceResult place) {
+    FocusScope.of(context).unfocus();
+    setState(() => _selected = place);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final center = _service.centerFor(widget.destination);
+    final selected = _selected;
+    final pins = [
+      for (final p in selected == null ? _shown : [selected])
+        if (p.hasCoordinates)
+          ItineraryMapPin(
+            id: p.id,
+            latitude: p.latitude!,
+            longitude: p.longitude!,
+            label: p.name,
+          ),
+    ];
+
+    return PopScope(
+      // Back from "Selected Location" returns to the list first.
+      canPop: selected == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _selected = null);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: itineraryAppBar(context, 'Add Entry'),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: ItineraryMap(
+                // Re-center when switching between the list and a place.
+                key: ValueKey(selected?.id ?? 'list'),
+                centerLatitude: selected?.latitude ?? center.latitude,
+                centerLongitude: selected?.longitude ?? center.longitude,
+                zoom: selected?.hasCoordinates == true ? 16 : 13,
+                highlightedId: selected?.id,
+                pins: pins,
+                onPinTap: selected != null
+                    ? null
+                    : (pin) => _select(_shown.firstWhere((p) => p.id == pin.id)),
+              ),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              top: 16,
+              child: _SearchBar(
+                controller: _query,
+                hint: 'Search for a place...',
+                onChanged: _onQueryChanged,
+                onClear: () {
+                  _query.clear();
+                  _onQueryChanged('');
+                },
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: selected == null
+                  ? _buildListSheet(context)
+                  : _buildSelectedSheet(selected),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListSheet(BuildContext context) {
+    final shown = _shown;
+    final typed = _query.text.trim();
+    final maxHeight = MediaQuery.of(context).size.height * 0.5;
+
+    return MapBottomSheet(
+      title: _searching ? 'Results' : 'Top Picks Nearby',
+      maxHeight: maxHeight,
+      scrollable: true,
+      children: [
+        for (final place in shown) ...[
+          PlaceCard(
+            name: place.name,
+            address: place.address,
+            rating: place.rating,
+            onTap: () => _select(place),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_searching && shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'No places match "$typed" near ${widget.destination}.',
+              style: AppTypography.bodySmall.copyWith(color: AppColors.slate),
+            ),
+          ),
+        if (_searching)
+          PlaceCard(
+            name: 'Use "$typed" as the location',
+            address: '',
+            icon: Iconsax.edit_25,
+            onTap: () => Navigator.of(context).pop(PlaceResult.custom(typed)),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSelectedSheet(PlaceResult place) {
+    return MapBottomSheet(
+      title: 'Selected Location',
+      children: [
+        PlaceCard(
+          name: place.name,
+          address: place.address,
+          rating: place.rating,
+        ),
+        const SizedBox(height: 20),
+        AppButton(
+          text: 'Confirm Location',
+          customHeight: 46,
+          borderRadius: 14,
+          onPressed: () => Navigator.of(context).pop(place),
+        ),
+        const SizedBox(height: 12),
+        AppButton(
+          text: 'Cancel',
+          variant: AppButtonVariant.secondary,
+          customHeight: 46,
+          borderRadius: 14,
+          onPressed: () => setState(() => _selected = null),
+        ),
+      ],
+    );
+  }
+}
+
+/// Rounded search field floating over the map.
+class _SearchBar extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  const _SearchBar({
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(15),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 4),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) => AppInputField(
+          controller: controller,
+          hint: hint,
+          borderRadius: 15,
+          prefixIcon: const Icon(
+            Iconsax.search_normal_1,
+            size: 18,
+            color: AppColors.secondaryDark,
+          ),
+          suffixIcon: value.text.trim().isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: AppColors.secondaryDark,
+                  ),
+                  onPressed: onClear,
+                ),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+/// White sheet docked to the bottom of the map screens: drag handle,
+/// title, then [children].
+class MapBottomSheet extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  final double? maxHeight;
+
+  /// Scroll [children] when they don't fit in [maxHeight].
+  final bool scrollable;
+
+  const MapBottomSheet({
+    super.key,
+    required this.title,
+    required this.children,
+    this.maxHeight,
+    this.scrollable = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(maxHeight: maxHeight ?? double.infinity),
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(
+          top: BorderSide(color: AppColors.secondaryDark, width: 2),
+          left: BorderSide(color: AppColors.secondaryDark, width: 2),
+          right: BorderSide(color: AppColors.secondaryDark, width: 2),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 10),
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.secondaryDark,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+            child: Text(
+              title,
+              style: AppTypography.h3.copyWith(
+                color: AppColors.secondaryDark,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Flexible(
+            child: scrollable
+                ? SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + bottomInset),
+                    child: body,
+                  )
+                : Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + bottomInset),
+                    child: body,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// View in Map (07.19): the entry's place on a full-screen map with a
+/// "Location Details" sheet.
+class ViewInMapScreen extends StatelessWidget {
+  final String placeName;
+  final String address;
+  final double latitude;
+  final double longitude;
+  final double? rating;
+
+  final String? entrySummary;
+
+  const ViewInMapScreen({
+    super.key,
+    required this.placeName,
+    required this.address,
+    required this.latitude,
+    required this.longitude,
+    this.rating,
+    this.entrySummary,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: itineraryAppBar(context, 'View in Map'),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: ItineraryMap(
+              centerLatitude: latitude,
+              centerLongitude: longitude,
+              zoom: 16,
+              highlightedId: 'entry',
+              pins: [
+                ItineraryMapPin(
+                  id: 'entry',
+                  latitude: latitude,
+                  longitude: longitude,
+                  label: placeName,
+                ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: MapBottomSheet(
+              title: 'Location Details',
+              children: [
+                PlaceCard(name: placeName, address: address, rating: rating),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
