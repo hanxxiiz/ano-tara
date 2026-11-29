@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
+import '../../../../components/atoms/app_icon.dart';
 import '../../../../components/atoms/app_input_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -37,11 +38,6 @@ PreferredSizeWidget itineraryAppBar(
   );
 }
 
-/// Add Entry → location picker (07.17 – 07.18).
-///
-/// Full-screen map with a search bar on top and a bottom sheet listing
-/// "Top Picks Nearby" (or search results). Tapping a place switches the
-/// sheet to "Selected Location" with Confirm Location / Cancel.
 /// Pops with the confirmed [PlaceResult], or `null` if the user backs out.
 class LocationSearchScreen extends StatefulWidget {
   final String destination;
@@ -374,7 +370,6 @@ class ViewInMapScreen extends StatelessWidget {
   final double longitude;
   final double? rating;
 
-  /// e.g. "Eat at Jollibee". Kept for callers; not shown in the design.
   final String? entrySummary;
 
   const ViewInMapScreen({

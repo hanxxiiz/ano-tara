@@ -65,6 +65,8 @@ class GroupTrip {
   final DateTime endDate;
   final TripStatus status;
   final List<String> memberNames;
+  final String meetingPlace;
+  final String description;
 
   const GroupTrip({
     required this.id,
@@ -74,7 +76,40 @@ class GroupTrip {
     required this.endDate,
     required this.status,
     this.memberNames = const [],
+    this.meetingPlace = '',
+    this.description = '',
   });
+
+  GroupTrip copyWith({
+    String? title,
+    String? location,
+    DateTime? startDate,
+    DateTime? endDate,
+    TripStatus? status,
+    List<String>? memberNames,
+    String? meetingPlace,
+    String? description,
+  }) => GroupTrip(
+    id: id,
+    title: title ?? this.title,
+    location: location ?? this.location,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate ?? this.endDate,
+    status: status ?? this.status,
+    memberNames: memberNames ?? this.memberNames,
+    meetingPlace: meetingPlace ?? this.meetingPlace,
+    description: description ?? this.description,
+  );
+
+  /// Calendar dates for Day 1…N (at least one day).
+  List<DateTime> get days {
+    final start = dateOnly(startDate);
+    final count = dateOnly(endDate).difference(start).inDays + 1;
+    return [
+      for (var i = 0; i < (count < 1 ? 1 : count); i++)
+        DateTime(start.year, start.month, start.day + i),
+    ];
+  }
 
   String get dateRange => '${_formatDay(startDate)} - ${_formatDay(endDate)}';
 
@@ -118,6 +153,14 @@ extension MemberSortLabel on MemberSort {
 }
 
 class GroupMember {
+  static final me = GroupMember(
+    id: 'me',
+    name: 'You',
+    handle: '@you',
+    addedAt: DateTime(2026, 1, 1),
+    isCurrentUser: true,
+  );
+
   final String id;
   final String name;
   final String handle;
@@ -126,14 +169,6 @@ class GroupMember {
   /// When the member joined, or was invited if still pending.
   final DateTime addedAt;
   final bool isCurrentUser;
-
-  static final me = GroupMember(
-    id: 'me',
-    name: 'You',
-    handle: '@you',
-    addedAt: DateTime(2026, 1, 1),
-    isCurrentUser: true,
-  );
 
   const GroupMember({
     required this.id,
@@ -285,6 +320,23 @@ class GroupDetails {
     return ranked.take(count).toList();
   }
 
+  int freeDaysFor(GroupMember member, DateTime start, DateTime end) {
+    final first = dateOnly(start);
+    final last = dateOnly(end);
+    if (last.isBefore(first)) return 0;
+
+    final available = availability[member.id] ?? const <DateTime>{};
+    var count = 0;
+    for (
+      var day = first;
+      !day.isAfter(last);
+      day = DateTime(day.year, day.month, day.day + 1)
+    ) {
+      if (available.contains(day)) count++;
+    }
+    return count;
+  }
+
   GroupDetails withMyAvailability(Set<DateTime> dates) {
     final me = currentUser;
     if (me == null) return this;
@@ -305,6 +357,7 @@ class GroupDetails {
     String? description,
     String? inviteCode,
     List<GroupMember>? members,
+    List<GroupTrip>? trips,
     Map<String, Set<DateTime>>? availability,
   }) => GroupDetails(
     id: id,
@@ -313,9 +366,20 @@ class GroupDetails {
     inviteCode: inviteCode ?? this.inviteCode,
     currentUserRole: currentUserRole,
     members: members ?? this.members,
-    trips: trips,
+    trips: trips ?? this.trips,
     availability: availability ?? this.availability,
   );
+
+  GroupDetails withTrip(GroupTrip trip) {
+    final updatedTrips = [...trips];
+    final index = updatedTrips.indexWhere((existing) => existing.id == trip.id);
+    if (index == -1) {
+      updatedTrips.add(trip);
+    } else {
+      updatedTrips[index] = trip;
+    }
+    return copyWith(trips: updatedTrips);
+  }
 
   /// Adds [people] as pending invitations, skipping anyone already listed.
   GroupDetails withInvited(List<UserProfile> people) {
