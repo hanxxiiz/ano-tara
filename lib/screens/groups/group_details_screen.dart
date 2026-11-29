@@ -210,7 +210,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   Future<void> _editTrip(GroupTrip trip) async {
     final updated = await Navigator.of(context).push<GroupTrip>(
       SmoothPageRoute(
-        page: EditTripScreen(group: _group, trip: trip),
+        page: EditTripScreen.forGroup(group: _group, trip: trip),
       ),
     );
     if (updated == null || !mounted) return;

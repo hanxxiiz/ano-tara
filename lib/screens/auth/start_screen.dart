@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/molecules/floating_messages_button.dart';
 import '../../core/constants/app_colors.dart';
+import '../../features/trips/presentation/screens/trips_list_screen.dart';
 import '../messages_list_screen.dart';
 import 'login_screen.dart';
 import 'sign_up_screen.dart';
@@ -50,6 +51,15 @@ class StartScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 19),
+              // Temporary shortcut button to jump directly to Organizer Trips List & Overview
+              AppButton(
+                text: 'Open Trips (Temp)',
+                customHeight: 50,
+                variant: AppButtonVariant.primaryOrange,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const TripsListScreen()),
+                ),
+              ),
               // TODO: Remove temporary navigation button once Groups tab is wired
               AppButton(
                 text: 'Group Messages & Chat (Temp)',
