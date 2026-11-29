@@ -346,6 +346,10 @@ class _HomeScreenState extends State<HomeScreen> {
             _onGroupTap('The Group');
             return;
           }
+          if (index == 4) {
+            Navigator.of(context).pushNamed(AppRoutes.profile);
+            return;
+          }
           if (index == 3) {
             Navigator.of(
               context,
