@@ -2,14 +2,90 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax/iconsax.dart';
 
+import 'package:anotara/app_routes.dart';
+import 'package:anotara/components/organisms/app_bottom_navigation.dart';
 import 'package:anotara/components/organisms/group_list_card.dart';
+import 'package:anotara/features/profile/presentation/screens/profile_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/create_trip_screen.dart';
 import 'package:anotara/models/group_models.dart';
 import 'package:anotara/screens/groups/create_group_screen.dart';
 import 'package:anotara/screens/groups/group_details_screen.dart';
 import 'package:anotara/screens/groups/groups_list_screen.dart';
+import 'package:anotara/screens/messages_list_screen.dart';
 import 'package:anotara/theme/app_theme.dart';
 
 void main() {
+  final navigationSources = <String, Widget>{
+    'Groups': const GroupsListScreen(),
+    'Group details': GroupDetailsScreen(
+      group: GroupDetails.sample('The Group'),
+    ),
+    'Messages': const MessagesListScreen(initialLoadingDuration: Duration.zero),
+    'Profile': const ProfileScreen(),
+  };
+  const destinations = {
+    'Trips': AppRoutes.trips,
+    'Groups': AppRoutes.groups,
+    'Profile': AppRoutes.profile,
+  };
+
+  Finder navItem(Finder item) =>
+      find.descendant(of: find.byType(AppBottomNavigation), matching: item);
+
+  for (final entry in navigationSources.entries) {
+    testWidgets('Navbar routes from ${entry.key}', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: buildAppTheme(),
+          home: const Scaffold(body: Text('Home destination')),
+          routes: {
+            for (final route in destinations.entries)
+              route.value: (_) => Scaffold(
+                appBar: AppBar(),
+                body: Text('${route.key} destination'),
+              ),
+            AppRoutes.createTrip: (_) =>
+                const GroupsListScreen(selectGroupForTrip: true),
+          },
+        ),
+      );
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => entry.value),
+      );
+      await tester.pumpAndSettle();
+
+      for (final label in destinations.keys) {
+        await tester.tap(navItem(find.text(label)));
+        await tester.pumpAndSettle();
+        expect(find.text('$label destination'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byWidget(entry.value), findsOneWidget);
+      }
+
+      await tester.tap(navItem(find.byIcon(Iconsax.add)));
+      await tester.pumpAndSettle();
+      if (entry.key != 'Group details') {
+        expect(find.text('Choose a group'), findsOneWidget);
+        await tester.tap(find.byType(GroupListCard).first);
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(CreateTripScreen), findsOneWidget);
+
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      if (entry.key != 'Group details') {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(navItem(find.text('Home')));
+      await tester.pumpAndSettle();
+      expect(find.text('Home destination'), findsOneWidget);
+    });
+  }
+
   Future<void> pumpList(WidgetTester tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;

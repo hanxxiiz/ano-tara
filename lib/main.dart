@@ -6,6 +6,9 @@ import 'package:anotara/services/auth_service.dart';
 import 'app_routes.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';
+import 'models/group_models.dart';
+import 'screens/groups/group_details_screen.dart';
+import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
 import 'components/molecules/floating_messages_button.dart';
 import 'screens/messages_list_screen.dart';
@@ -38,6 +41,11 @@ class AnoTaraApp extends StatelessWidget {
       home: const AuthGate(),
       routes: {
         AppRoutes.home: (_) => const HomeScreen(),
+        AppRoutes.trips: (_) =>
+            GroupDetailsScreen(group: GroupDetails.sample('The Group')),
+        AppRoutes.createTrip: (_) =>
+            const GroupsListScreen(selectGroupForTrip: true),
+        AppRoutes.groups: (_) => const GroupsListScreen(),
         AppRoutes.onboarding: (_) => const OnboardingFlow(),
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
@@ -47,4 +55,3 @@ class AnoTaraApp extends StatelessWidget {
     );
   }
 }
-

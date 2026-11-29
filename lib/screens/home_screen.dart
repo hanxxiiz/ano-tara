@@ -16,7 +16,6 @@ import '../components/molecules/action_needed_tile.dart';
 import '../core/theme/smooth_page_route.dart';
 import '../models/group_models.dart';
 import 'groups/group_details_screen.dart';
-import 'groups/groups_list_screen.dart';
 import '../components/molecules/floating_messages_button.dart';
 
 /// Dashboard for group travel planning.
@@ -186,13 +185,9 @@ class _HomeScreenState extends State<HomeScreen> {
                               isFullWidth: false,
                               size: AppButtonSize.small,
                               text: 'Plan a Trip',
-                              onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Plan a Trip tapped'),
-                                  ),
-                                );
-                              },
+                              onPressed: () => Navigator.of(
+                                context,
+                              ).pushNamed(AppRoutes.createTrip),
                             ),
                           ],
                         ),
@@ -275,36 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // =======================================================================
       // G. BOTTOM NAVBAR
       // =======================================================================
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 0,
-        onTabSelected: (index) {
-          if (index == 0) return;
-          if (index == 1) {
-            _onGroupTap('The Group');
-            return;
-          }
-          if (index == 4) {
-            Navigator.of(context).pushNamed(AppRoutes.profile);
-            return;
-          }
-          if (index == 3) {
-            Navigator.of(
-              context,
-            ).push(SmoothPageRoute(page: const GroupsListScreen()));
-            return;
-          }
-          const destinations = [
-            'Home',
-            'Trips',
-            'Create trip',
-            'Groups',
-            'Profile',
-          ];
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${destinations[index]} tapped')),
-          );
-        },
-      ),
+      bottomNavigationBar: const AppBottomNavigation(currentIndex: 0),
     );
   }
 
