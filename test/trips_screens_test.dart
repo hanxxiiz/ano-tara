@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anotara/screens/view_trip_members_screen.dart';
 import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
 import 'package:anotara/features/trips/data/trip_repository.dart';
 import 'package:anotara/features/trips/presentation/screens/edit_trip_screen.dart';
@@ -9,6 +10,26 @@ import 'package:anotara/features/trips/presentation/widgets/filter_trips_sheet.d
 import 'package:anotara/features/trips/presentation/widgets/trip_actions_sheet.dart';
 
 void main() {
+  testWidgets('Members opens View Trip Members for the selected trip', (
+    tester,
+  ) async {
+    final trip = TripRepository.instance.getTripById('seed-trip-1')!;
+    await tester.pumpWidget(
+      MaterialApp(home: TripOverviewScreen(tripId: trip.id)),
+    );
+    final members = find.text('Members');
+    await tester.ensureVisible(members);
+    await tester.tap(members);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ViewTripMembersScreen), findsOneWidget);
+    expect(find.text('Invitation Responses'), findsOneWidget);
+    expect(find.text(trip.members.first.name), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(members, findsOneWidget);
+  });
+
   testWidgets(
     'TripsListScreen renders trips with status pills, searches, and opens Filter Trips sheet',
     (tester) async {

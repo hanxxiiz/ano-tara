@@ -12,4 +12,5 @@ class AppRoutes {
   static const profile = '/profile';
   static const subscription = '/settings/subscription';
   static const messages = '/messages';
+  static const tripMembers = '/trip-members';
 }

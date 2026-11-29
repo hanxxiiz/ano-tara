@@ -5,6 +5,8 @@ import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../../../models/trip_participant.dart';
+import '../../../../screens/view_trip_members_screen.dart';
 import '../../data/trip_repository.dart';
 import '../widgets/trip_actions_sheet.dart';
 import '../widgets/trip_map_banner.dart';
@@ -84,6 +86,36 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
   void _showFeaturePlaceholder(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$feature tapped')),
+    );
+  }
+
+  void _openMembers(TripModel trip) {
+    final participants = [
+      for (final (index, member) in trip.members.indexed)
+        _tripParticipant(trip.id, index, member),
+    ];
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ViewTripMembersScreen(
+          initialParticipants: participants,
+          isOrganizer: trip.isOrganizer,
+        ),
+      ),
+    );
+  }
+
+  TripParticipant _tripParticipant(
+    String tripId,
+    int index,
+    TripMemberModel member,
+  ) {
+    final isOrganizer = member.role.trim().toLowerCase() == 'organizer';
+    return TripParticipant(
+      id: '$tripId:$index',
+      name: member.name,
+      username: '',
+      status: isOrganizer ? TripResponseStatus.going : TripResponseStatus.pending,
+      isOrganizer: isOrganizer,
     );
   }
 
@@ -190,7 +222,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               icon: Iconsax.profile_2user5,
                               iconBg: AppColors.semanticYellow,
                               cardBg: AppColors.white,
-                              onTap: () => _showFeaturePlaceholder('Members'),
+                              onTap: () => _openMembers(trip),
                             ),
                           ),
                           const SizedBox(width: 12),
