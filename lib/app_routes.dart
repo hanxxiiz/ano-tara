@@ -3,8 +3,14 @@ class AppRoutes {
 
   static const welcome = '/';
   static const home = '/home';
+  static const trips = '/trips';
+  static const createTrip = '/trips/create';
+  static const groups = '/groups';
   static const onboarding = '/onboarding';
   static const editPreferences = '/preferences/edit';
   static const notifications = '/notifications';
   static const trips = '/trips';
+  static const profile = '/profile';
+  static const subscription = '/settings/subscription';
+  static const messages = '/messages';
 }
