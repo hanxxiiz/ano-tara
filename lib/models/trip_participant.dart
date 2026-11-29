@@ -72,7 +72,8 @@ class TripParticipant {
     this.isOrganizer = false,
   });
 
-  String get handle => username.startsWith('@') ? username : '@$username';
+  String get handle =>
+      username.isEmpty || username.startsWith('@') ? username : '@$username';
 
   TripParticipant copyWith({
     String? id,
