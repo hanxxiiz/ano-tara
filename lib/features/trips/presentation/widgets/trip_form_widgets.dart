@@ -580,10 +580,10 @@ class _CheckBox extends StatelessWidget {
 
 /// Instruction under the "Who's coming?" heading (08.02).
 const kHoldForAvailabilityHint =
-    'Press and hold a member for 2 seconds to view their availability.';
+    'Press and hold a member to view their availability.';
 
 /// How long a member card must be held to open their availability.
-const kHoldForAvailabilityDuration = Duration(seconds: 2);
+const kHoldForAvailabilityDuration = Duration(milliseconds: 500);
 
 /// Member row on Who's coming. Tap toggles the checkbox; press and hold for
 /// [kHoldForAvailabilityDuration] opens the member's availability.

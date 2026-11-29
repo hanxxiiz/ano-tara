@@ -181,14 +181,6 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
 
   /// 07.11: opens the selected trip's itinerary on its first day.
   void _openItinerary(GroupTrip trip) {
-    final start = DateUtils.dateOnly(trip.startDate);
-    final dayCount =
-        DateUtils.dateOnly(trip.endDate).difference(start).inDays + 1;
-    final days = List<DateTime>.generate(
-      dayCount < 1 ? 1 : dayCount,
-      (i) => DateTime(start.year, start.month, start.day + i),
-    );
-
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ItineraryScreen(

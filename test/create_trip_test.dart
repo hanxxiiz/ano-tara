@@ -164,19 +164,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('participant-elle')));
     await tester.pump();
 
-    // A short press doesn't open availability; holding 2 seconds does,
+    // A short press doesn't open availability; holding 750 ms does,
     // and doesn't toggle the member.
     final carla = find.byKey(const ValueKey('participant-carla'));
     final quick = await tester.startGesture(tester.getCenter(carla));
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 500));
     await quick.cancel();
     await tester.pumpAndSettle();
     expect(find.text('Availability'), findsNothing);
 
     final hold = await tester.startGesture(tester.getCenter(carla));
-    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump(const Duration(milliseconds: 749));
     expect(find.text('Availability'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(milliseconds: 1));
     await hold.up();
     await tester.pumpAndSettle();
     expect(find.text('Availability'), findsOneWidget);

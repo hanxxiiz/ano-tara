@@ -153,6 +153,14 @@ extension MemberSortLabel on MemberSort {
 }
 
 class GroupMember {
+  static final me = GroupMember(
+    id: 'me',
+    name: 'You',
+    handle: '@you',
+    addedAt: DateTime(2026, 1, 1),
+    isCurrentUser: true,
+  );
+
   final String id;
   final String name;
   final String handle;
@@ -312,6 +320,23 @@ class GroupDetails {
     return ranked.take(count).toList();
   }
 
+  int freeDaysFor(GroupMember member, DateTime start, DateTime end) {
+    final first = dateOnly(start);
+    final last = dateOnly(end);
+    if (last.isBefore(first)) return 0;
+
+    final available = availability[member.id] ?? const <DateTime>{};
+    var count = 0;
+    for (
+      var day = first;
+      !day.isAfter(last);
+      day = DateTime(day.year, day.month, day.day + 1)
+    ) {
+      if (available.contains(day)) count++;
+    }
+    return count;
+  }
+
   GroupDetails withMyAvailability(Set<DateTime> dates) {
     final me = currentUser;
     if (me == null) return this;
@@ -341,9 +366,20 @@ class GroupDetails {
     inviteCode: inviteCode ?? this.inviteCode,
     currentUserRole: currentUserRole,
     members: members ?? this.members,
-    trips: trips,
+    trips: trips ?? this.trips,
     availability: availability ?? this.availability,
   );
+
+  GroupDetails withTrip(GroupTrip trip) {
+    final updatedTrips = [...trips];
+    final index = updatedTrips.indexWhere((existing) => existing.id == trip.id);
+    if (index == -1) {
+      updatedTrips.add(trip);
+    } else {
+      updatedTrips[index] = trip;
+    }
+    return copyWith(trips: updatedTrips);
+  }
 
   /// Adds [people] as pending invitations, skipping anyone already listed.
   GroupDetails withInvited(List<UserProfile> people) {
