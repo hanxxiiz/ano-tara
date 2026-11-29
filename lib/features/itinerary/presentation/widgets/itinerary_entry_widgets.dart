@@ -420,20 +420,12 @@ class _TypeCard extends StatelessWidget {
   }
 }
 
-/// Location block on the entry form (07.16).
-///
-/// Empty: dashed box with "No Location Yet" and a yellow "Add" button.
-/// Set: place name, area and rating with a yellow "Change" button.
-/// "View in Map" sits underneath and stays disabled until the place has
-/// map coordinates.
 class EntryLocationCard extends StatelessWidget {
   final String? placeName;
   final String? address;
   final double? rating;
   final VoidCallback onChoose;
 
-  /// `null` disables "View in Map" (no place yet, or a custom place
-  /// without coordinates).
   final VoidCallback? onViewInMap;
 
   const EntryLocationCard({
