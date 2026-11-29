@@ -370,7 +370,7 @@ void main() {
     expect(details.group.name, 'Weekend Wanderers');
     expect(details.group.isOrganizer, isTrue);
     expect(details.group.members.map((m) => m.name), [
-      'Marco Reyes',
+      GroupMember.me.name,
       'Jane Doe',
     ]);
 
