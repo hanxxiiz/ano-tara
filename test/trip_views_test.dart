@@ -173,28 +173,36 @@ void main() {
     expect(find.text('Mark as Settled'), findsNWidgets(2));
     expect(find.text('₱240.00'), findsOneWidget);
 
-    // Edit Expense button is present and navigates to Edit Expense & Edit Split screens
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('edit_expense_button')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    // Top-right Edit button is present in the header and navigates to Edit Expense screen
+    expect(find.byKey(const Key('edit_expense_button')), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
     await tester.tap(find.byKey(const Key('edit_expense_button')));
     await tester.pumpAndSettle();
 
     expect(find.byType(TripEditExpenseScreen), findsOneWidget);
     expect(find.text('Edit Expense'), findsOneWidget);
+    expect(find.text('Expense Details'), findsOneWidget);
+    expect(find.text('Split among'), findsOneWidget);
 
-    // Open Edit Split screen
     await tester.scrollUntilVisible(
-      find.byKey(const Key('edit_split_button')),
+      find.text('Split method'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.byKey(const Key('edit_split_button')));
+    expect(find.text('Split method'), findsOneWidget);
+    expect(find.text('Split Equally'), findsOneWidget);
+    expect(find.text('Custom Split'), findsOneWidget);
+
+    // Switch to Custom Split and verify Assigned & Remaining cards appear
+    await tester.tap(find.text('Custom Split'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TripEditExpenseSplitScreen), findsOneWidget);
-    expect(find.text('Edit Split'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Assigned'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Assigned'), findsOneWidget);
+    expect(find.text('Remaining'), findsOneWidget);
   });
 }

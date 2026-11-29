@@ -270,7 +270,49 @@ class _TripExpenseSettlementsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: const TripSubTopBar(title: 'View Expense Details'),
+      appBar: TripSubTopBar(
+        title: 'View Expense Details',
+        actions: [
+          GestureDetector(
+            key: const Key('edit_expense_button'),
+            onTap: _openEditExpenseScreen,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.semanticYellow,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppColors.secondaryDark,
+                  width: 1.8,
+                ),
+                boxShadow: kTripSmallHardShadow,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.edit_rounded,
+                    color: AppColors.secondaryDark,
+                    size: 14.5,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Edit',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: ListView(
@@ -479,21 +521,6 @@ class _TripExpenseSettlementsScreenState
                   ],
                 ],
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Edit Expense CTA Button
-            AppButton(
-              key: const Key('edit_expense_button'),
-              text: 'Edit Expense',
-              variant: AppButtonVariant.primaryNavy,
-              borderRadius: 16,
-              iconLeading: const Icon(
-                Iconsax.edit_2,
-                color: AppColors.white,
-                size: 18,
-              ),
-              onPressed: _openEditExpenseScreen,
             ),
           ],
         ),

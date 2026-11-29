@@ -462,27 +462,16 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                     const SizedBox(width: 10),
                     GestureDetector(
                       key: const Key('delete_trip_button'),
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _showDeleteTripModal(trip),
-                      child: Tooltip(
+                      child: const Tooltip(
                         message: 'Delete Trip',
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryOrangeLight,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: AppColors.secondaryDark,
-                              width: 1.6,
-                            ),
-                            boxShadow: kTripSmallHardShadow,
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Iconsax.trash,
-                              color: AppColors.primaryOrange,
-                              size: 18,
-                            ),
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(
+                            Iconsax.trash,
+                            color: AppColors.primaryOrange,
+                            size: 24,
                           ),
                         ),
                       ),
