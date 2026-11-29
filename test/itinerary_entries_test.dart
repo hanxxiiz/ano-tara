@@ -48,6 +48,10 @@ void main() {
       .widget<AppButton>(find.byKey(const ValueKey('entry-save')))
       .isDisabled;
 
+  bool viewInMapDisabled(WidgetTester tester) => tester
+      .widget<AppButton>(find.byKey(const ValueKey('entry-view-in-map')))
+      .isDisabled;
+
   Future<void> pickTime(WidgetTester tester, String field) async {
     await tester.tap(find.byKey(ValueKey(field)));
     await tester.pumpAndSettle();
@@ -112,16 +116,29 @@ void main() {
     await tester.pump();
     expect(saveDisabled(tester), isTrue);
 
-    // Location: search → Top Picks Nearby → Confirm Location.
-    await tester.tap(find.text('Add a location'));
+    // No place yet: "View in Map" is shown but disabled.
+    expect(find.text('No Location Yet'), findsOneWidget);
+    expect(viewInMapDisabled(tester), isTrue);
+
+    // Location: Add → Top Picks Nearby → Selected Location → Confirm.
+    await tester.tap(find.bySemanticsLabel('Add location'));
     await tester.pumpAndSettle();
     expect(find.text('Top Picks Nearby'), findsOneWidget);
-    await tester.tap(find.text('Hannah\'s Beach Resort'));
+    await tester.tap(find.bySemanticsLabel('Hannah\'s Beach Resort').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Selected Location'), findsOneWidget);
+
+    // Cancel goes back to the list; picking again re-opens the selection.
+    await tester.tap(find.widgetWithText(AppButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Top Picks Nearby'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Hannah\'s Beach Resort').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppButton, 'Confirm Location'));
     await tester.pumpAndSettle();
     expect(find.text('Hannah\'s Beach Resort'), findsOneWidget);
-    expect(find.text('View in Map'), findsOneWidget);
+    expect(find.bySemanticsLabel('Change location'), findsOneWidget);
+    expect(viewInMapDisabled(tester), isFalse);
     expect(saveDisabled(tester), isTrue);
 
     await tester.enterText(
@@ -188,6 +205,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Previous day'));
     await tester.pumpAndSettle();
     expect(find.text('Day 2 of 3'), findsOneWidget);
+    await settleFonts(tester);
   });
 
   testWidgets('select mode deletes the chosen entries after confirming',
@@ -236,5 +254,6 @@ void main() {
     expect(find.text('Breakfast'), findsNothing);
     expect(find.text('Island hopping'), findsOneWidget);
     expect(find.text('View Itinerary'), findsOneWidget); // left select mode
+    await settleFonts(tester);
   });
 }

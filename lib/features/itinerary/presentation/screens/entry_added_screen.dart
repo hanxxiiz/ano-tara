@@ -6,14 +6,15 @@ import '../../../../components/atoms/app_icon.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../trips/data/trip_repository.dart';
-import '../widgets/itinerary_widgets.dart';
 
 enum EntryAddedAction { viewItinerary, addAnother }
 
-/// "Added to Itinerary!" confirmation after saving a new entry.
-/// Pops with an [EntryAddedAction]; the back gesture means View Itinerary.
+/// "Added to Itinerary!" confirmation after saving a new entry (07.20).
+/// Pops with an [EntryAddedAction]; the back gesture means Review Itinerary.
 class EntryAddedScreen extends StatelessWidget {
   final ItineraryItemModel item;
+
+  /// Day the entry was added to. Kept for callers; not shown in the design.
   final DateTime? date;
 
   const EntryAddedScreen({super.key, required this.item, this.date});
@@ -35,39 +36,31 @@ class EntryAddedScreen extends StatelessWidget {
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
                     child: Column(
                       children: [
                         const AppIcon(
                           Iconsax.verify5,
-                          size: 150,
+                          size: 120,
                           color: AppColors.primaryOrange,
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 28),
                         Text(
                           'Added to Itinerary!',
                           textAlign: TextAlign.center,
                           style: AppTypography.h2.copyWith(
-                            color: AppColors.black,
+                            color: AppColors.secondaryDark,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Your entry was added to Day ${item.dayNumber}'
-                          '${date == null ? '' : ', ${formatItineraryDate(date!)}'}.',
+                          '${item.title} has been added to your plans for '
+                          'the day.',
                           textAlign: TextAlign.center,
                           style: AppTypography.bodyMedium.copyWith(
                             color: AppColors.secondaryDark,
-                            fontWeight: FontWeight.w600,
                           ),
-                        ),
-                        const SizedBox(height: 28),
-                        ItineraryEntryCard(
-                          category: item.category,
-                          title: item.title,
-                          location: item.location,
-                          timeRange: item.timeRange,
                         ),
                       ],
                     ),
@@ -75,27 +68,22 @@ class EntryAddedScreen extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(27, 0, 27, 24),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
                 child: Column(
                   children: [
                     AppButton(
-                      text: 'View Itinerary',
-                      customHeight: 51,
+                      text: 'Add More',
+                      customHeight: 50,
+                      borderRadius: 16,
+                      onPressed: () => finish(EntryAddedAction.addAnother),
+                    ),
+                    const SizedBox(height: 14),
+                    AppButton(
+                      text: 'Review Itinerary',
+                      variant: AppButtonVariant.secondary,
+                      customHeight: 50,
                       borderRadius: 16,
                       onPressed: () => finish(EntryAddedAction.viewItinerary),
-                    ),
-                    const SizedBox(height: 16),
-                    AppButton(
-                      text: 'Add Another',
-                      variant: AppButtonVariant.secondary,
-                      customHeight: 51,
-                      borderRadius: 16,
-                      iconLeading: const Icon(
-                        Iconsax.add,
-                        size: 20,
-                        color: AppColors.secondaryDark,
-                      ),
-                      onPressed: () => finish(EntryAddedAction.addAnother),
                     ),
                   ],
                 ),
