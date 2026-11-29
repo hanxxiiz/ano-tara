@@ -137,15 +137,6 @@ class GroupMember {
   });
 
   bool get isPending => status == MemberStatus.pending;
-
-  /// The signed-in user, until profiles come from Supabase.
-  static final me = GroupMember(
-    id: 'marco',
-    name: 'Marco Reyes',
-    handle: '@marcoreyes',
-    addedAt: DateTime(2026, 1, 4),
-    isCurrentUser: true,
-  );
 }
 
 /// Status filter + sort order chosen in the Filter Members sheet.

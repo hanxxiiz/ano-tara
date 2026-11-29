@@ -102,12 +102,14 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
               SizedBox(
                 height: 125,
                 width: double.infinity,
-                child: Image.network(
-                  widget.imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _buildBeachFallback(),
-                ),
+                child: widget.imageUrl.isEmpty
+                    ? _buildBeachFallback()
+                    : Image.network(
+                        widget.imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            _buildBeachFallback(),
+                      ),
               ),
               Container(
                 height: 1.5,
