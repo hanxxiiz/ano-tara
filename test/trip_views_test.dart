@@ -184,6 +184,58 @@ void main() {
     expect(find.text('Expense Details'), findsOneWidget);
     expect(find.text('Split among'), findsOneWidget);
 
+    // Open Add Members modal and verify expense mockup elements
+    await tester.tap(find.byKey(const Key('split_among_add_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Members'), findsOneWidget);
+    expect(
+      find.text('Choose trip members to include in this expense.'),
+      findsOneWidget,
+    );
+    expect(find.text('Available to add'), findsOneWidget);
+    expect(find.text('0 selected'), findsOneWidget);
+    expect(find.text('Marco Reyes'), findsOneWidget);
+    expect(find.text('@marco.r'), findsOneWidget);
+    expect(find.text('Jessa Cruz'), findsOneWidget);
+    expect(find.text('Nico Tan'), findsOneWidget);
+    expect(
+      find.text('Only members of this trip can be added.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('cancel_add_members_button')), findsOneWidget);
+    expect(find.byKey(const Key('confirm_add_members_button')), findsOneWidget);
+
+    // Focus search field, filter & clear, select Marco Reyes -> "1 selected", then tap Add
+    await tester.tap(find.byKey(const Key('add_members_search_field')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('add_members_search_field')),
+      'Marco',
+    );
+    await tester.pump();
+    expect(find.text('Marco Reyes'), findsOneWidget);
+    expect(find.text('Jessa Cruz'), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('add_members_search_field')),
+      '',
+    );
+    await tester.pump();
+    expect(find.text('Jessa Cruz'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('add_member_tile_trip-mem-marco')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+
+    // Keep search field focused while closing via Add to verify controller stays alive during exit animation
+    await tester.tap(find.byKey(const Key('add_members_search_field')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('confirm_add_members_button')));
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pumpAndSettle();
+
     await tester.scrollUntilVisible(
       find.text('Split method'),
       200,
@@ -192,10 +244,32 @@ void main() {
     expect(find.text('Split method'), findsOneWidget);
     expect(find.text('Split Equally'), findsOneWidget);
     expect(find.text('Custom Split'), findsOneWidget);
+    expect(find.text('Marco Reyes'), findsOneWidget);
 
-    // Switch to Custom Split and verify Assigned & Remaining cards appear
+    // Switch to Custom Split and verify static peso sign + Assigned & Remaining cards
     await tester.tap(find.text('Custom Split'));
     await tester.pumpAndSettle();
+
+    // Static peso prefix exists separately while TextField holds only numeric value
+    expect(
+      find.byKey(const Key('custom_split_peso_prefix_set-1')),
+      findsOneWidget,
+    );
+    final firstSplitField = tester.widget<TextField>(
+      find.byKey(const Key('custom_split_amount_field_set-1')),
+    );
+    expect(firstSplitField.controller?.text, '100.00');
+
+    // Clearing the numeric input keeps the static peso sign intact
+    await tester.enterText(
+      find.byKey(const Key('custom_split_amount_field_set-1')),
+      '',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('custom_split_peso_prefix_set-1')),
+      findsOneWidget,
+    );
 
     await tester.scrollUntilVisible(
       find.text('Assigned'),
@@ -204,5 +278,7 @@ void main() {
     );
     expect(find.text('Assigned'), findsOneWidget);
     expect(find.text('Remaining'), findsOneWidget);
+    expect(find.text('₱500.00'), findsOneWidget);
+    expect(find.text('₱100.00'), findsOneWidget);
   });
 }

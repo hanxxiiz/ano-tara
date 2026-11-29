@@ -107,6 +107,7 @@ class TripItineraryEntry {
 class TripExpenseSettlement {
   final String id;
   final String memberName;
+  final String? username;
   final bool isCurrentUser;
   final bool isPaidAtPurchase;
   final double amount;
@@ -115,6 +116,7 @@ class TripExpenseSettlement {
   const TripExpenseSettlement({
     required this.id,
     required this.memberName,
+    this.username,
     this.isCurrentUser = false,
     this.isPaidAtPurchase = false,
     required this.amount,
@@ -123,6 +125,18 @@ class TripExpenseSettlement {
 
   String get displayName => isCurrentUser ? '$memberName (You)' : memberName;
 
+  String get handle {
+    if (username != null && username!.trim().isNotEmpty) {
+      final trimmed = username!.trim();
+      return trimmed.startsWith('@') ? trimmed : '@$trimmed';
+    }
+    final parts = memberName.trim().toLowerCase().split(RegExp(r'\s+'));
+    if (parts.length >= 2 && parts[1].isNotEmpty) {
+      return '@${parts[0]}.${parts[1][0]}';
+    }
+    return '@${parts.first}';
+  }
+
   String get subtitle {
     if (isPaidAtPurchase) return 'Paid at purchase';
     return isSettled ? 'Payment received' : 'Awaiting payment';
@@ -130,6 +144,7 @@ class TripExpenseSettlement {
 
   TripExpenseSettlement copyWith({
     String? memberName,
+    String? username,
     bool? isCurrentUser,
     bool? isPaidAtPurchase,
     double? amount,
@@ -138,6 +153,7 @@ class TripExpenseSettlement {
     return TripExpenseSettlement(
       id: id,
       memberName: memberName ?? this.memberName,
+      username: username ?? this.username,
       isCurrentUser: isCurrentUser ?? this.isCurrentUser,
       isPaidAtPurchase: isPaidAtPurchase ?? this.isPaidAtPurchase,
       amount: amount ?? this.amount,
@@ -402,30 +418,35 @@ class TripDetailData {
             TripExpenseSettlement(
               id: 'set-1',
               memberName: 'Olivia',
+              username: '@olivia.c',
               amount: 120.00,
               isSettled: false,
             ),
             TripExpenseSettlement(
               id: 'set-2',
               memberName: 'Lizzie',
+              username: '@lizzie.m',
               amount: 120.00,
               isSettled: true,
             ),
             TripExpenseSettlement(
               id: 'set-3',
               memberName: 'Elle',
+              username: '@elle.b',
               amount: 120.00,
               isSettled: false,
             ),
             TripExpenseSettlement(
               id: 'set-4',
               memberName: 'Izzie',
+              username: '@izzie.r',
               amount: 120.00,
               isSettled: false,
             ),
             TripExpenseSettlement(
               id: 'set-5',
               memberName: 'Hannah',
+              username: '@hannah.l',
               isCurrentUser: true,
               isPaidAtPurchase: true,
               amount: 120.00,
@@ -445,30 +466,35 @@ class TripDetailData {
             TripExpenseSettlement(
               id: 'set-6',
               memberName: 'Olivia',
+              username: '@olivia.c',
               amount: 120.00,
               isSettled: false,
             ),
             TripExpenseSettlement(
               id: 'set-7',
               memberName: 'Lizzie',
+              username: '@lizzie.m',
               amount: 120.00,
               isSettled: true,
             ),
             TripExpenseSettlement(
               id: 'set-8',
               memberName: 'Elle',
+              username: '@elle.b',
               amount: 120.00,
               isSettled: false,
             ),
             TripExpenseSettlement(
               id: 'set-9',
               memberName: 'Izzie',
+              username: '@izzie.r',
               amount: 120.00,
               isSettled: false,
             ),
             TripExpenseSettlement(
               id: 'set-10',
               memberName: 'Hannah',
+              username: '@hannah.l',
               isCurrentUser: true,
               isPaidAtPurchase: true,
               amount: 120.00,

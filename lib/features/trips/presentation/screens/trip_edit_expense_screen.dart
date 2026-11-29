@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_avatar.dart';
 import '../../../../components/atoms/app_button.dart';
-import '../../../../components/atoms/app_checkbox.dart';
 import '../../../../components/atoms/app_icon.dart';
 import '../../../../components/atoms/app_input_field.dart';
 import '../../../../components/molecules/app_dropdown_field.dart';
@@ -44,23 +44,57 @@ enum _ExpenseSplitMethod {
   }
 }
 
-/// Edit Expense screen matching Figma 10.05 (Custom Split) and 10.06 (Equal Split):
+/// Edit Expense screen matching Figma 10.05 (Custom Split), 10.06 (Equal Split),
+/// and the Expense "Add Members" modal:
 /// - Expense Details header & subtitle
 /// - Title, Amount, and Paid by fields
 /// - "Split among" circular member avatar row with "+ Add" action
 /// - "Split method" segmented toggle ("Split Equally" vs "Custom Split")
-/// - Yellow-header member split card (read-only equal share vs custom amount inputs)
+/// - Yellow-header member split card (read-only equal share vs custom amount inputs with static ₱ sign)
 /// - Side-by-side Orange "Assigned" & "Remaining" summary cards when Custom Split is active
 /// - Primary Navy CTA + Secondary Cancel CTA + Bottom Navigation Bar
 class TripEditExpenseScreen extends StatefulWidget {
   final TripExpenseItem expense;
   final int totalDays;
+  final List<TripExpenseSettlement>? availableTripMembers;
 
   const TripEditExpenseScreen({
     super.key,
     required this.expense,
     this.totalDays = 3,
+    this.availableTripMembers,
   });
+
+  static const List<TripExpenseSettlement> _defaultExtraTripMembers = [
+    TripExpenseSettlement(
+      id: 'trip-mem-marco',
+      memberName: 'Marco Reyes',
+      username: '@marco.r',
+      amount: 0.0,
+      isSettled: false,
+    ),
+    TripExpenseSettlement(
+      id: 'trip-mem-jessa',
+      memberName: 'Jessa Cruz',
+      username: '@jessa.c',
+      amount: 0.0,
+      isSettled: false,
+    ),
+    TripExpenseSettlement(
+      id: 'trip-mem-nico',
+      memberName: 'Nico Tan',
+      username: '@nico.t',
+      amount: 0.0,
+      isSettled: false,
+    ),
+    TripExpenseSettlement(
+      id: 'trip-mem-louielyn',
+      memberName: 'Louielyn Abella',
+      username: '@blackxswann',
+      amount: 0.0,
+      isSettled: false,
+    ),
+  ];
 
   @override
   State<TripEditExpenseScreen> createState() => _TripEditExpenseScreenState();
@@ -71,6 +105,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
   late final TextEditingController _amountController;
   late String _selectedPayerLabel;
   late List<TripExpenseSettlement> _allMembers;
+  late Set<String> _splitBarMemberIds;
   late Map<String, bool> _includedMap;
   late Map<String, TextEditingController> _customAmountControllers;
   late List<String> _payerDropdownItems;
@@ -89,14 +124,28 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       text: widget.expense.totalAmount.toStringAsFixed(2),
     );
 
-    _allMembers = List<TripExpenseSettlement>.from(widget.expense.settlements);
+    final initialMembers =
+        List<TripExpenseSettlement>.from(widget.expense.settlements);
+    final existingNames =
+        initialMembers.map((m) => m.memberName.toLowerCase()).toSet();
+    final extraPool =
+        widget.availableTripMembers ?? TripEditExpenseScreen._defaultExtraTripMembers;
+    final additionalMembers = extraPool
+        .where((m) => !existingNames.contains(m.memberName.toLowerCase()))
+        .toList();
+
+    _allMembers = [...initialMembers, ...additionalMembers];
+    _splitBarMemberIds = {
+      for (final m in initialMembers.take(4)) m.id,
+    };
     _includedMap = {
-      for (final m in _allMembers) m.id: true,
+      for (final m in initialMembers) m.id: true,
+      for (final m in additionalMembers) m.id: false,
     };
     _customAmountControllers = {
       for (final m in _allMembers)
         m.id: TextEditingController(
-          text: 'P${m.amount.toStringAsFixed(2)}',
+          text: m.amount > 0 ? m.amount.toStringAsFixed(2) : '',
         ),
     };
 
@@ -127,7 +176,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       _selectedPayerLabel = fallbackLabel;
     }
 
-    _isCustomSplit = _detectCustomSplit(_allMembers);
+    _isCustomSplit = _detectCustomSplit(initialMembers);
   }
 
   bool _detectCustomSplit(List<TripExpenseSettlement> list) {
@@ -159,6 +208,9 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
   List<TripExpenseSettlement> get _includedMembers =>
       _allMembers.where((m) => _includedMap[m.id] == true).toList();
 
+  List<TripExpenseSettlement> get _availableToAddMembers =>
+      _allMembers.where((m) => _includedMap[m.id] != true).toList();
+
   double _parseMemberCustomAmount(String memberId) {
     final raw = _customAmountControllers[memberId]?.text ?? '';
     final cleaned = raw
@@ -183,6 +235,14 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
 
   double get _remainingAmount => _parsedTotalAmount - _assignedTotal;
 
+  String _formatPeso(double value) {
+    final normalized = value.abs() < 0.005 ? 0.0 : value;
+    if (normalized < 0) {
+      return '-₱${normalized.abs().toStringAsFixed(2)}';
+    }
+    return '₱${normalized.toStringAsFixed(2)}';
+  }
+
   void _syncEqualControllers(double total) {
     final included = _includedMembers;
     if (included.isEmpty || total <= 0) return;
@@ -194,8 +254,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
           ? double.parse((total - running).toStringAsFixed(2))
           : share;
       running += amt;
-      _customAmountControllers[included[i].id]?.text =
-          'P${amt.toStringAsFixed(2)}';
+      _customAmountControllers[included[i].id]?.text = amt.toStringAsFixed(2);
     }
   }
 
@@ -216,106 +275,33 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
     });
   }
 
-  void _showManageSplitMembersModal() {
-    showModalBottomSheet<void>(
+  void _addSelectedMembers(Set<String> memberIds) {
+    if (memberIds.isEmpty) return;
+    setState(() {
+      for (final id in memberIds) {
+        _includedMap[id] = true;
+        _splitBarMemberIds.add(id);
+      }
+      _splitError = null;
+      if (!_isCustomSplit) {
+        _syncEqualControllers(_parsedTotalAmount);
+      }
+    });
+  }
+
+  Future<void> _showManageSplitMembersModal() async {
+    final selectedIds = await showModalBottomSheet<Set<String>>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              decoration: const BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(
-                  top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-                  left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-                  right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4.5,
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryDark,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Split Among Members',
-                            style: AppTypography.h4.copyWith(
-                              color: AppColors.secondaryDark,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 19,
-                            ),
-                          ),
-                        ),
-                        TripModalCloseButton(
-                          onTap: () => Navigator.of(ctx).pop(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    ..._allMembers.map((member) {
-                      final isChecked = _includedMap[member.id] == true;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            AppCheckbox(
-                              size: AppCheckboxSize.mini,
-                              value: isChecked,
-                              onChanged: (_) {
-                                _toggleMemberInclusion(member);
-                                setModalState(() {});
-                              },
-                            ),
-                            const SizedBox(width: 8),
-                            AppAvatar.singleUser(size: 36),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                member.displayName,
-                                style: AppTypography.titleMedium.copyWith(
-                                  color: AppColors.secondaryDark,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 16),
-                    AppButton(
-                      text: 'Done',
-                      variant: AppButtonVariant.primaryNavy,
-                      borderRadius: 16,
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      useSafeArea: true,
+      builder: (ctx) => _AddExpenseMembersSheet(
+        availableMembers: _availableToAddMembers,
+      ),
     );
+
+    if (!mounted || selectedIds == null || selectedIds.isEmpty) return;
+    _addSelectedMembers(selectedIds);
   }
 
   void _saveChanges() {
@@ -349,7 +335,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
     if (_isCustomSplit && (amount - _assignedTotal).abs() > 0.05) {
       setState(() {
         _splitError =
-            'Custom split amounts must total P${amount.toStringAsFixed(2)}.';
+            'Custom split amounts must total ₱${amount.toStringAsFixed(2)}.';
       });
       return;
     }
@@ -373,8 +359,9 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
           member.copyWith(
             amount: memberAmount,
             isPaidAtPurchase: isPayer,
-            isSettled:
-                isPayer ? true : (member.isPaidAtPurchase ? false : member.isSettled),
+            isSettled: isPayer
+                ? true
+                : (member.isPaidAtPurchase ? false : member.isSettled),
           ),
         );
       }
@@ -386,8 +373,9 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
           member.copyWith(
             amount: memberAmount,
             isPaidAtPurchase: isPayer,
-            isSettled:
-                isPayer ? true : (member.isPaidAtPurchase ? false : member.isSettled),
+            isSettled: isPayer
+                ? true
+                : (member.isPaidAtPurchase ? false : member.isSettled),
           ),
         );
       }
@@ -416,9 +404,9 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
     final equalShare =
         included.isEmpty ? 0.0 : _parsedTotalAmount / included.length;
 
-    // Show up to 4 member avatars in the "Split among" row + 1 orange "+ Add" circle
-    // matching Figma 10.05 & 10.06.
-    final previewMembers = _allMembers.take(4).toList();
+    final previewMembers = _allMembers
+        .where((m) => _splitBarMemberIds.contains(m.id))
+        .toList();
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -507,20 +495,44 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final member in previewMembers)
-                  _SplitAmongMemberToken(
-                    label: member.isCurrentUser ? 'You' : member.memberName,
-                    isIncluded: _includedMap[member.id] == true,
-                    onTap: () => _toggleMemberInclusion(member),
+            if (previewMembers.length <= 4)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (final member in previewMembers)
+                    _SplitAmongMemberToken(
+                      label: member.isCurrentUser
+                          ? 'You'
+                          : member.memberName.split(' ').first,
+                      isIncluded: _includedMap[member.id] == true,
+                      onTap: () => _toggleMemberInclusion(member),
+                    ),
+                  _SplitAmongAddToken(
+                    onTap: _showManageSplitMembersModal,
                   ),
-                _SplitAmongAddToken(
-                  onTap: _showManageSplitMembersModal,
+                ],
+              )
+            else
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final member in previewMembers) ...[
+                      _SplitAmongMemberToken(
+                        label: member.isCurrentUser
+                            ? 'You'
+                            : member.memberName.split(' ').first,
+                        isIncluded: _includedMap[member.id] == true,
+                        onTap: () => _toggleMemberInclusion(member),
+                      ),
+                      const SizedBox(width: 14),
+                    ],
+                    _SplitAmongAddToken(
+                      onTap: _showManageSplitMembersModal,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
             const SizedBox(height: 18),
 
             // Split method Segmented Toggle ("Split Equally" | "Custom Split")
@@ -609,14 +621,14 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
                   Expanded(
                     child: _OrangeSplitSummaryCard(
                       label: 'Assigned',
-                      amountText: 'P${_assignedTotal.toStringAsFixed(2)}',
+                      amountText: _formatPeso(_assignedTotal),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _OrangeSplitSummaryCard(
                       label: 'Remaining',
-                      amountText: 'P${_remainingAmount.toStringAsFixed(2)}',
+                      amountText: _formatPeso(_remainingAmount),
                     ),
                   ),
                 ],
@@ -664,6 +676,474 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
           if (index == 1) return;
           Navigator.of(context).popUntil((route) => route.isFirst);
         },
+      ),
+    );
+  }
+}
+
+class _AddExpenseMembersSheet extends StatefulWidget {
+  final List<TripExpenseSettlement> availableMembers;
+
+  const _AddExpenseMembersSheet({
+    required this.availableMembers,
+  });
+
+  @override
+  State<_AddExpenseMembersSheet> createState() =>
+      _AddExpenseMembersSheetState();
+}
+
+class _AddExpenseMembersSheetState extends State<_AddExpenseMembersSheet> {
+  late final TextEditingController _searchController;
+  final Set<String> _selectedIds = <String>{};
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _close([Set<String>? result]) {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmedQuery = _query.trim().toLowerCase();
+    final filtered = trimmedQuery.isEmpty
+        ? widget.availableMembers
+        : widget.availableMembers.where((m) {
+            return m.memberName.toLowerCase().contains(trimmedQuery) ||
+                m.handle.toLowerCase().contains(trimmedQuery);
+          }).toList();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+        final maxSheetHeight = (constraints.maxHeight - bottomInset - 8)
+            .clamp(240.0, constraints.maxHeight);
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxSheetHeight),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              decoration: const BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(
+                  top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+                  left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+                  right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Top Handle Bar
+                    Center(
+                      child: Container(
+                        width: 50,
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          color: AppColors.secondaryDark,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Header Row: "Add Members" + Top-Right "X" Button
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Add Members',
+                            style: AppTypography.h3.copyWith(
+                              color: AppColors.secondaryDark,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 23,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        TripModalCloseButton(
+                          onTap: _close,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+
+                    // Full-width Subtitle matching Figma 10.13
+                    Text(
+                      'Choose trip members to include in this expense.',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.shayne,
+                        fontSize: 13,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // White Bordered Search Input ("Search name or username...")
+                    Container(
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.secondaryDark,
+                          width: 1.6,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Iconsax.search_normal,
+                            color: AppColors.secondaryDark,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              key: const Key('add_members_search_field'),
+                              controller: _searchController,
+                              onChanged: (val) => setState(() => _query = val),
+                              textAlignVertical: TextAlignVertical.center,
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: AppColors.secondaryDark,
+                                fontSize: 13.5,
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: false,
+                                fillColor: Colors.transparent,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                                contentPadding: EdgeInsets.zero,
+                                hintText: 'Search name or username...',
+                                hintStyle: AppTypography.bodySmall.copyWith(
+                                  color: AppColors.shayne,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_query.isNotEmpty)
+                            GestureDetector(
+                              onTap: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                              child: const Icon(
+                                Icons.close_rounded,
+                                color: AppColors.shayne,
+                                size: 18,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // "Available to add" & "X selected" Navy Counter Pill
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Available to add',
+                          style: AppTypography.titleMedium.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
+                          ),
+                        ),
+                        Container(
+                          key: const Key('add_members_selected_badge'),
+                          constraints: const BoxConstraints(minWidth: 98),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryNavy,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.secondaryDark,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            '${_selectedIds.length} selected',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.badge.copyWith(
+                              color: AppColors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Scrollable Member Cards + Peach Notice Banner
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (filtered.isEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 20,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceLight,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.secondaryDark,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    widget.availableMembers.isEmpty
+                                        ? 'All trip members are already included in this expense.'
+                                        : 'No matching trip members found.',
+                                    textAlign: TextAlign.center,
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: AppColors.carla,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              for (int i = 0; i < filtered.length; i++) ...[
+                                _AddExpenseMemberTile(
+                                  member: filtered[i],
+                                  isSelected:
+                                      _selectedIds.contains(filtered[i].id),
+                                  onTap: () {
+                                    setState(() {
+                                      final id = filtered[i].id;
+                                      if (_selectedIds.contains(id)) {
+                                        _selectedIds.remove(id);
+                                      } else {
+                                        _selectedIds.add(id);
+                                      }
+                                    });
+                                  },
+                                ),
+                                if (i < filtered.length - 1)
+                                  const SizedBox(height: 10),
+                              ],
+                            const SizedBox(height: 14),
+
+                            // Peach Notice Banner ("Only members of this trip can be added.")
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFADAD0),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 21,
+                                    height: 21,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.primaryOrange,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Center(
+                                      child: Text(
+                                        '!',
+                                        style: TextStyle(
+                                          color: AppColors.white,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w900,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Only members of this trip can be added.',
+                                      style: AppTypography.bodySmall.copyWith(
+                                        color: AppColors.primaryOrange,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Subtle Divider
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.borderLight,
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Side-by-side Cancel & Add Buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppButton(
+                            key: const Key('cancel_add_members_button'),
+                            text: 'Cancel',
+                            variant: AppButtonVariant.secondary,
+                            borderRadius: 16,
+                            onPressed: _close,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AppButton(
+                            key: const Key('confirm_add_members_button'),
+                            text: 'Add',
+                            variant: AppButtonVariant.primaryNavy,
+                            borderRadius: 16,
+                            onPressed: () =>
+                                _close(Set<String>.from(_selectedIds)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AddExpenseMemberTile extends StatelessWidget {
+  final TripExpenseSettlement member;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _AddExpenseMemberTile({
+    required this.member,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: Key('add_member_tile_${member.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryNavyLight : AppColors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: AppColors.secondaryDark,
+            width: 1.7,
+          ),
+        ),
+        child: Row(
+          children: [
+            AppAvatar.singleUser(size: 42),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    member.memberName,
+                    style: AppTypography.titleMedium.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      height: 1.2,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    member.handle,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.carla,
+                      fontSize: 12,
+                      height: 1.2,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color:
+                    isSelected ? AppColors.primaryNavyLight : AppColors.white,
+                borderRadius: BorderRadius.circular(6.5),
+                border: Border.all(
+                  color: AppColors.secondaryDark,
+                  width: 1.8,
+                ),
+              ),
+              child: isSelected
+                  ? const Center(
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: AppColors.secondaryDark,
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -811,7 +1291,8 @@ class _MemberSplitTableRow extends StatelessWidget {
           const SizedBox(width: 12),
           if (isCustomSplit)
             Container(
-              width: 96,
+              key: Key('custom_split_input_box_${member.id}'),
+              width: 104,
               height: 36,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
@@ -823,28 +1304,62 @@ class _MemberSplitTableRow extends StatelessWidget {
                 ),
               ),
               alignment: Alignment.center,
-              child: TextField(
-                controller: controller,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                textAlign: TextAlign.center,
-                onChanged: onAmountChanged,
-                style: AppTypography.bodySmall.copyWith(
-                  color: AppColors.secondaryDark,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12.5,
-                ),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.zero,
-                  hintText: '______',
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    '₱',
+                    key: Key('custom_split_peso_prefix_${member.id}'),
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: TextField(
+                      key: Key('custom_split_amount_field_${member.id}'),
+                      controller: controller,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'^\d*\.?\d{0,2}'),
+                        ),
+                      ],
+                      textAlign: TextAlign.left,
+                      onChanged: onAmountChanged,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.secondaryDark,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        fillColor: Colors.transparent,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                        hintText: '0.00',
+                        hintStyle: AppTypography.bodySmall.copyWith(
+                          color: AppColors.shayne,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             )
           else
             Text(
-              'P${equalShareAmount.toStringAsFixed(2)}',
+              '₱${equalShareAmount.toStringAsFixed(2)}',
               style: AppTypography.titleMedium.copyWith(
                 color: AppColors.secondaryDark,
                 fontWeight: FontWeight.w800,

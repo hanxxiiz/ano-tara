@@ -143,97 +143,24 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
   }
 
   void _showEditCancellationReasonModal() {
-    final controller = TextEditingController(text: _cancellationReason);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            decoration: const BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(
-                top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-                left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-                right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-              ),
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4.5,
-                      decoration: BoxDecoration(
-                        color: AppColors.secondaryDark,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Edit Cancellation Reason',
-                          style: AppTypography.h4.copyWith(
-                            color: AppColors.secondaryDark,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 19,
-                          ),
-                        ),
-                      ),
-                      TripModalCloseButton(
-                        onTap: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  AppInputField(
-                    label: 'Reason',
-                    hint: 'Enter cancellation reason...',
-                    controller: controller,
-                    minLines: 3,
-                    maxLines: 5,
-                  ),
-                  const SizedBox(height: 20),
-                  AppButton(
-                    text: 'Save Changes',
-                    variant: AppButtonVariant.primaryNavy,
-                    borderRadius: 16,
-                    onPressed: () {
-                      final updated = controller.text.trim();
-                      setState(() {
-                        _cancellationReason = updated.isEmpty
-                            ? 'No reason provided.'
-                            : updated;
-                      });
-                      Navigator.of(ctx).pop();
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  AppButton(
-                    text: 'Cancel',
-                    variant: AppButtonVariant.secondary,
-                    borderRadius: 16,
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        return _EditCancellationReasonSheet(
+          initialReason: _cancellationReason,
+          onSave: (updated) {
+            if (!mounted) return;
+            setState(() {
+              _cancellationReason =
+                  updated.isEmpty ? 'No reason provided.' : updated;
+            });
+          },
         );
       },
-    ).whenComplete(controller.dispose);
+    );
   }
 
   @override
@@ -1036,6 +963,129 @@ class _OverviewActionCard extends StatelessWidget {
               size: 18,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EditCancellationReasonSheet extends StatefulWidget {
+  final String initialReason;
+  final ValueChanged<String> onSave;
+
+  const _EditCancellationReasonSheet({
+    required this.initialReason,
+    required this.onSave,
+  });
+
+  @override
+  State<_EditCancellationReasonSheet> createState() =>
+      _EditCancellationReasonSheetState();
+}
+
+class _EditCancellationReasonSheetState
+    extends State<_EditCancellationReasonSheet> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialReason);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _closeSheet() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        decoration: const BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+            left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+            right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: AppColors.secondaryDark,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Edit Cancellation Reason',
+                        style: AppTypography.h4.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 19,
+                        ),
+                      ),
+                    ),
+                    TripModalCloseButton(
+                      onTap: _closeSheet,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                AppInputField(
+                  label: 'Reason',
+                  hint: 'Enter cancellation reason...',
+                  controller: _controller,
+                  minLines: 3,
+                  maxLines: 5,
+                ),
+                const SizedBox(height: 20),
+                AppButton(
+                  text: 'Save Changes',
+                  variant: AppButtonVariant.primaryNavy,
+                  borderRadius: 16,
+                  onPressed: () {
+                    final updated = _controller.text.trim();
+                    FocusScope.of(context).unfocus();
+                    widget.onSave(updated);
+                    Navigator.of(context).pop();
+                  },
+                ),
+                const SizedBox(height: 10),
+                AppButton(
+                  text: 'Cancel',
+                  variant: AppButtonVariant.secondary,
+                  borderRadius: 16,
+                  onPressed: _closeSheet,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
