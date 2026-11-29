@@ -239,26 +239,43 @@ class GroupDetails {
   Set<DateTime> get myAvailability =>
       availability[currentUser?.id] ?? const <DateTime>{};
 
-  /// Members who marked [date] as available.
-  List<GroupMember> availableOn(DateTime date) {
+  /// Members who can mark availability (pending invitees can't yet).
+  List<GroupMember> get availabilityMembers => [
+    for (final m in members)
+      if (!m.isPending) m,
+  ];
+
+  /// Members who marked [date] as available. When [memberIds] is given,
+  /// only those members are considered (the Availability filter).
+  List<GroupMember> availableOn(DateTime date, {Set<String>? memberIds}) {
     final day = dateOnly(date);
     return [
       for (final m in members)
-        if (availability[m.id]?.contains(day) ?? false) m,
+        if ((memberIds == null || memberIds.contains(m.id)) &&
+            (availability[m.id]?.contains(day) ?? false))
+          m,
     ];
   }
 
   /// Up to [count] dates in [month] with the most members available,
   /// earliest first on ties. Dates nobody can make are skipped.
-  List<DateTime> bestDates(DateTime month, {int count = 3}) {
+  /// [memberIds] limits the count to those members.
+  List<DateTime> bestDates(
+    DateTime month, {
+    int count = 3,
+    Set<String>? memberIds,
+  }) {
     final days = daysInMonth(month);
+    final counts = <DateTime, int>{
+      for (var d = 1; d <= days; d++)
+        DateTime(month.year, month.month, d): availableOn(
+          DateTime(month.year, month.month, d),
+          memberIds: memberIds,
+        ).length,
+    };
     final ranked =
-        [
-          for (var d = 1; d <= days; d++) DateTime(month.year, month.month, d),
-        ].where((day) => availableOn(day).isNotEmpty).toList()..sort((a, b) {
-          final byCount = availableOn(
-            b,
-          ).length.compareTo(availableOn(a).length);
+        counts.keys.where((day) => counts[day]! > 0).toList()..sort((a, b) {
+          final byCount = counts[b]!.compareTo(counts[a]!);
           return byCount != 0 ? byCount : a.compareTo(b);
         });
     return ranked.take(count).toList();
