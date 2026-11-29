@@ -346,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   groupLabel: trip.groupName,
                   dateRange: dates.join(' – '),
                   imageUrl: '',
-                  onTap: () => _onTripTap(trip.name),
+                  onTap: () => _onGroupTap(trip.groupName),
                 ),
               );
             },
