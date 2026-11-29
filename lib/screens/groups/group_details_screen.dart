@@ -7,6 +7,7 @@ import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/organisms/app_main_top_bar.dart';
 import '../../components/organisms/availability_calendar.dart';
+import '../../components/organisms/availability_member_filter.dart';
 import '../../components/organisms/group_header_organism.dart';
 import '../../components/organisms/group_trip_card.dart';
 import '../../components/molecules/app_search_filter_bar.dart';
@@ -73,9 +74,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     if (!selected.remove(member.id)) selected.add(member.id);
     setState(() {
       // Collapse back to "All" once every member is ticked again.
-      _availabilityMemberIds = selected.containsAll(everyone)
-          ? null
-          : selected;
+      _availabilityMemberIds = selected.containsAll(everyone) ? null : selected;
     });
   }
 
@@ -298,8 +297,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     ];
     final total = selected.length;
     final bestDates = _group.bestDates(_availabilityMonth, memberIds: ids);
-    int countOn(DateTime day) =>
-        _group.availableOn(day, memberIds: ids).length;
+    int countOn(DateTime day) => _group.availableOn(day, memberIds: ids).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -408,6 +406,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           child: _FilterChipButton(
             isActive: !_tripFilter.isDefault,
             onTap: _openTripFilter,
+            semanticLabel: 'Filter trips',
           ),
         ),
         const SizedBox(height: 14),
