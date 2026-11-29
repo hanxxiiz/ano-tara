@@ -5,6 +5,7 @@ import '../../components/molecules/floating_messages_button.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/trips/presentation/screens/trips_list_screen.dart';
 import '../messages_list_screen.dart';
+import '../notifications_screen.dart';
 import '../view_trip_members_screen.dart';
 import 'login_screen.dart';
 import 'sign_up_screen.dart';
@@ -78,18 +79,19 @@ class StartScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              // TODO: Remove temporary navigation button once Trip Overview is wired
+              // TODO: Remove temporary navigation button once Notifications flow is wired everywhere
               AppButton(
-                text: 'Trip Members & Nudge (Temp)',
+                text: 'Notifications & Invitations (Temp)',
                 customHeight: 50,
                 variant: AppButtonVariant.primaryNavy,
                 iconLeading: const Icon(
-                  Icons.group_rounded,
+                  Icons.notifications_active_rounded,
                   color: AppColors.white,
                   size: 20,
                 ),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
+                    builder: (_) => const NotificationsScreen(),
                     builder: (_) => const ViewTripMembersScreen(),
                   ),
                 ),
