@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
@@ -34,11 +35,25 @@ class ExpenseFormScreen extends StatefulWidget {
 class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   final ExpensesStore _store = ExpensesStore.instance;
 
+  static const double _paidByDropdownGap = 6.0;
+
   late final TextEditingController _titleController;
   late final TextEditingController _amountController;
   late String _paidByMemberId;
   late SplitMethod _splitMethod;
   late List<String> _selectedMemberIds;
+
+  LayerLink? _paidByLayerLinkInstance;
+  LayerLink get _paidByLayerLink =>
+      _paidByLayerLinkInstance ??= LayerLink();
+
+  OverlayPortalController? _paidByDropdownControllerInstance;
+  OverlayPortalController get _paidByDropdownController =>
+      _paidByDropdownControllerInstance ??= OverlayPortalController();
+
+  GlobalKey? _paidByFieldKeyInstance;
+  GlobalKey get _paidByFieldKey =>
+      _paidByFieldKeyInstance ??= GlobalKey();
 
   final Map<String, TextEditingController> _customControllers = {};
 
@@ -227,23 +242,24 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                         itemBuilder: (context, index) {
                           final member = _store.members[index];
                           final isChecked = tempSelected.contains(member.id);
+                          void toggleMember() {
+                            setSheetState(() {
+                              if (isChecked) {
+                                tempSelected.remove(member.id);
+                              } else {
+                                tempSelected.add(member.id);
+                              }
+                            });
+                          }
+
                           return InkWell(
-                            onTap: () {
-                              setSheetState(() {
-                                if (isChecked) {
-                                  if (tempSelected.length > 1) {
-                                    tempSelected.remove(member.id);
-                                  }
-                                } else {
-                                  tempSelected.add(member.id);
-                                }
-                              });
-                            },
+                            key: Key('add_member_row_${member.id}'),
+                            onTap: toggleMember,
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               child: Row(
                                 children: [
-                                  _MemberCircleAvatar(size: 40),
+                                  const _MemberCircleAvatar(size: 40),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
@@ -266,16 +282,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                                     ),
                                   ),
                                   AppCheckbox(
+                                    key: Key(
+                                      'add_member_checkbox_${member.id}',
+                                    ),
                                     value: isChecked,
-                                    onChanged: (val) {
-                                      setSheetState(() {
-                                        if (val) {
-                                          tempSelected.add(member.id);
-                                        } else if (tempSelected.length > 1) {
-                                          tempSelected.remove(member.id);
-                                        }
-                                      });
-                                    },
+                                    activeFillColor: AppColors.primaryNavy,
+                                    checkColor: AppColors.white,
+                                    onChanged: (_) => toggleMember(),
                                   ),
                                 ],
                               ),
@@ -286,9 +299,11 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     ),
                     const SizedBox(height: 18),
                     AppButton(
+                      key: const Key('add_members_done_button'),
                       text: 'Done (${tempSelected.length} selected)',
                       variant: AppButtonVariant.primaryNavy,
                       borderRadius: 16,
+                      isDisabled: tempSelected.isEmpty,
                       onPressed: () =>
                           Navigator.of(sheetContext).pop(tempSelected),
                     ),
@@ -376,15 +391,51 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   Widget build(BuildContext context) {
     final equalShares = computeEqualSplit(_totalAmount, _selectedMemberIds);
 
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      appBar: ExpenseTopBar(
-        title: widget.isEditing ? 'Edit Expense' : 'Add Expense',
-      ),
+    return PopScope(
+      canPop: !_paidByDropdownController.isShowing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _paidByDropdownController.isShowing) {
+          _closePaidByDropdown();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.white,
+        appBar: ExpenseTopBar(
+          title: widget.isEditing ? 'Edit Expense' : 'Add Expense',
+        ),
       body: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+        child: Builder(
+          builder: (bodyContext) => NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (_paidByDropdownController.isShowing &&
+                  notification is ScrollUpdateNotification &&
+                  notification.context != null) {
+                final bodyBox = bodyContext.findRenderObject() as RenderBox?;
+                final fieldBox =
+                    _paidByFieldKey.currentContext?.findRenderObject()
+                        as RenderBox?;
+                if (bodyBox != null &&
+                    bodyBox.hasSize &&
+                    fieldBox != null &&
+                    fieldBox.hasSize) {
+                  final fieldTopInBody = fieldBox
+                      .localToGlobal(Offset.zero, ancestor: bodyBox)
+                      .dy;
+                  final fieldBottomInBody =
+                      fieldTopInBody + fieldBox.size.height;
+                  if (fieldBottomInBody <= 0 ||
+                      fieldTopInBody >= bodyBox.size.height) {
+                    _closePaidByDropdown();
+                    return false;
+                  }
+                }
+                setState(() {});
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -496,9 +547,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ),
             ],
           ),
+            ),
+          ),
         ),
       ),
       bottomNavigationBar: const ExpensesBottomNav(),
+      ),
     );
   }
 
@@ -521,6 +575,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
   }) {
+    final hasValue = controller.text.isNotEmpty;
+    final showStaticPrefix = prefixText != null && hasValue;
+
     return Container(
       decoration: BoxDecoration(
         color: AppColors.secondaryLight,
@@ -539,57 +596,255 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         decoration: InputDecoration(
           hintText: hintText,
           hintStyle: AppTypography.inputHint,
-          prefixText: prefixText,
+          prefixIcon: showStaticPrefix
+              ? Padding(
+                  padding: const EdgeInsets.only(left: 16, right: 1),
+                  child: Text(
+                    prefixText,
+                    style: AppTypography.inputText.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontSize: 15,
+                    ),
+                  ),
+                )
+              : null,
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 0, minHeight: 0),
+          prefixText: showStaticPrefix ? null : prefixText,
           prefixStyle: AppTypography.inputText.copyWith(
             color: AppColors.secondaryDark,
             fontSize: 15,
           ),
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 15,
+          contentPadding: EdgeInsets.fromLTRB(
+            showStaticPrefix ? 0 : 16,
+            15,
+            16,
+            15,
           ),
         ),
       ),
     );
   }
 
+  void _togglePaidByDropdown() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _paidByDropdownController.toggle();
+    });
+  }
+
+  void _closePaidByDropdown() {
+    if (!_paidByDropdownController.isShowing) return;
+    setState(() {
+      _paidByDropdownController.hide();
+    });
+  }
+
   Widget _buildPaidByDropdown() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: AppColors.secondaryLight,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.secondaryDark, width: 1.8),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _paidByMemberId,
-          isExpanded: true,
-          icon: const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: AppColors.secondaryDark,
-            size: 24,
-          ),
-          dropdownColor: AppColors.white,
-          style: AppTypography.inputText.copyWith(
-            color: AppColors.secondaryDark,
-            fontSize: 14.5,
-          ),
-          items: _store.members
-              .map(
-                (member) => DropdownMenuItem<String>(
-                  value: member.id,
-                  child: Text(member.dropdownLabel),
+    final selectedMember = _store.findMember(_paidByMemberId);
+    final isOpen = _paidByDropdownController.isShowing;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fallbackWidth = constraints.maxWidth;
+        return CompositedTransformTarget(
+          link: _paidByLayerLink,
+          child: OverlayPortal(
+            controller: _paidByDropdownController,
+            overlayChildBuilder: (overlayContext) =>
+                _buildPaidByDropdownOverlay(overlayContext, fallbackWidth),
+            child: TapRegion(
+              groupId: _paidByFieldKey,
+              child: GestureDetector(
+                key: const Key('paid_by_dropdown'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _togglePaidByDropdown,
+                child: Container(
+                  key: _paidByFieldKey,
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondaryLight,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.secondaryDark,
+                      width: 1.8,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          selectedMember.dropdownLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.inputText.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontSize: 14.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      AnimatedRotation(
+                        turns: isOpen ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 160),
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.secondaryDark,
+                          size: 24,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              )
-              .toList(),
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() => _paidByMemberId = value);
-          },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPaidByDropdownOverlay(
+    BuildContext overlayContext,
+    double fallbackWidth,
+  ) {
+    // Subscribe to size, safe-area padding, and keyboard viewInsets changes so
+    // the menu height recalculates cleanly if the keyboard closes on open.
+    final mediaSize = MediaQuery.sizeOf(overlayContext);
+    final bottomInset = MediaQuery.paddingOf(overlayContext).bottom;
+    MediaQuery.viewInsetsOf(overlayContext);
+
+    final fieldBox =
+        _paidByFieldKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlayBox =
+        Overlay.maybeOf(overlayContext)?.context.findRenderObject()
+            as RenderBox?;
+
+    final fieldWidth = (fieldBox != null && fieldBox.hasSize)
+        ? fieldBox.size.width
+        : fallbackWidth;
+
+    double maxMenuHeight = 280.0;
+    if (fieldBox != null && fieldBox.hasSize) {
+      final fieldBottom = fieldBox
+          .localToGlobal(
+            Offset(0, fieldBox.size.height),
+            ancestor: overlayBox,
+          )
+          .dy;
+      final overlayHeight = overlayBox?.size.height ?? mediaSize.height;
+      final availableBelow =
+          overlayHeight - fieldBottom - _paidByDropdownGap - bottomInset - 12.0;
+      maxMenuHeight = math.min(280.0, math.max(56.0, availableBelow));
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        CompositedTransformFollower(
+          link: _paidByLayerLink,
+          showWhenUnlinked: false,
+          targetAnchor: Alignment.bottomLeft,
+          followerAnchor: Alignment.topLeft,
+          offset: const Offset(0, _paidByDropdownGap),
+          child: TapRegion(
+            groupId: _paidByFieldKey,
+            consumeOutsideTaps: true,
+            onTapOutside: (_) => _closePaidByDropdown(),
+            child: Container(
+              key: const Key('paid_by_dropdown_menu'),
+              width: fieldWidth,
+              constraints: BoxConstraints(maxHeight: maxMenuHeight),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.secondaryDark,
+                  width: 1.8,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: AppColors.secondaryDark,
+                    offset: Offset(0, 3),
+                    blurRadius: 0,
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12.2),
+                child: Material(
+                  color: Colors.transparent,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    shrinkWrap: true,
+                    itemCount: _store.members.length,
+                    separatorBuilder: (_, _) => const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.borderLight,
+                    ),
+                    itemBuilder: (context, index) {
+                      final member = _store.members[index];
+                      final isSelected = member.id == _paidByMemberId;
+                      return InkWell(
+                        key: Key('paid_by_option_${member.id}'),
+                        onTap: () {
+                          setState(() {
+                            _paidByMemberId = member.id;
+                            _paidByDropdownController.hide();
+                          });
+                        },
+                        child: Container(
+                          color: isSelected
+                              ? AppColors.primaryNavyLight
+                              : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 13,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  member.dropdownLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.inputText.copyWith(
+                                    color: isSelected
+                                        ? AppColors.primaryNavy
+                                        : AppColors.secondaryDark,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    fontSize: 14.5,
+                                  ),
+                                ),
+                              ),
+                              if (isSelected) ...[
+                                const SizedBox(width: 8),
+                                const Icon(
+                                  Icons.check_rounded,
+                                  color: AppColors.primaryNavy,
+                                  size: 18,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -710,6 +965,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 decoration: BoxDecoration(
                   color: isEqual ? AppColors.primaryNavy : AppColors.white,
                   borderRadius: BorderRadius.circular(11),
+                  border: isEqual
+                      ? const Border(
+                          right: BorderSide(
+                            color: AppColors.secondaryDark,
+                            width: 1.8,
+                          ),
+                        )
+                      : null,
                 ),
                 child: Text(
                   'Split Equally',
@@ -732,6 +995,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 decoration: BoxDecoration(
                   color: !isEqual ? AppColors.primaryNavy : AppColors.white,
                   borderRadius: BorderRadius.circular(11),
+                  border: !isEqual
+                      ? const Border(
+                          left: BorderSide(
+                            color: AppColors.secondaryDark,
+                            width: 1.8,
+                          ),
+                        )
+                      : null,
                 ),
                 child: Text(
                   'Custom Split',
@@ -820,54 +1091,79 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                       ),
                     )
                   else
-                    SizedBox(
-                      width: 108,
-                      height: 38,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryLight,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.secondaryDark,
-                            width: 1.6,
-                          ),
-                        ),
-                        child: TextField(
-                          key: Key('custom_split_input_${member.id}'),
-                          controller: _ensureCustomController(member.id),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d*\.?\d{0,2}'),
+                    Builder(
+                      builder: (context) {
+                        final customCtrl = _ensureCustomController(member.id);
+                        final hasVal = customCtrl.text.isNotEmpty;
+                        return SizedBox(
+                          width: 108,
+                          height: 38,
+                          child: Container(
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.secondaryLight,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.secondaryDark,
+                                width: 1.6,
+                              ),
                             ),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          textAlign: TextAlign.center,
-                          style: AppTypography.inputText.copyWith(
-                            color: AppColors.secondaryDark,
-                            fontSize: 13.5,
+                            child: TextField(
+                              key: Key('custom_split_input_${member.id}'),
+                              controller: customCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'^\d*\.?\d{0,2}'),
+                                ),
+                              ],
+                              onChanged: (_) => setState(() {}),
+                              textAlign: TextAlign.center,
+                              style: AppTypography.inputText.copyWith(
+                                color: AppColors.secondaryDark,
+                                fontSize: 13.5,
+                              ),
+                              decoration: InputDecoration(
+                                prefixIcon: hasVal
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 12,
+                                        ),
+                                        child: Text(
+                                          '₱',
+                                          style: AppTypography.inputText
+                                              .copyWith(
+                                            color: AppColors.secondaryDark,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 0,
+                                  minHeight: 0,
+                                ),
+                                prefixText: hasVal ? null : '₱',
+                                prefixStyle: AppTypography.inputText.copyWith(
+                                  color: AppColors.secondaryDark,
+                                  fontSize: 13.5,
+                                ),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.fromLTRB(
+                                  hasVal ? 2 : 8,
+                                  8,
+                                  8,
+                                  8,
+                                ),
+                              ),
+                            ),
                           ),
-                          decoration: InputDecoration(
-                            prefixText: '₱',
-                            prefixStyle: AppTypography.inputText.copyWith(
-                              color: AppColors.secondaryDark,
-                              fontSize: 13.5,
-                            ),
-                            hintText: '0.00',
-                            hintStyle: AppTypography.inputHint.copyWith(
-                              fontSize: 13,
-                            ),
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 8,
-                            ),
-                          ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                 ],
               ),

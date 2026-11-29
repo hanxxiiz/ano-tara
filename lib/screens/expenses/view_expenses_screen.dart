@@ -345,12 +345,12 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
             // Select mode bottom delete bar
             if (_isSelectMode)
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
                 child: AppButton(
                   text: 'Delete (${_selectedIds.length})',
                   variant: AppButtonVariant.primaryOrange,
                   isDisabled: _selectedIds.isEmpty,
-                  borderRadius: 16,
+                  borderRadius: 18,
                   iconLeading: const Icon(
                     Icons.delete_outline_rounded,
                     color: AppColors.white,
@@ -362,7 +362,6 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: const ExpensesBottomNav(),
     );
   }
 
@@ -376,8 +375,8 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
           children: [
             HardShadowSquareButton(
               icon: Icons.chevron_left_rounded,
-              muted: !canGoPrev,
-              onTap: () => _goToDay(_dayIndex - 1),
+              muted: _isSelectMode,
+              onTap: canGoPrev ? () => _goToDay(_dayIndex - 1) : null,
             ),
             Expanded(
               child: Opacity(
@@ -406,8 +405,8 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
             ),
             HardShadowSquareButton(
               icon: Icons.chevron_right_rounded,
-              muted: !canGoNext,
-              onTap: () => _goToDay(_dayIndex + 1),
+              muted: _isSelectMode,
+              onTap: canGoNext ? () => _goToDay(_dayIndex + 1) : null,
             ),
           ],
         ),
@@ -454,18 +453,14 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 168,
-              height: 168,
+              width: 176,
+              height: 176,
               alignment: Alignment.center,
               decoration: const BoxDecoration(
                 color: AppColors.primaryOrange,
                 shape: BoxShape.circle,
               ),
-              child: const AppIcon(
-                Iconsax.wallet_25,
-                color: AppColors.white,
-                size: 86,
-              ),
+              child: const ExpenseWalletGlyph(size: 98),
             ),
             const SizedBox(height: 24),
             Text(
@@ -613,7 +608,7 @@ class _SmallToolbarChip extends StatelessWidget {
         : (highlighted ? AppColors.white : AppColors.secondaryDark);
     final bg = highlighted
         ? AppColors.primaryNavy
-        : AppColors.secondaryLight.withValues(alpha: 0.75);
+        : const Color(0xFFE0DDE8);
     final border = muted ? AppColors.shayne : AppColors.secondaryDark;
 
     return GestureDetector(
@@ -624,8 +619,8 @@ class _SmallToolbarChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: border, width: 1.3),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: border, width: 1.2),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -707,12 +702,12 @@ class _ExpenseCard extends StatelessWidget {
                 color: iconBoxBg,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: AppIcon(
-                expense.category.icon,
+              child: ExpenseCategoryGlyph(
+                category: expense.category,
                 color: showLockedStyle
                     ? AppColors.white.withValues(alpha: 0.85)
                     : AppColors.white,
-                size: 34,
+                size: 36,
               ),
             ),
             const SizedBox(width: 14),

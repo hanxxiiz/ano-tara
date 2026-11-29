@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import '../../components/atoms/app_button.dart';
-import '../../components/atoms/app_icon.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../widgets/expense_widgets.dart';
@@ -30,48 +28,16 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
             children: [
               const Spacer(flex: 3),
               Container(
-                width: 170,
-                height: 170,
+                width: 176,
+                height: 176,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
                   color: AppColors.primaryOrange,
                   shape: BoxShape.circle,
                 ),
-                child: SizedBox(
-                  width: 96,
-                  height: 96,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      const AppIcon(
-                        Iconsax.wallet_25,
-                        color: AppColors.white,
-                        size: 84,
-                      ),
-                      Positioned(
-                        left: 0,
-                        bottom: 4,
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.primaryOrange,
-                              width: 3,
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.add_rounded,
-                            color: AppColors.primaryOrange,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                child: const ExpenseWalletGlyph(
+                  size: 98,
+                  showPlusBadge: true,
                 ),
               ),
               const SizedBox(height: 26),
@@ -92,11 +58,11 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const Spacer(flex: 2),
+              const Spacer(flex: 3),
               AppButton(
                 text: 'Add More',
                 variant: AppButtonVariant.primaryNavy,
-                borderRadius: 16,
+                borderRadius: 18,
                 onPressed: () {
                   Navigator.of(context).pushReplacement(
                     MaterialPageRoute(
@@ -110,7 +76,7 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
               AppButton(
                 text: 'View Expenses',
                 variant: AppButtonVariant.secondary,
-                borderRadius: 16,
+                borderRadius: 18,
                 onPressed: () {
                   // Pop back to ViewExpensesScreen
                   Navigator.of(context).popUntil((route) {
@@ -119,12 +85,11 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
                   });
                 },
               ),
-              const Spacer(flex: 2),
+              const SizedBox(height: 24),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: const ExpensesBottomNav(),
     );
   }
 }

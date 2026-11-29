@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../components/atoms/app_button.dart';
-import '../../components/atoms/app_icon.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/expense_models.dart';
@@ -78,7 +77,7 @@ class _AddExpenseCategoryScreenState extends State<AddExpenseCategoryScreen> {
               AppButton(
                 text: 'Continue',
                 variant: AppButtonVariant.primaryNavy,
-                borderRadius: 16,
+                borderRadius: 18,
                 iconTrailing: const Icon(
                   Icons.arrow_forward_rounded,
                   color: AppColors.white,
@@ -90,7 +89,6 @@ class _AddExpenseCategoryScreenState extends State<AddExpenseCategoryScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: const ExpensesBottomNav(),
     );
   }
 }
@@ -131,7 +129,7 @@ class _CategoryTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AppIcon(category.icon, color: fg, size: 38),
+            ExpenseCategoryGlyph(category: category, color: fg, size: 40),
             const SizedBox(height: 10),
             FittedBox(
               fit: BoxFit.scaleDown,

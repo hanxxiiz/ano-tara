@@ -42,11 +42,8 @@ void main() {
     expect(find.text('Day 1 of 3'), findsOneWidget);
     expect(find.text('No expenses yet'), findsOneWidget);
 
-    // Bottom nav stays on Trips (index 1)
-    final nav = tester.widget<AppBottomNavigation>(
-      find.byType(AppBottomNavigation),
-    );
-    expect(nav.currentIndex, 1);
+    // ViewExpensesScreen has no bottom nav per Figma 10.01–10.03
+    expect(find.byType(AppBottomNavigation), findsNothing);
 
     // Navigate to Day 2
     await tester.tap(find.byIcon(Icons.chevron_right_rounded));
@@ -189,5 +186,201 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 of 4 settled'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Paid by dropdown consistently appears directly below the Paid by field across screen positions and selections',
+      (tester) async {
+    Future<void> expectMenuDirectlyBelowField() async {
+      final fieldRect = tester.getRect(
+        find.byKey(const Key('paid_by_dropdown')),
+      );
+      final menuRect = tester.getRect(
+        find.byKey(const Key('paid_by_dropdown_menu')),
+      );
+
+      expect(menuRect.left, closeTo(fieldRect.left, 0.5));
+      expect(menuRect.width, closeTo(fieldRect.width, 0.5));
+      expect(menuRect.top, closeTo(fieldRect.bottom + 6.0, 0.5));
+    }
+
+    await tester.pumpWidget(
+      wrapWithApp(
+        const ExpenseFormScreen(
+          dayIndex: 0,
+          category: ExpenseCategory.food,
+        ),
+      ),
+    );
+
+    // 1. Default screen position with first member ("You (Olivia Rodrigo)") selected
+    expect(find.text('You (Olivia Rodrigo)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('paid_by_dropdown')));
+    await tester.pumpAndSettle();
+    await expectMenuDirectlyBelowField();
+
+    // Select a member near the bottom of the list ("Hannah Labandero"), scrolling menu if needed
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('paid_by_option_m_hannah')),
+      60,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('paid_by_dropdown_menu')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('paid_by_option_m_hannah')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('paid_by_dropdown_menu')), findsNothing);
+    expect(find.text('Hannah Labandero'), findsOneWidget);
+
+    // 2. Reopen with 5th member selected — must still open directly below the field (not shifted upward)
+    await tester.tap(find.byKey(const Key('paid_by_dropdown')));
+    await tester.pumpAndSettle();
+    await expectMenuDirectlyBelowField();
+
+    // Tap outside barrier to dismiss without changing selection
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('paid_by_dropdown_menu')), findsNothing);
+    expect(find.text('Hannah Labandero'), findsOneWidget);
+
+    // 3. Scroll the form so Paid by field is near the top of the screen
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -220),
+    );
+    await tester.pumpAndSettle();
+
+    final topScrolledFieldRect = tester.getRect(
+      find.byKey(const Key('paid_by_dropdown')),
+    );
+    expect(topScrolledFieldRect.top, lessThan(220));
+
+    await tester.tap(find.byKey(const Key('paid_by_dropdown')));
+    await tester.pumpAndSettle();
+    await expectMenuDirectlyBelowField();
+
+    // Dismiss dropdown
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+
+    // 4. Short viewport so Paid by field sits near the bottom of the screen
+    tester.view.physicalSize = const Size(390, 480);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // Scroll back to top so Paid by is near the bottom of the 480px viewport
+    await tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
+
+    final bottomFieldRect = tester.getRect(
+      find.byKey(const Key('paid_by_dropdown')),
+    );
+    expect(bottomFieldRect.bottom, greaterThan(340));
+
+    await tester.tap(find.byKey(const Key('paid_by_dropdown')));
+    await tester.pumpAndSettle();
+    await expectMenuDirectlyBelowField();
+  });
+
+  testWidgets(
+      'Add Members sheet check buttons render checkmarks, toggle cleanly, and update split members',
+      (tester) async {
+    await tester.pumpWidget(
+      wrapWithApp(
+        const ExpenseFormScreen(
+          dayIndex: 0,
+          category: ExpenseCategory.food,
+        ),
+      ),
+    );
+
+    // Open Add Members bottom sheet
+    await tester.tap(find.byKey(const Key('add_members_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Members'), findsOneWidget);
+    expect(find.text('Done (5 selected)'), findsOneWidget);
+
+    // Checked checkboxes render Icons.check_rounded
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('add_member_checkbox_m_olivia')),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    // Tap Olivia's check button to uncheck
+    await tester.tap(find.byKey(const Key('add_member_checkbox_m_olivia')));
+    await tester.pumpAndSettle();
+    expect(find.text('Done (4 selected)'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('add_member_checkbox_m_olivia')),
+        matching: find.byIcon(Icons.check_rounded),
+      ),
+      findsNothing,
+    );
+
+    final sheetScrollable = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(Scrollable),
+    );
+
+    // Uncheck remaining 4 selected members -> Done (0 selected) becomes disabled
+    for (final id in ['m_lizzie', 'm_elle', 'm_izzie', 'm_hannah']) {
+      await tester.scrollUntilVisible(
+        find.byKey(Key('add_member_checkbox_$id')),
+        60,
+        scrollable: sheetScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('add_member_checkbox_$id')));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Done (0 selected)'), findsOneWidget);
+    AppButton doneBtn = tester.widget<AppButton>(
+      find.byKey(const Key('add_members_done_button')),
+    );
+    expect(doneBtn.isDisabled, isTrue);
+
+    // Check Marcus and Olivia -> Done (2 selected) becomes enabled and updates split
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('add_member_checkbox_m_marcus')),
+      60,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_member_checkbox_m_marcus')));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('add_member_checkbox_m_olivia')),
+      -60,
+      scrollable: sheetScrollable,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_member_checkbox_m_olivia')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Done (2 selected)'), findsOneWidget);
+    doneBtn = tester.widget<AppButton>(
+      find.byKey(const Key('add_members_done_button')),
+    );
+    expect(doneBtn.isDisabled, isFalse);
+
+    await tester.tap(find.byKey(const Key('add_members_done_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Marcus'), findsWidgets);
   });
 }

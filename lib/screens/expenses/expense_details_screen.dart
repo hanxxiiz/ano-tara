@@ -240,7 +240,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              _DashedCircleIconBadge(icon: Iconsax.wallet_25),
+              const _DashedCircleIconBadge(),
             ],
           ),
           const SizedBox(height: 14),
@@ -502,9 +502,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
 }
 
 class _DashedCircleIconBadge extends StatelessWidget {
-  final IconData icon;
-
-  const _DashedCircleIconBadge({required this.icon});
+  const _DashedCircleIconBadge();
 
   @override
   Widget build(BuildContext context) {
@@ -513,11 +511,11 @@ class _DashedCircleIconBadge extends StatelessWidget {
         color: AppColors.white.withValues(alpha: 0.85),
         strokeWidth: 1.8,
       ),
-      child: SizedBox(
-        width: 64,
-        height: 64,
+      child: const SizedBox(
+        width: 66,
+        height: 66,
         child: Center(
-          child: AppIcon(icon, color: AppColors.white, size: 30),
+          child: ExpenseWalletGlyph(size: 36),
         ),
       ),
     );
