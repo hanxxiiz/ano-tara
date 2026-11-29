@@ -102,12 +102,14 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
               SizedBox(
                 height: 125,
                 width: double.infinity,
-                child: Image.network(
-                  widget.imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _buildBeachFallback(),
-                ),
+                child: widget.imageUrl.isEmpty
+                    ? _buildBeachFallback()
+                    : Image.network(
+                        widget.imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            _buildBeachFallback(),
+                      ),
               ),
               Container(
                 height: 1.5,
@@ -115,8 +117,10 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
                 color: AppColors.secondaryDark,
               ),
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -143,8 +147,10 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
                       ),
                     ),
                     ConstrainedBox(
-                      constraints:
-                          const BoxConstraints(minWidth: 44.0, minHeight: 44.0),
+                      constraints: const BoxConstraints(
+                        minWidth: 44.0,
+                        minHeight: 44.0,
+                      ),
                       child: Center(
                         child: AnimatedSlide(
                           offset: Offset(_isPressed ? 0.15 : 0.0, 0),
