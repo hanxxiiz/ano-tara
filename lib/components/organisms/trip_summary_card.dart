@@ -181,11 +181,7 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF26A69A),
-            Color(0xFF80CBC4),
-            Color(0xFFFFE082),
-          ],
+          colors: [Color(0xFF26A69A), Color(0xFF80CBC4), Color(0xFFFFE082)],
         ),
       ),
       child: Center(

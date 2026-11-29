@@ -13,6 +13,9 @@ import '../components/organisms/app_bottom_navigation.dart';
 import '../components/organisms/trip_summary_card.dart';
 import '../components/molecules/group_tile.dart';
 import '../components/molecules/action_needed_tile.dart';
+import '../core/theme/smooth_page_route.dart';
+import '../models/group_models.dart';
+import 'groups/group_details_screen.dart';
 import '../components/molecules/floating_messages_button.dart';
 
 /// Dashboard for group travel planning.
@@ -275,8 +278,13 @@ class _HomeScreenState extends State<HomeScreen> {
         currentIndex: 0,
         onTabSelected: (index) {
           if (index == 0) return;
+          if (index == 1) {
+            _onGroupTap('The Group');
+            return;
+          }
           if (index == 4) {
             Navigator.of(context).pushNamed(AppRoutes.profile);
+            return;
           }
           if (index == 3) {
             Navigator.of(context).pushNamed(AppRoutes.messages);
@@ -338,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   groupLabel: trip.groupName,
                   dateRange: dates.join(' – '),
                   imageUrl: '',
-                  onTap: () => _onTripTap(trip.name),
+                  onTap: () => _onGroupTap(trip.groupName),
                 ),
               );
             },
@@ -421,16 +429,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _onGroupTap(String groupName) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Group "$groupName" tapped')));
-  }
-
-  void _onTripTap(String tripName) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Trip "$tripName" tapped')));
+  /// Opens the group's details; [tripId] puts that trip first in Trips.
+  void _onGroupTap(String groupName, {String? tripId}) {
+    Navigator.of(context).push(
+      SmoothPageRoute(
+        page: GroupDetailsScreen(
+          group: GroupDetails.sample(groupName),
+          focusedTripId: tripId,
+        ),
+      ),
+    );
   }
 
   void _onActionTap(String actionTitle) {
