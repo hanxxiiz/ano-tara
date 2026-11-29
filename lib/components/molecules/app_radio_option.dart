@@ -30,22 +30,29 @@ class AppRadioOption extends StatelessWidget {
           curve: Curves.easeOutCubic,
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          // Fade to the same colors at alpha 0, not Colors.transparent
+          // (transparent black): lerping yellow toward black flashed a dark
+          // trail on the row being deselected.
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.highlightYellow : Colors.transparent,
+            color: isSelected
+                ? AppColors.highlightYellow
+                : AppColors.highlightYellow.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isSelected ? AppColors.secondaryDark : Colors.transparent,
+              color: isSelected
+                  ? AppColors.secondaryDark
+                  : AppColors.secondaryDark.withValues(alpha: 0),
               width: 1.6,
             ),
-            boxShadow: isSelected
-                ? const [
-                    BoxShadow(
-                      color: AppColors.secondaryDark,
-                      offset: Offset(0, 2),
-                      blurRadius: 0,
-                    ),
-                  ]
-                : const [],
+            boxShadow: [
+              BoxShadow(
+                color: isSelected
+                    ? AppColors.secondaryDark
+                    : AppColors.secondaryDark.withValues(alpha: 0),
+                offset: const Offset(0, 2),
+                blurRadius: 0,
+              ),
+            ],
           ),
           child: Row(
             children: [
