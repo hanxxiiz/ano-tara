@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anotara/components/organisms/availability_calendar.dart';
+import 'package:anotara/components/organisms/availability_member_filter.dart';
 import 'package:anotara/components/organisms/group_header_organism.dart';
 import 'package:anotara/components/organisms/group_trip_card.dart';
 import 'package:anotara/components/organisms/group_member_card.dart';
@@ -142,6 +143,54 @@ void main() {
       find.bySemanticsLabel(RegExp('${day4.pattern}4 of 6 available\$')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Availability filter limits the heat map to ticked members', (
+    tester,
+  ) async {
+    await pumpScreen(tester, organizerGroup);
+    await tester.tap(find.text('Availability'));
+    await tester.pumpAndSettle();
+
+    final day4 = RegExp(r'^[A-Za-z]+ 4, ');
+    expect(find.text('All'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(RegExp('^Filter availability')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AvailabilityMemberFilterPanel), findsOneWidget);
+    // Pending invitees can't mark dates, so they aren't listed.
+    expect(find.bySemanticsLabel('Louielyn Abella'), findsNothing);
+
+    // Carla is free on the 4th; unticking her drops her from the count.
+    await tester.tap(find.bySemanticsLabel('Carla Santos'));
+    await tester.pumpAndSettle();
+    expect(find.text('All'), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('${day4.pattern}2 of 5 available\$')),
+      findsOneWidget,
+    );
+
+    // Ticking her again goes back to "All".
+    await tester.tap(find.bySemanticsLabel('Carla Santos'));
+    await tester.pumpAndSettle();
+    expect(find.text('All'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('${day4.pattern}3 of 6 available\$')),
+      findsOneWidget,
+    );
+  });
+
+  test('heat map opacity rises with each extra member', () {
+    const total = 6;
+    var previous = AvailabilityDayStyle.heatAlpha(0, total);
+    expect(previous, 0);
+    for (var n = 1; n <= total; n++) {
+      final alpha = AvailabilityDayStyle.heatAlpha(n, total);
+      expect(alpha, greaterThan(previous));
+      previous = alpha;
+    }
+    expect(previous, AvailabilityDayStyle.maxHeatAlpha);
+    expect(AvailabilityDayStyle.heat(0, total), AvailabilityDayStyle.empty);
   });
 
   testWidgets('members do not see organizer-only actions', (tester) async {

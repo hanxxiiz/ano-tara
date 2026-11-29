@@ -7,6 +7,7 @@ import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/organisms/app_main_top_bar.dart';
 import '../../components/organisms/availability_calendar.dart';
+import '../../components/organisms/availability_member_filter.dart';
 import '../../components/organisms/group_header_organism.dart';
 import '../../components/organisms/group_trip_card.dart';
 import '../../components/molecules/app_search_filter_bar.dart';
@@ -63,6 +64,20 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     DateTime.now().year,
     DateTime.now().month,
   );
+
+  /// Members whose dates feed the heat map. Null means everyone ("All").
+  Set<String>? _availabilityMemberIds;
+  bool _availabilityFilterOpen = false;
+
+  void _toggleAvailabilityMember(GroupMember member) {
+    final everyone = {for (final m in _group.availabilityMembers) m.id};
+    final selected = {...(_availabilityMemberIds ?? everyone)};
+    if (!selected.remove(member.id)) selected.add(member.id);
+    setState(() {
+      // Collapse back to "All" once every member is ticked again.
+      _availabilityMemberIds = selected.containsAll(everyone) ? null : selected;
+    });
+  }
 
   @override
   void dispose() {
@@ -308,8 +323,18 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
 
   Widget _buildAvailabilityTab() {
     // Pending invitees can't mark dates yet, so they don't count.
-    final total = _group.members.where((m) => !m.isPending).length;
-    final bestDates = _group.bestDates(_availabilityMonth);
+    final candidates = _group.availabilityMembers;
+    // Drop ids of members who have since left or been removed.
+    final ids = _availabilityMemberIds?.intersection({
+      for (final m in candidates) m.id,
+    });
+    final selected = [
+      for (final m in candidates)
+        if (ids == null || ids.contains(m.id)) m,
+    ];
+    final total = selected.length;
+    final bestDates = _group.bestDates(_availabilityMonth, memberIds: ids);
+    int countOn(DateTime day) => _group.availableOn(day, memberIds: ids).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -332,21 +357,39 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
               ),
             ),
             const Spacer(),
-            _FilterChipButton(
-              isActive: false,
-              semanticLabel: 'Filter availability',
-              onTap: () => _showMessage('Availability filters are coming soon'),
+            AvailabilityFilterChip(
+              selected: selected,
+              isAll: ids == null,
+              isOpen: _availabilityFilterOpen,
+              onTap: () => setState(
+                () => _availabilityFilterOpen = !_availabilityFilterOpen,
+              ),
             ),
           ],
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: _availabilityFilterOpen
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
+                  child: AvailabilityMemberFilterPanel(
+                    members: candidates,
+                    selectedIds: {for (final m in selected) m.id},
+                    onToggle: _toggleAvailabilityMember,
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
         ),
         const SizedBox(height: 10),
         AvailabilityCalendar(
           month: _availabilityMonth,
-          dayStyle: (day) =>
-              AvailabilityDayStyle.heat(_group.availableOn(day).length, total),
-          dayLabel: (day) =>
-              '${_group.availableOn(day).length} of $total available',
+          dayStyle: (day) => AvailabilityDayStyle.heat(countOn(day), total),
+          dayLabel: (day) => '${countOn(day)} of $total available',
         ),
+        const SizedBox(height: 10),
+        AvailabilityHeatLegend(total: total),
         const SizedBox(height: 18),
         AppButton(
           text: 'Edit Availability',
@@ -365,8 +408,12 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         ),
         const SizedBox(height: 14),
         if (bestDates.isEmpty)
-          const _EmptyState(
-            message: 'No one has marked their availability this month yet.',
+          _EmptyState(
+            message: total == 0
+                ? 'Select at least one member to see their availability.'
+                : ids == null
+                ? 'No one has marked their availability this month yet.'
+                : 'The selected members have no available dates this month.',
           )
         else
           for (final date in bestDates)
@@ -375,7 +422,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
               child: BestDateCard(
                 date: date,
                 availableNames: [
-                  for (final m in _group.availableOn(date)) m.name,
+                  for (final m in _group.availableOn(date, memberIds: ids))
+                    m.name,
                 ],
                 totalMembers: total,
               ),
@@ -395,6 +443,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           child: _FilterChipButton(
             isActive: !_tripFilter.isDefault,
             onTap: _openTripFilter,
+            semanticLabel: 'Filter trips',
           ),
         ),
         const SizedBox(height: 14),

@@ -127,6 +127,14 @@ class GroupMember {
   final DateTime addedAt;
   final bool isCurrentUser;
 
+  static final me = GroupMember(
+    id: 'me',
+    name: 'You',
+    handle: '@you',
+    addedAt: DateTime(2026, 1, 1),
+    isCurrentUser: true,
+  );
+
   const GroupMember({
     required this.id,
     required this.name,
@@ -137,15 +145,6 @@ class GroupMember {
   });
 
   bool get isPending => status == MemberStatus.pending;
-
-  /// The signed-in user, until profiles come from Supabase.
-  static final me = GroupMember(
-    id: 'marco',
-    name: 'Marco Reyes',
-    handle: '@marcoreyes',
-    addedAt: DateTime(2026, 1, 4),
-    isCurrentUser: true,
-  );
 }
 
 /// Status filter + sort order chosen in the Filter Members sheet.
@@ -248,28 +247,41 @@ class GroupDetails {
   Set<DateTime> get myAvailability =>
       availability[currentUser?.id] ?? const <DateTime>{};
 
+  /// Members who have joined and can mark their availability.
+  List<GroupMember> get availabilityMembers =>
+      members.where((member) => !member.isPending).toList();
+
   /// Members who marked [date] as available.
-  List<GroupMember> availableOn(DateTime date) {
+  List<GroupMember> availableOn(DateTime date, {Set<String>? memberIds}) {
     final day = dateOnly(date);
     return [
       for (final m in members)
-        if (availability[m.id]?.contains(day) ?? false) m,
+        if (!m.isPending &&
+            (memberIds == null || memberIds.contains(m.id)) &&
+            (availability[m.id]?.contains(day) ?? false))
+          m,
     ];
   }
 
   /// Up to [count] dates in [month] with the most members available,
   /// earliest first on ties. Dates nobody can make are skipped.
-  List<DateTime> bestDates(DateTime month, {int count = 3}) {
+  List<DateTime> bestDates(
+    DateTime month, {
+    int count = 3,
+    Set<String>? memberIds,
+  }) {
     final days = daysInMonth(month);
     final ranked =
-        [
-          for (var d = 1; d <= days; d++) DateTime(month.year, month.month, d),
-        ].where((day) => availableOn(day).isNotEmpty).toList()..sort((a, b) {
-          final byCount = availableOn(
-            b,
-          ).length.compareTo(availableOn(a).length);
-          return byCount != 0 ? byCount : a.compareTo(b);
-        });
+        [for (var d = 1; d <= days; d++) DateTime(month.year, month.month, d)]
+            .where((day) => availableOn(day, memberIds: memberIds).isNotEmpty)
+            .toList()
+          ..sort((a, b) {
+            final byCount = availableOn(
+              b,
+              memberIds: memberIds,
+            ).length.compareTo(availableOn(a, memberIds: memberIds).length);
+            return byCount != 0 ? byCount : a.compareTo(b);
+          });
     return ranked.take(count).toList();
   }
 

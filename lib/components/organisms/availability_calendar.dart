@@ -37,13 +37,78 @@ class AvailabilityDayStyle {
     textColor: AppColors.slate,
   );
 
+  /// Lowest / highest opacity of a day someone can make.
+  static const double minHeatAlpha = 0.15;
+  static const double maxHeatAlpha = 1.0;
+
+  /// Opacity for [available] of [total] members: scales linearly, so
+  /// every extra member makes the day visibly darker.
+  static double heatAlpha(int available, int total) {
+    if (available <= 0 || total <= 0) return 0;
+    final ratio = (available / total).clamp(0.0, 1.0);
+    return minHeatAlpha + (maxHeatAlpha - minHeatAlpha) * ratio;
+  }
+
   /// Heat-map shade for how much of the group is free (05.04).
+  /// Cell opacity grows with the number of members who picked the day.
   static AvailabilityDayStyle heat(int available, int total) {
-    if (available == 0 || total == 0) return empty;
-    final ratio = available / total;
-    final alpha = ratio >= 0.8 ? 1.0 : (ratio >= 0.5 ? 0.75 : 0.5);
+    if (available <= 0 || total <= 0) return empty;
+    final alpha = heatAlpha(available, total);
     return AvailabilityDayStyle(
-      fill: AppColors.primaryOrange.withValues(alpha: alpha),
+      // Blend onto white so the cell stays opaque but lighter.
+      fill: Color.alphaBlend(
+        AppColors.primaryOrange.withValues(alpha: alpha),
+        AppColors.white,
+      ),
+      // Light shades need dark text to stay readable.
+      textColor: alpha < 0.55 ? AppColors.secondaryDark : AppColors.white,
+    );
+  }
+}
+
+/// "Fewer → More" legend under the heat map, one swatch per member count.
+class AvailabilityHeatLegend extends StatelessWidget {
+  final int total;
+
+  const AvailabilityHeatLegend({super.key, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    if (total <= 0) return const SizedBox.shrink();
+    // Cap swatches so big groups still fit on one line.
+    final steps = total.clamp(1, 6);
+    final labelStyle = AppTypography.bodySmall.copyWith(
+      color: AppColors.carla,
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Semantics(
+      label: 'Darker days have more members available',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Text('Fewer', style: labelStyle),
+          const SizedBox(width: 6),
+          for (var i = 0; i <= steps; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: AvailabilityDayStyle.heat(
+                  (i * total / steps).round(),
+                  total,
+                ).fill,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          Text('More', style: labelStyle),
+        ],
+      ),
     );
   }
 }
