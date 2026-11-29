@@ -327,7 +327,7 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
             const SizedBox(height: 34),
             AppButton(
               key: const ValueKey('entry-save'),
-              text: widget.isEditing ? 'Save Changes' : 'Add to Itinerary',
+              text: 'Save Changes',
               customHeight: 50,
               borderRadius: 16,
               isLoading: _saving,

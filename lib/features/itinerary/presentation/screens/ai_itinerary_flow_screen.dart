@@ -437,6 +437,9 @@ class _ChecklistRow extends StatelessWidget {
     required this.active,
   });
 
+  /// Matches the drawn circle inside the 32px tick_circle glyph.
+  static const double _spinnerSize = 26;
+
   @override
   Widget build(BuildContext context) {
     final color = done ? AppColors.primaryNavy : kItineraryMutedBlue;
@@ -445,12 +448,22 @@ class _ChecklistRow extends StatelessWidget {
         SizedBox(
           width: 32,
           height: 32,
+          // Spinner gets an explicit size, zero padding and is centered so
+          // it lines up with the tick circles (the default M3 constraints and
+          // track padding pushed it off-center and made it oversized).
           child: active
-              ? const Padding(
-                  padding: EdgeInsets.all(5),
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: kItineraryMutedBlue,
+              ? const Center(
+                  child: SizedBox.square(
+                    dimension: _spinnerSize,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      color: kItineraryMutedBlue,
+                      padding: EdgeInsets.zero,
+                      constraints: BoxConstraints.tightFor(
+                        width: _spinnerSize,
+                        height: _spinnerSize,
+                      ),
+                    ),
                   ),
                 )
               : AppIcon(Iconsax.tick_circle5, size: 32, color: color),

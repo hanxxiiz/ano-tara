@@ -299,7 +299,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'Entries',
+                    "Today's Plans",
                     style: AppTypography.h1.copyWith(
                       color: headingColor,
                       fontWeight: FontWeight.w800,

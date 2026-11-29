@@ -420,16 +420,20 @@ class _TypeCard extends StatelessWidget {
   }
 }
 
-/// Location block on the entry form (07.16): place name, area, rating,
-/// a yellow "Change" button and "View in Map". Shows a search prompt when
-/// no location is set yet.
+/// Location block on the entry form (07.16).
+///
+/// Empty: dashed box with "No Location Yet" and a yellow "Add" button.
+/// Set: place name, area and rating with a yellow "Change" button.
+/// "View in Map" sits underneath and stays disabled until the place has
+/// map coordinates.
 class EntryLocationCard extends StatelessWidget {
   final String? placeName;
   final String? address;
   final double? rating;
   final VoidCallback onChoose;
 
-  /// `null` hides "View in Map" (e.g. a custom place without coordinates).
+  /// `null` disables "View in Map" (no place yet, or a custom place
+  /// without coordinates).
   final VoidCallback? onViewInMap;
 
   const EntryLocationCard({
@@ -445,7 +449,7 @@ class EntryLocationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasPlace = placeName != null && placeName!.isNotEmpty;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(12),
@@ -458,156 +462,18 @@ class EntryLocationCard extends StatelessWidget {
           ),
         ],
       ),
-      child: hasPlace ? _buildPlace() : _buildEmpty(),
-    );
-  }
-
-  Widget _buildEmpty() {
-    return Semantics(
-      button: true,
-      label: 'Search location',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onChoose,
-        child: Container(
-          height: 74,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF2F2F2),
-            borderRadius: BorderRadius.circular(5.25),
-            border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              const AppIcon(
-                Iconsax.location_add5,
-                size: 24,
-                color: AppColors.primaryOrange,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Add a location',
-                      style: AppTypography.titleMedium.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                    Text(
-                      'Search places or pick a top pick nearby',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.slate,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Iconsax.search_normal_1,
-                size: 18,
-                color: AppColors.secondaryDark,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlace() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          constraints: const BoxConstraints(minHeight: 74),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF2F2F2),
-            borderRadius: BorderRadius.circular(5.25),
-            border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-          ),
-          padding: const EdgeInsets.fromLTRB(10, 12, 9, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      placeName!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.titleMedium.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const AppIcon(
-                          Iconsax.location5,
-                          size: 14,
-                          color: AppColors.primaryOrange,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            address ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.caption.copyWith(
-                              color: AppColors.secondaryDark,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _ChangeButton(onTap: onChoose),
-            ],
-          ),
-        ),
-        if (rating != null) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const AppIcon(
-                Iconsax.star_15,
-                size: 14,
-                color: AppColors.semanticYellow,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${rating!.toStringAsFixed(1)} stars',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.secondaryDark,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ],
-        if (onViewInMap != null) ...[
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          hasPlace ? _buildPlace() : _buildEmpty(),
           const SizedBox(height: 12),
           AppButton(
+            key: const ValueKey('entry-view-in-map'),
             text: 'View in Map',
             size: AppButtonSize.small,
             customHeight: 36,
             borderRadius: 11,
+            isDisabled: onViewInMap == null,
             iconTrailing: const Icon(
               Iconsax.arrow_right_1,
               size: 16,
@@ -616,45 +482,324 @@ class EntryLocationCard extends StatelessWidget {
             onPressed: onViewInMap,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEmpty() {
+    return CustomPaint(
+      painter: const _DashedBorderPainter(
+        color: AppColors.shayne,
+        radius: 6,
+      ),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 62),
+        padding: const EdgeInsets.fromLTRB(10, 10, 9, 10),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Location',
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontSize: 11,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const AppIcon(
+                        Iconsax.location5,
+                        size: 14,
+                        color: AppColors.primaryOrange,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'No Location Yet',
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _YellowButton(
+              label: 'Add',
+              semanticLabel: 'Add location',
+              onTap: onChoose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlace() {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 62),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.secondaryDark, width: 1.5),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 10, 9, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  placeName!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.titleMedium.copyWith(
+                    color: AppColors.secondaryDark,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                if ((address ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  PlaceAddressLine(address: address!),
+                ],
+                if (rating != null) ...[
+                  const SizedBox(height: 4),
+                  PlaceRatingLine(rating: rating!),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _YellowButton(
+            label: 'Change',
+            semanticLabel: 'Change location',
+            onTap: onChoose,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Orange pin + area, e.g. "Santa Fe, Bantayan".
+class PlaceAddressLine extends StatelessWidget {
+  final String address;
+  final double size;
+
+  const PlaceAddressLine({super.key, required this.address, this.size = 11});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        AppIcon(
+          Iconsax.location5,
+          size: size + 3,
+          color: AppColors.primaryOrange,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            address,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.caption.copyWith(
+              color: AppColors.slate,
+              fontWeight: FontWeight.w600,
+              fontSize: size,
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _ChangeButton extends StatelessWidget {
+/// Yellow star + "4.8 stars".
+class PlaceRatingLine extends StatelessWidget {
+  final double rating;
+  final double size;
+
+  const PlaceRatingLine({super.key, required this.rating, this.size = 11});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        AppIcon(
+          Iconsax.star_15,
+          size: size + 3,
+          color: AppColors.semanticYellow,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '${rating.toStringAsFixed(1)} stars',
+          style: AppTypography.caption.copyWith(
+            color: AppColors.slate,
+            fontWeight: FontWeight.w600,
+            fontSize: size,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Place row used in the location sheets (07.17 – 07.19): navy icon tile,
+/// name, area and rating. Tappable when [onTap] is set.
+class PlaceCard extends StatelessWidget {
+  final String name;
+  final String address;
+  final double? rating;
+  final IconData icon;
+  final bool highlighted;
+  final VoidCallback? onTap;
+
+  const PlaceCard({
+    super.key,
+    required this.name,
+    required this.address,
+    this.rating,
+    this.icon = Iconsax.routing5,
+    this.highlighted = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final card = AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: highlighted ? AppColors.secondaryLight : AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 3),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.secondaryDark,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: AppIcon(icon, size: 24, color: AppColors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.titleMedium.copyWith(
+                    color: AppColors.secondaryDark,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+                if (address.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  PlaceAddressLine(address: address),
+                ],
+                if (rating != null) ...[
+                  const SizedBox(height: 2),
+                  PlaceRatingLine(rating: rating!),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) return card;
+    return Semantics(
+      container: true,
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: card,
+      ),
+    );
+  }
+}
+
+class _YellowButton extends StatelessWidget {
+  final String label;
+  final String semanticLabel;
   final VoidCallback onTap;
 
-  const _ChangeButton({required this.onTap});
+  const _YellowButton({
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
-      label: 'Change location',
+      label: semanticLabel,
+      excludeSemantics: true,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          width: 82,
-          height: 24,
-          decoration: BoxDecoration(
-            color: AppColors.semanticYellow,
-            borderRadius: BorderRadius.circular(5.25),
-            border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-            boxShadow: const [
-              BoxShadow(
+        // 44px tall hit area around the 24px button.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Container(
+            width: 82,
+            height: 24,
+            decoration: BoxDecoration(
+              color: AppColors.semanticYellow,
+              borderRadius: BorderRadius.circular(5.25),
+              border: Border.all(color: AppColors.secondaryDark, width: 1.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: AppColors.secondaryDark,
+                  offset: Offset(0, 2),
+                  blurRadius: 0,
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: AppTypography.titleMedium.copyWith(
                 color: AppColors.secondaryDark,
-                offset: Offset(0, 2),
-                blurRadius: 0,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
               ),
-            ],
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            'Change',
-            style: AppTypography.titleMedium.copyWith(
-              color: AppColors.secondaryDark,
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
             ),
           ),
         ),
