@@ -180,8 +180,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   List<Widget> _buildParticipants() => [
     const _StepHeading(
       title: 'Who\'s coming?',
-      subtitle: 'Tap members to add them to this trip, or select everyone. '
-          'Check each person\'s availability before you decide.',
+      subtitle: kHoldForAvailabilityHint,
     ),
     const SizedBox(height: 22),
     TripParticipantsPicker(

@@ -222,6 +222,14 @@ class _ParticipantsScreenState extends State<_ParticipantsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
         children: [
+          Text(
+            kHoldForAvailabilityHint,
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.black,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 16),
           TripParticipantsPicker(
             group: widget.group,
             selectedIds: _ids,

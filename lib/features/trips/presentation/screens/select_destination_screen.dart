@@ -11,11 +11,22 @@ import '../../../itinerary/presentation/widgets/itinerary_map.dart';
 
 /// Select Destination: map with a search bar and a "Selected Location"
 /// sheet. Pops with the confirmed [PlaceResult], or null on Cancel / back.
+///
+/// Also picks the Meeting Place: pass [label] "Meeting Place" to change the
+/// title, search hint and helper copy.
 class SelectDestinationScreen extends StatefulWidget {
   final PlaceResult? initial;
   final PlaceService? placeService;
 
-  const SelectDestinationScreen({super.key, this.initial, this.placeService});
+  /// What is being picked, e.g. "Destination" or "Meeting Place".
+  final String label;
+
+  const SelectDestinationScreen({
+    super.key,
+    this.initial,
+    this.placeService,
+    this.label = 'Destination',
+  });
 
   @override
   State<SelectDestinationScreen> createState() =>
@@ -23,6 +34,9 @@ class SelectDestinationScreen extends StatefulWidget {
 }
 
 class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
+  /// "destination" / "meeting place" for the hint and helper copy.
+  String get _noun => widget.label.toLowerCase();
+
   // Roughly the middle of the Philippines, zoomed out.
   static const _defaultLat = 11.8;
   static const _defaultLng = 122.6;
@@ -85,12 +99,12 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: const PreferredSize(
-        preferredSize: Size.fromHeight(57),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(57),
         child: Column(
           children: [
-            AppTopBar(title: 'Select Destination'),
-            ColoredBox(
+            AppTopBar(title: 'Select ${widget.label}'),
+            const ColoredBox(
               color: AppColors.secondaryDark,
               child: SizedBox(height: 1, width: double.infinity),
             ),
@@ -130,6 +144,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                     children: [
                       _SearchBar(
                         controller: _query,
+                        hint: 'Search a $_noun',
                         onChanged: _onQueryChanged,
                         onClear: () {
                           _query.clear();
@@ -140,6 +155,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                         const SizedBox(height: 8),
                         _ResultsCard(
                           results: _results,
+                          noun: _noun,
                           typed: typed,
                           onSelect: _select,
                         ),
@@ -152,6 +168,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
           ),
           _SelectedLocationSheet(
             place: selected,
+            noun: _noun,
             onConfirm: selected == null
                 ? null
                 : () => Navigator.of(context).pop(selected),
@@ -165,11 +182,13 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
 
 class _SearchBar extends StatelessWidget {
   final TextEditingController controller;
+  final String hint;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
 
   const _SearchBar({
     required this.controller,
+    required this.hint,
     required this.onChanged,
     required this.onClear,
   });
@@ -211,7 +230,7 @@ class _SearchBar extends StatelessWidget {
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
-                hintText: 'Search a destination',
+                hintText: hint,
                 hintStyle: AppTypography.bodyMedium.copyWith(
                   color: AppColors.shayne,
                 ),
@@ -237,11 +256,13 @@ class _SearchBar extends StatelessWidget {
 class _ResultsCard extends StatelessWidget {
   final List<PlaceResult> results;
   final String typed;
+  final String noun;
   final ValueChanged<PlaceResult> onSelect;
 
   const _ResultsCard({
     required this.results,
     required this.typed,
+    required this.noun,
     required this.onSelect,
   });
 
@@ -259,7 +280,7 @@ class _ResultsCard extends StatelessWidget {
         _ResultRow(
           icon: Iconsax.edit_25,
           title: 'Use "$typed"',
-          subtitle: 'Set as a custom destination',
+          subtitle: 'Set as a custom $noun',
           onTap: () => onSelect(PlaceResult.custom(typed)),
         ),
     ];
@@ -344,11 +365,13 @@ class _ResultRow extends StatelessWidget {
 /// Confirm Location and Cancel.
 class _SelectedLocationSheet extends StatelessWidget {
   final PlaceResult? place;
+  final String noun;
   final VoidCallback? onConfirm;
   final VoidCallback onCancel;
 
   const _SelectedLocationSheet({
     required this.place,
+    required this.noun,
     required this.onConfirm,
     required this.onCancel,
   });
@@ -391,7 +414,7 @@ class _SelectedLocationSheet extends StatelessWidget {
           const SizedBox(height: 12),
           place == null
               ? Text(
-                  'Search for a destination or tap a pin on the map.',
+                  'Search for a $noun or tap a pin on the map.',
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.slate,
                   ),

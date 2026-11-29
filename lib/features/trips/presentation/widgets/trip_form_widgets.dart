@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_avatar.dart';
@@ -62,6 +64,16 @@ class TripEssentialsController extends ChangeNotifier {
     _destination = value;
     _destinationText.text = value?.name ?? '';
     _clear(TripField.destination);
+    notifyListeners();
+  }
+
+  PlaceResult? _meetingPlace;
+
+  /// Place picked for the meeting point; its name fills [meetingPlace].
+  PlaceResult? get meetingPlaceResult => _meetingPlace;
+  set meetingPlaceResult(PlaceResult? value) {
+    _meetingPlace = value;
+    meetingPlace.text = value?.name ?? '';
     notifyListeners();
   }
 
@@ -184,6 +196,22 @@ class TripEssentialsFields extends StatelessWidget {
     if (place != null) controller.destination = place;
   }
 
+  /// Same picker as Destination, titled "Select Meeting Place".
+  Future<void> _pickMeetingPlace(BuildContext context) async {
+    final current = controller.meetingPlace.text.trim();
+    final place = await Navigator.of(context).push<PlaceResult>(
+      MaterialPageRoute(
+        builder: (_) => SelectDestinationScreen(
+          label: 'Meeting Place',
+          initial: controller.meetingPlaceResult ??
+              (current.isEmpty ? null : PlaceResult.custom(current)),
+          placeService: placeService,
+        ),
+      ),
+    );
+    if (place != null) controller.meetingPlaceResult = place;
+  }
+
   Future<void> _pickDate(BuildContext context, {required bool start}) async {
     final today = dateOnly(DateTime.now());
     final current = start ? controller.startDate : controller.endDate;
@@ -303,9 +331,21 @@ class TripEssentialsFields extends StatelessWidget {
           AppInputField(
             key: const ValueKey('trip-meeting'),
             controller: controller.meetingPlace,
-            hint: 'e.g. North Bus Terminal',
+            hint: 'Search a meeting place',
             borderRadius: 15,
+            isReadOnly: true,
+            onTap: () => _pickMeetingPlace(context),
             errorText: controller.errorFor(TripField.meetingPlace),
+            prefixIcon: const Icon(
+              Iconsax.location,
+              size: 18,
+              color: AppColors.secondaryDark,
+            ),
+            suffixIcon: const Icon(
+              Iconsax.arrow_right_3,
+              size: 18,
+              color: AppColors.secondaryDark,
+            ),
           ),
           const SizedBox(height: 22),
           const TripFieldLabel('Description'),
@@ -538,7 +578,19 @@ class _CheckBox extends StatelessWidget {
   }
 }
 
-class _ParticipantCard extends StatelessWidget {
+/// Instruction under the "Who's coming?" heading (08.02).
+const kHoldForAvailabilityHint =
+    'Press and hold a member for 2 seconds to view their availability.';
+
+/// How long a member card must be held to open their availability.
+const kHoldForAvailabilityDuration = Duration(seconds: 2);
+
+/// Member row on Who's coming. Tap toggles the checkbox; press and hold for
+/// [kHoldForAvailabilityDuration] opens the member's availability.
+///
+/// While held, the card presses in and a navy fill sweeps across it, so the
+/// user can see the hold is counting. Letting go early springs it back.
+class _ParticipantCard extends StatefulWidget {
   final GroupMember member;
   final bool selected;
   final String subtitle;
@@ -554,73 +606,147 @@ class _ParticipantCard extends StatelessWidget {
   });
 
   @override
+  State<_ParticipantCard> createState() => _ParticipantCardState();
+}
+
+class _ParticipantCardState extends State<_ParticipantCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: kHoldForAvailabilityDuration,
+    reverseDuration: const Duration(milliseconds: 220),
+  );
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  void _release() {
+    if (_hold.value > 0) _hold.reverse();
+  }
+
+  void _openAvailability() {
+    HapticFeedback.mediumImpact();
+    _release();
+    widget.onAvailabilityTap();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final member = widget.member;
     return Semantics(
       button: true,
-      checked: selected,
+      checked: widget.selected,
       label: member.name,
-      child: GestureDetector(
+      onLongPressHint: 'view availability',
+      onLongPress: widget.onAvailabilityTap,
+      child: RawGestureDetector(
         key: ValueKey('participant-${member.id}'),
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.fromLTRB(15, 15, 8, 15),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.selectedRowBlue : AppColors.white,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: AppColors.secondaryDark, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.secondaryDark,
-                offset: Offset(0, 4),
-                blurRadius: 0,
+        gestures: {
+          TapGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                TapGestureRecognizer.new,
+                (r) => r.onTap = widget.onTap,
               ),
-            ],
-          ),
-          child: Row(
-            children: [
-              AppAvatar.singleUser(size: 40),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      member.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.titleMedium.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontSize: 12,
-                      ),
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                () => LongPressGestureRecognizer(
+                  duration: kHoldForAvailabilityDuration,
+                ),
+                (r) => r
+                  ..onLongPressDown = (_) {
+                    _hold.forward(from: 0);
+                  }
+                  ..onLongPressCancel = _release
+                  ..onLongPress = _openAvailability
+                  ..onLongPressUp = _release,
+              ),
+        },
+        child: AnimatedBuilder(
+          animation: _hold,
+          builder: (context, child) {
+            final t = _hold.value;
+            // Press in quickly, then hold steady while the fill counts.
+            final press = Curves.easeOut.transform((t * 6).clamp(0.0, 1.0));
+            return Transform.scale(
+              scale: 1 - 0.03 * press,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: widget.selected
+                      ? AppColors.selectedRowBlue
+                      : AppColors.white,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: AppColors.secondaryDark, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.secondaryDark,
+                      // The ink shadow shrinks as the card is pressed down.
+                      offset: Offset(0, 4 - 3 * press),
+                      blurRadius: 0,
                     ),
                   ],
                 ),
-              ),
-              IconButton(
-                tooltip: 'View ${member.name}\'s availability',
-                onPressed: onAvailabilityTap,
-                icon: const Icon(
-                  Iconsax.calendar_1,
-                  size: 20,
-                  color: AppColors.secondaryDark,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: t,
+                          child: ColoredBox(
+                            color: AppColors.primaryNavy.withValues(
+                              alpha: 0.14,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child!,
+                    ],
+                  ),
                 ),
               ),
-              _CheckBox(checked: selected),
-              const SizedBox(width: 6),
-            ],
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 15, 14, 15),
+            child: Row(
+              children: [
+                AppAvatar.singleUser(size: 40),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        member.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.titleMedium.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _CheckBox(checked: widget.selected),
+              ],
+            ),
           ),
         ),
       ),

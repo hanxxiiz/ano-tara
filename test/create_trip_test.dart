@@ -61,6 +61,22 @@ void main() {
     matching: find.byType(EditableText),
   );
 
+  /// Meeting Place uses the destination picker: search, then confirm.
+  Future<void> pickMeetingPlace(WidgetTester tester, String name) async {
+    await tester.tap(field('trip-meeting'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Meeting Place'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('destination-search')),
+      name,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use "$name"'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-destination')));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> pickDate(WidgetTester tester, String key) async {
     await tester.tap(field(key));
     await tester.pumpAndSettle();
@@ -135,16 +151,38 @@ void main() {
 
     await pickDate(tester, 'trip-start');
     await pickDate(tester, 'trip-end');
-    await tester.enterText(field('trip-meeting'), 'Cebu Airport');
+    await pickMeetingPlace(tester, 'Cebu Airport');
+    expect(find.text('Cebu Airport'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('trip-continue')));
     await tester.pumpAndSettle();
 
     // Who's coming: two quick taps must both stick.
     expect(find.text('Who\'s coming?'), findsOneWidget);
+    expect(find.text(kHoldForAvailabilityHint), findsOneWidget);
     expect(find.text('Select all members'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('participant-hannah')));
     await tester.tap(find.byKey(const ValueKey('participant-elle')));
     await tester.pump();
+
+    // A short press doesn't open availability; holding 2 seconds does,
+    // and doesn't toggle the member.
+    final carla = find.byKey(const ValueKey('participant-carla'));
+    final quick = await tester.startGesture(tester.getCenter(carla));
+    await tester.pump(const Duration(milliseconds: 800));
+    await quick.cancel();
+    await tester.pumpAndSettle();
+    expect(find.text('Availability'), findsNothing);
+
+    final hold = await tester.startGesture(tester.getCenter(carla));
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(find.text('Availability'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1100));
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Availability'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20)); // dismiss the sheet
+    await tester.pumpAndSettle();
+    expect(find.text('Availability'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('trip-create')));
     await tester.pumpAndSettle();
@@ -184,7 +222,7 @@ void main() {
     expect(popped, isEmpty);
 
     await tester.enterText(field('trip-name'), 'Renamed Trip');
-    await tester.enterText(field('trip-meeting'), 'Pier 3');
+    await pickMeetingPlace(tester, 'Pier 3');
     await tester.tap(find.byKey(const ValueKey('trip-save')));
     await tester.pumpAndSettle();
 
