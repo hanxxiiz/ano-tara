@@ -15,10 +15,12 @@ import '../widgets/trip_card_widgets.dart';
 /// - Location sharing toggle (disabled in read-only Completed/Cancelled trips)
 class TripMapScreen extends StatefulWidget {
   final TripDetailData trip;
+  final bool locationSharingAvailable;
 
   const TripMapScreen({
     super.key,
     required this.trip,
+    this.locationSharingAvailable = true,
   });
 
   @override
@@ -37,7 +39,9 @@ class _TripMapScreenState extends State<TripMapScreen> {
     _members = List<TripMapMember>.from(widget.trip.mapMembers);
     final currentUser = _members.where((m) => m.isCurrentUser).firstOrNull;
     _isSharingMyLocation =
-        !widget.trip.isReadOnly && (currentUser?.isSharingLocation ?? true);
+        widget.locationSharingAvailable &&
+        !widget.trip.isReadOnly &&
+        (currentUser?.isSharingLocation ?? true);
     if (widget.trip.isReadOnly) {
       _members = _members
           .map(
@@ -60,7 +64,7 @@ class _TripMapScreenState extends State<TripMapScreen> {
   }
 
   void _toggleLocationSharing(bool nextValue) {
-    if (widget.trip.isReadOnly) return;
+    if (widget.trip.isReadOnly || !widget.locationSharingAvailable) return;
     setState(() {
       _isSharingMyLocation = nextValue;
       _members = _members.map((m) {
@@ -90,6 +94,7 @@ class _TripMapScreenState extends State<TripMapScreen> {
   @override
   Widget build(BuildContext context) {
     final isReadOnly = widget.trip.isReadOnly;
+    final canShare = !isReadOnly && widget.locationSharingAvailable;
     final selectedMember = _members
         .where((m) => m.id == _selectedMarkerId)
         .firstOrNull;
@@ -104,19 +109,18 @@ class _TripMapScreenState extends State<TripMapScreen> {
             decoration: BoxDecoration(
               color: isReadOnly
                   ? (widget.trip.isCancelled
-                      ? AppColors.primaryOrange
-                      : AppColors.semanticYellow)
-                  : AppColors.semanticGreenLight,
+                        ? AppColors.primaryOrange
+                        : AppColors.semanticYellow)
+                  : (canShare
+                        ? AppColors.semanticGreenLight
+                        : AppColors.surfaceLight),
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: AppColors.secondaryDark,
-                width: 1.4,
-              ),
+              border: Border.all(color: AppColors.secondaryDark, width: 1.4),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!isReadOnly) ...[
+                if (canShare) ...[
                   Container(
                     width: 7,
                     height: 7,
@@ -130,7 +134,9 @@ class _TripMapScreenState extends State<TripMapScreen> {
                 Text(
                   isReadOnly
                       ? (widget.trip.isCancelled ? 'Cancelled' : 'Completed')
-                      : 'Live • $_activeSharingCount active',
+                      : (canShare
+                            ? 'Live • $_activeSharingCount active'
+                            : widget.trip.status.badgeLabel),
                   style: AppTypography.badge.copyWith(
                     fontSize: 11,
                     color: widget.trip.isCancelled
@@ -165,9 +171,11 @@ class _TripMapScreenState extends State<TripMapScreen> {
                             children: [
                               // Meeting Point Marker
                               Positioned(
-                                left: (w * widget.trip.meetingPointPosition.dx) -
+                                left:
+                                    (w * widget.trip.meetingPointPosition.dx) -
                                     64,
-                                top: (h * widget.trip.meetingPointPosition.dy) -
+                                top:
+                                    (h * widget.trip.meetingPointPosition.dy) -
                                     44,
                                 child: _MeetingPointMarker(
                                   label: 'Meeting Point',
@@ -183,10 +191,10 @@ class _TripMapScreenState extends State<TripMapScreen> {
                               for (final member in _members)
                                 if (member.isSharingLocation)
                                   Positioned(
-                                    left: (w * member.normalizedPosition.dx) -
-                                        34,
-                                    top: (h * member.normalizedPosition.dy) -
-                                        34,
+                                    left:
+                                        (w * member.normalizedPosition.dx) - 34,
+                                    top:
+                                        (h * member.normalizedPosition.dy) - 34,
                                     child: _MemberMapMarker(
                                       member: member,
                                       isSelected:
@@ -417,8 +425,9 @@ class _TripMapScreenState extends State<TripMapScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: AppColors.semanticYellow,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
                                           border: Border.all(
                                             color: AppColors.secondaryDark,
                                             width: 1.0,
@@ -456,10 +465,11 @@ class _TripMapScreenState extends State<TripMapScreen> {
                                       Expanded(
                                         child: Text(
                                           widget.trip.meetingPointAddress,
-                                          style: AppTypography.bodySmall.copyWith(
-                                            color: AppColors.shayne,
-                                            fontSize: 12,
-                                          ),
+                                          style: AppTypography.bodySmall
+                                              .copyWith(
+                                                color: AppColors.shayne,
+                                                fontSize: 12,
+                                              ),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -527,9 +537,11 @@ class _TripMapScreenState extends State<TripMapScreen> {
                                 Text(
                                   isReadOnly
                                       ? 'Disabled for ${widget.trip.status.badgeLabel.toLowerCase()} trips'
+                                      : !canShare
+                                      ? 'Live location is unavailable for this trip'
                                       : (_isSharingMyLocation
-                                          ? 'Visible to your trip group'
-                                          : 'Your marker is hidden from the map'),
+                                            ? 'Visible to your trip group'
+                                            : 'Your marker is hidden from the map'),
                                   style: AppTypography.caption.copyWith(
                                     color: AppColors.carla,
                                   ),
@@ -539,7 +551,7 @@ class _TripMapScreenState extends State<TripMapScreen> {
                           ),
                           AppSwitch(
                             value: _isSharingMyLocation,
-                            isDisabled: isReadOnly,
+                            isDisabled: !canShare,
                             onChanged: _toggleLocationSharing,
                           ),
                         ],
@@ -591,8 +603,8 @@ class _TripMapScreenState extends State<TripMapScreen> {
                                 color: isSelected
                                     ? AppColors.primaryNavy
                                     : (member.isSharingLocation
-                                        ? AppColors.white
-                                        : AppColors.surfaceMuted),
+                                          ? AppColors.white
+                                          : AppColors.surfaceMuted),
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
                                   color: AppColors.secondaryDark,
@@ -632,8 +644,8 @@ class _TripMapScreenState extends State<TripMapScreen> {
                                       color: isSelected
                                           ? AppColors.white
                                           : (member.isSharingLocation
-                                              ? AppColors.secondaryDark
-                                              : AppColors.shayne),
+                                                ? AppColors.secondaryDark
+                                                : AppColors.shayne),
                                     ),
                                   ),
                                   const SizedBox(width: 5),
@@ -712,11 +724,7 @@ class _MeetingPointMarker extends StatelessWidget {
               boxShadow: kTripSmallHardShadow,
             ),
             child: const Center(
-              child: Icon(
-                Icons.flag_rounded,
-                color: AppColors.white,
-                size: 22,
-              ),
+              child: Icon(Icons.flag_rounded, color: AppColors.white, size: 22),
             ),
           ),
         ],
@@ -795,10 +803,7 @@ class _MemberMapMarker extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.2,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.2),
               ),
               child: Text(
                 member.isCurrentUser ? 'You' : member.name.split(' ').first,
@@ -843,11 +848,7 @@ class _MapControlButton extends StatelessWidget {
             boxShadow: kTripSmallHardShadow,
           ),
           child: Center(
-            child: Icon(
-              icon,
-              color: AppColors.secondaryDark,
-              size: 20,
-            ),
+            child: Icon(icon, color: AppColors.secondaryDark, size: 20),
           ),
         ),
       ),

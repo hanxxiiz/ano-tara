@@ -1,16 +1,81 @@
 import 'package:anotara/components/atoms/app_switch.dart';
+import 'package:anotara/features/trips/data/trip_detail_data.dart';
+import 'package:anotara/features/trips/data/trip_repository.dart' show TripRepository;
 import 'package:anotara/features/trips/domain/trip_view_models.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_edit_expense_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_expense_settlements_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/trip_expenses_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_itinerary_readonly_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_map_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_members_screen.dart';
-import 'package:anotara/features/trips/presentation/screens/trip_overview_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/completed_trip_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/cancelled_trip_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/trips_list_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax/iconsax.dart';
 
 void main() {
+  testWidgets('Expenses previews an empty day and populated days', (tester) async {
+    final trip = TripRepository.instance.getTripById('seed-trip-1')!;
+    await tester.pumpWidget(
+      MaterialApp(home: TripExpensesScreen(trip: tripDetailData(trip))),
+    );
+
+    expect(find.text('No expenses yet'), findsOneWidget);
+    expect(find.text('Add Expense'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Seafood dinner'), findsOneWidget);
+    expect(find.text('Ferry tickets'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.pumpAndSettle();
+
+    final add = find.text('Add Expense');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.byType(TripEditExpenseScreen), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'Snacks');
+    await tester.enterText(find.byType(TextField).at(1), '300');
+    final save = find.text('Save Expense');
+    await tester.scrollUntilVisible(
+      save,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Snacks'), findsOneWidget);
+    expect(find.text('No expenses yet'), findsNothing);
+  });
+
+  testWidgets('Trips opens different screens for completed and cancelled trips', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: TripsListScreen()));
+    for (final (title, screen) in [
+      ('Siargao Surf Trip', CompletedTripScreen),
+      ('Baguio Pine Retreat', CancelledTripScreen),
+    ]) {
+      final trip = find.text(title);
+      await tester.enterText(find.byType(TextField).first, title.split(' ').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(trip);
+      await tester.tap(trip);
+      await tester.pumpAndSettle();
+      final overview = find.byType(screen);
+      expect(overview, findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+      expect(
+        find.text('This trip is off'),
+        screen == CancelledTripScreen ? findsOneWidget : findsNothing,
+      );
+      Navigator.of(tester.element(overview)).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('Trip Map displays meeting point, markers, sharing card, and toggle',
       (tester) async {
     await tester.pumpWidget(
@@ -39,7 +104,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: TripOverviewScreen(trip: completed),
+        home: CompletedTripScreen(trip: completed),
       ),
     );
 
@@ -72,7 +137,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: TripOverviewScreen(trip: cancelled),
+        home: CancelledTripScreen(trip: cancelled),
       ),
     );
 

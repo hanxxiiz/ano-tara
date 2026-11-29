@@ -3,7 +3,6 @@ import 'package:iconsax/iconsax.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_routes.dart';
-import '../features/trips/presentation/widgets/trip_views_preview_sheet.dart';
 import '../theme/app_theme.dart';
 import '../services/home_repository.dart';
 import '../widgets/home_section.dart';

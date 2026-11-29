@@ -6,7 +6,8 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../domain/trip_view_models.dart';
 import '../screens/trip_map_screen.dart';
-import '../screens/trip_overview_screen.dart';
+import '../screens/completed_trip_screen.dart';
+import '../screens/cancelled_trip_screen.dart';
 
 /// Temporary navigation launcher to jump directly into the newly built
 /// Trip Map, Completed Trip Overview, and Cancelled Trip Overview screens.
@@ -91,7 +92,7 @@ void showTripViewsPreviewSheet(BuildContext context) {
                   Navigator.of(ctx).pop();
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => TripOverviewScreen(
+                      builder: (_) => CompletedTripScreen(
                         trip: TripDetailData.completedSample(),
                       ),
                     ),
@@ -111,7 +112,7 @@ void showTripViewsPreviewSheet(BuildContext context) {
                   Navigator.of(ctx).pop();
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => TripOverviewScreen(
+                      builder: (_) => CancelledTripScreen(
                         trip: TripDetailData.cancelledSample(),
                       ),
                     ),

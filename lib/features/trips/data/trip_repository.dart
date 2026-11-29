@@ -74,6 +74,7 @@ class ItineraryItemModel {
   bool get hasCoordinates => latitude != null && longitude != null;
 
   ItineraryItemModel copyWith({
+    String? tripId,
     String? category,
     String? placeName,
     String? location,
@@ -89,7 +90,7 @@ class ItineraryItemModel {
   }) {
     return ItineraryItemModel(
       id: id,
-      tripId: tripId,
+      tripId: tripId ?? this.tripId,
       category: category ?? this.category,
       placeName: placeName ?? this.placeName,
       location: location ?? this.location,
@@ -746,11 +747,15 @@ class TripRepository {
     return items;
   }
 
-  /// Itinerary items of one trip (all days), from the local state list.
+  /// Includes entries bundled with the trip and entries added later.
   List<ItineraryItemModel> itineraryItemsForTrip(String? tripId) {
-    return manualItineraryItemsNotifier.value
-        .where((i) => i.tripId == tripId)
-        .toList();
+    final trip = tripId == null ? null : getTripById(tripId);
+    return {
+      for (final item in trip?.itineraryItems ?? const <ItineraryItemModel>[])
+        item.id: item.tripId == tripId ? item : item.copyWith(tripId: tripId),
+      for (final item in manualItineraryItemsNotifier.value)
+        if (item.tripId == tripId) item.id: item,
+    }.values.toList();
   }
 
   /// Replaces an existing itinerary item (matched by id) locally and in
@@ -758,6 +763,17 @@ class TripRepository {
   Future<ItineraryItemModel> updateItineraryItem(
     ItineraryItemModel item,
   ) async {
+    tripsNotifier.value = [
+      for (final trip in tripsNotifier.value)
+        if (trip.id == item.tripId &&
+            trip.itineraryItems.any((entry) => entry.id == item.id))
+          trip.copyWith(itineraryItems: [
+            for (final entry in trip.itineraryItems)
+              entry.id == item.id ? item : entry,
+          ])
+        else
+          trip,
+    ];
     manualItineraryItemsNotifier.value = [
       for (final existing in manualItineraryItemsNotifier.value)
         existing.id == item.id ? item : existing,
@@ -780,6 +796,16 @@ class TripRepository {
     final toDelete = ids.toSet();
     if (toDelete.isEmpty) return;
 
+    tripsNotifier.value = [
+      for (final trip in tripsNotifier.value)
+        if (trip.itineraryItems.any((entry) => toDelete.contains(entry.id)))
+          trip.copyWith(itineraryItems: [
+            for (final entry in trip.itineraryItems)
+              if (!toDelete.contains(entry.id)) entry,
+          ])
+        else
+          trip,
+    ];
     manualItineraryItemsNotifier.value = manualItineraryItemsNotifier.value
         .where((i) => !toDelete.contains(i.id))
         .toList();

@@ -4,10 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
-import 'features/trips/domain/trip_view_models.dart';
-import 'features/trips/presentation/screens/trip_map_screen.dart';
-import 'features/trips/presentation/screens/trip_overview_screen.dart';
-import 'features/trips/presentation/widgets/trip_views_preview_sheet.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';

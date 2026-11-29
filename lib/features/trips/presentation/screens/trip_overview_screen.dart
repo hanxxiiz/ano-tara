@@ -1,31 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
-import '../../../../components/atoms/app_button.dart';
-import '../../../../components/atoms/app_icon.dart';
-import '../../../../components/atoms/app_input_field.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
-import '../../domain/trip_view_models.dart';
-import '../widgets/styled_map_canvas.dart';
-import '../widgets/trip_card_widgets.dart';
+import '../../../../models/trip_participant.dart';
+import '../../../../screens/view_trip_members_screen.dart';
+import '../../../itinerary/presentation/screens/itinerary_screen.dart';
+import '../../data/trip_detail_data.dart';
+import '../../data/trip_expense_preview.dart';
+import '../../data/trip_repository.dart';
+import '../widgets/trip_actions_sheet.dart';
+import '../widgets/trip_form_widgets.dart' show parseTripDate;
+import '../widgets/trip_map_banner.dart';
+import '../widgets/trip_member_avatars.dart';
+import 'edit_trip_screen.dart';
+import 'cancelled_trip_screen.dart';
+import 'completed_trip_screen.dart';
 import 'trip_expenses_screen.dart';
-import 'trip_itinerary_readonly_screen.dart';
 import 'trip_map_screen.dart';
-import 'trip_members_screen.dart';
 
-/// Completed and Cancelled Trip Overview screen matching:
-/// - Figma 11.01 (Completed trip — overview)
-/// - Figma 11.10 (Cancelled trip — overview)
+/// Organizer Trip Overview screen matching Figma 07.02:
+/// - Hero trip card with map banner, status pill, organizer-only actions menu,
+///   destination, member avatars, and ABOUT THIS TRIP box
+/// - 2x2 quick cards: Itinerary, Expenses, Members, Map
+/// - Day X of Y progress card with weather badge, segmented yellow bar, day selector, and date range
+/// - Happening Now and Up Next activity cards
 class TripOverviewScreen extends StatefulWidget {
-  final TripDetailData trip;
+  final String tripId;
 
-  const TripOverviewScreen({
-    super.key,
-    required this.trip,
-  });
+  const TripOverviewScreen({super.key, required this.tripId});
 
   @override
   State<TripOverviewScreen> createState() => _TripOverviewScreenState();
@@ -43,16 +48,14 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
     switch (choice) {
       case TripActionChoice.edit:
         final updated = await Navigator.of(context).push<TripModel>(
-          MaterialPageRoute(
-            builder: (_) => EditTripScreen(trip: trip),
-          ),
+          MaterialPageRoute(builder: (_) => EditTripScreen(trip: trip)),
         );
         if (updated != null && mounted) {
           await TripRepository.instance.updateTrip(updated);
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Trip updated.')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Trip updated.')));
         }
         break;
 
@@ -83,9 +86,64 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
     }
   }
 
-  void _showFeaturePlaceholder(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature tapped')),
+  void _openItinerary(TripModel trip, int day) {
+    final start =
+        parseTripDate(trip.startDate, fallbackYear: trip.sortDate.year) ??
+        trip.sortDate;
+    var end = parseTripDate(trip.endDate, fallbackYear: start.year);
+    if (end != null && end.isBefore(start) && !trip.endDate.contains(',')) {
+      end = parseTripDate(trip.endDate, fallbackYear: start.year + 1);
+    }
+    final dateCount = end == null
+        ? 1
+        : DateTime.utc(end.year, end.month, end.day)
+                  .difference(DateTime.utc(start.year, start.month, start.day))
+                  .inDays +
+              1;
+    final dayCount = [
+      1,
+      trip.days.length,
+      dateCount,
+      for (final entry in TripRepository.instance.itineraryItemsForTrip(
+        trip.id,
+      ))
+        entry.dayNumber,
+    ].reduce((a, b) => a > b ? a : b);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ItineraryScreen(
+          tripId: trip.id,
+          destination: trip.destination,
+          initialDay: day,
+          tripDays: [
+            for (var i = 0; i < dayCount; i++)
+              DateTime(start.year, start.month, start.day + i),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openExpenses(TripModel trip, int day) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TripExpensesScreen(
+          trip: tripDetailData(trip),
+          initialDay: day,
+          onExpensesChanged: (expenses) => savePreviewExpenses(trip.id, expenses),
+        ),
+      ),
+    );
+  }
+
+  void _openMap(TripModel trip) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TripMapScreen(
+          trip: tripDetailData(trip),
+          locationSharingAvailable: false,
+        ),
+      ),
     );
   }
 
@@ -114,7 +172,9 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
       id: '$tripId:$index',
       name: member.name,
       username: '',
-      status: isOrganizer ? TripResponseStatus.going : TripResponseStatus.pending,
+      status: isOrganizer
+          ? TripResponseStatus.going
+          : TripResponseStatus.pending,
       isOrganizer: isOrganizer,
     );
   }
@@ -136,6 +196,24 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           );
         }
 
+        final repository = TripRepository.instance;
+        if (trip.status == TripStatus.completed) {
+          return CompletedTripScreen(
+            trip: tripDetailData(trip),
+            canManage: trip.isOrganizer,
+            onDelete: () => repository.deleteTrip(trip.id),
+          );
+        }
+        if (trip.status == TripStatus.cancelled) {
+          return CancelledTripScreen(
+            trip: tripDetailData(trip),
+            canManage: trip.isOrganizer,
+            onDelete: () => repository.deleteTrip(trip.id),
+            onReasonChanged: (reason) =>
+                repository.cancelTrip(trip.id, reason: reason),
+          );
+        }
+
         final days = trip.days.isNotEmpty
             ? trip.days
             : [
@@ -143,19 +221,24 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                 TripDaySchedule(dayNumber: 2, dateLabel: trip.endDate),
               ];
 
-        final activeDay = (_selectedDay ?? trip.currentDay)
-            .clamp(1, days.length);
+        final activeDay = (_selectedDay ?? trip.currentDay).clamp(
+          1,
+          days.length,
+        );
 
         final dayItems = trip.itineraryItems
             .where((item) => item.dayNumber == activeDay)
             .toList();
-        final fallbackItems =
-            dayItems.isNotEmpty ? dayItems : trip.itineraryItems;
+        final fallbackItems = dayItems.isNotEmpty
+            ? dayItems
+            : trip.itineraryItems;
 
-        final ItineraryItemModel? happeningNow =
-            fallbackItems.isNotEmpty ? fallbackItems.first : null;
-        final ItineraryItemModel? upNext =
-            fallbackItems.length > 1 ? fallbackItems[1] : null;
+        final ItineraryItemModel? happeningNow = fallbackItems.isNotEmpty
+            ? fallbackItems.first
+            : null;
+        final ItineraryItemModel? upNext = fallbackItems.length > 1
+            ? fallbackItems[1]
+            : null;
 
         return Scaffold(
           backgroundColor: AppColors.white,
@@ -196,7 +279,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               icon: Iconsax.calendar_add5,
                               iconBg: AppColors.primaryNavy,
                               cardBg: AppColors.white,
-                              onTap: () => _showFeaturePlaceholder('Itinerary'),
+                              onTap: () => _openItinerary(trip, activeDay),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -207,7 +290,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               icon: Iconsax.empty_wallet5,
                               iconBg: AppColors.primaryOrange,
                               cardBg: AppColors.white,
-                              onTap: () => _showFeaturePlaceholder('Expenses'),
+                              onTap: () => _openExpenses(trip, activeDay),
                             ),
                           ),
                         ],
@@ -231,11 +314,9 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               title: 'Map',
                               subtitle: 'Keep everyone\nin sight.',
                               icon: Iconsax.map_15,
-                              iconBg: AppColors.carla,
-                              cardBg: AppColors.secondaryLight,
-                              titleColor: AppColors.carla,
-                              subtitleColor: AppColors.carla,
-                              onTap: () => _showFeaturePlaceholder('Map'),
+                              iconBg: AppColors.primaryNavy,
+                              cardBg: AppColors.white,
+                              onTap: () => _openMap(trip),
                             ),
                           ),
                         ],
@@ -263,7 +344,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                       ),
                       const SizedBox(height: 10),
                       _ScheduleHighlightCard(
-                        item: happeningNow ??
+                        item:
+                            happeningNow ??
                             const ItineraryItemModel(
                               id: 'default-now',
                               category: 'Activity',
@@ -274,7 +356,10 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               endTime: '10:00 AM',
                             ),
                         icon: Icons.landscape_rounded,
-                        onTap: () => _showFeaturePlaceholder('Happening Now'),
+                        onTap: () => _openItinerary(
+                          trip,
+                          happeningNow?.dayNumber ?? activeDay,
+                        ),
                       ),
                       const SizedBox(height: 20),
 
@@ -289,7 +374,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                       ),
                       const SizedBox(height: 10),
                       _ScheduleHighlightCard(
-                        item: upNext ??
+                        item:
+                            upNext ??
                             const ItineraryItemModel(
                               id: 'default-next',
                               category: 'Check-in',
@@ -300,7 +386,10 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               endTime: '12:00 PM',
                             ),
                         icon: Iconsax.home_25,
-                        onTap: () => _showFeaturePlaceholder('Up Next'),
+                        onTap: () => _openItinerary(
+                          trip,
+                          upNext?.dayNumber ?? activeDay,
+                        ),
                       ),
                     ],
                   ),
@@ -308,9 +397,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
               ),
             ],
           ),
-          bottomNavigationBar: AppBottomNavigation(
-            currentIndex: 1,
-          ),
+          bottomNavigationBar: AppBottomNavigation(currentIndex: 1),
         );
       },
     );
@@ -321,10 +408,7 @@ class _HeroTripCard extends StatelessWidget {
   final TripModel trip;
   final VoidCallback? onActionsTap;
 
-  const _HeroTripCard({
-    required this.trip,
-    this.onActionsTap,
-  });
+  const _HeroTripCard({required this.trip, this.onActionsTap});
 
   @override
   Widget build(BuildContext context) {
@@ -378,9 +462,7 @@ class _HeroTripCard extends StatelessWidget {
                         child: const SizedBox(
                           width: 36,
                           height: 36,
-                          child: Center(
-                            child: _OutlinedMoreVertIcon(),
-                          ),
+                          child: Center(child: _OutlinedMoreVertIcon()),
                         ),
                       ),
                   ],
@@ -480,10 +562,7 @@ class _OutlinedMoreVertIcon extends StatelessWidget {
           margin: EdgeInsets.only(bottom: index < 2 ? 3 : 0),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.secondaryDark,
-              width: 1.4,
-            ),
+            border: Border.all(color: AppColors.secondaryDark, width: 1.4),
           ),
         );
       }),
@@ -540,11 +619,7 @@ class _QuickFeatureCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Center(
-                child: Icon(
-                  icon,
-                  color: AppColors.white,
-                  size: 20,
-                ),
+                child: Icon(icon, color: AppColors.white, size: 20),
               ),
             ),
             const SizedBox(width: 7),
@@ -677,7 +752,9 @@ class _DayProgressCard extends StatelessWidget {
               return Expanded(
                 child: Container(
                   height: 9,
-                  margin: EdgeInsets.only(right: index < totalDays - 1 ? 10 : 0),
+                  margin: EdgeInsets.only(
+                    right: index < totalDays - 1 ? 10 : 0,
+                  ),
                   decoration: BoxDecoration(
                     color: isFilled
                         ? AppColors.semanticYellow
@@ -704,8 +781,9 @@ class _DayProgressCard extends StatelessWidget {
                   onTap: () => onDaySelected(day.dayNumber),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
-                    margin:
-                        EdgeInsets.only(right: index < days.length - 1 ? 10 : 0),
+                    margin: EdgeInsets.only(
+                      right: index < days.length - 1 ? 10 : 0,
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
                       color: isSelected
@@ -804,11 +882,7 @@ class _DashedWeatherBadge extends StatelessWidget {
       child: CustomPaint(
         painter: _DashedCirclePainter(color: AppColors.white),
         child: const Center(
-          child: Icon(
-            Icons.cloud_rounded,
-            color: AppColors.white,
-            size: 24,
-          ),
+          child: Icon(Icons.cloud_rounded, color: AppColors.white, size: 24),
         ),
       ),
     );
@@ -850,8 +924,7 @@ class _DashedDivider extends StatelessWidget {
       builder: (context, constraints) {
         const dashWidth = 5.0;
         const dashSpace = 4.0;
-        final count =
-            (constraints.maxWidth / (dashWidth + dashSpace)).floor();
+        final count = (constraints.maxWidth / (dashWidth + dashSpace)).floor();
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: List.generate(count, (_) {
@@ -906,11 +979,7 @@ class _ScheduleHighlightCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Center(
-                child: Icon(
-                  icon,
-                  color: AppColors.white,
-                  size: 30,
-                ),
+                child: Icon(icon, color: AppColors.white, size: 30),
               ),
             ),
             const SizedBox(width: 12),

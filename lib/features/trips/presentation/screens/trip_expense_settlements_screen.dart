@@ -527,10 +527,6 @@ class _TripExpenseSettlementsScreenState
       ),
       bottomNavigationBar: AppBottomNavigation(
         currentIndex: 1,
-        onTabSelected: (index) {
-          if (index == 1) return;
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        },
       ),
     );
   }

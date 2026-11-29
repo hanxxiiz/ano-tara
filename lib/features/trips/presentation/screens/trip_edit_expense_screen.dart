@@ -57,12 +57,14 @@ class TripEditExpenseScreen extends StatefulWidget {
   final TripExpenseItem expense;
   final int totalDays;
   final List<TripExpenseSettlement>? availableTripMembers;
+  final bool isNew;
 
   const TripEditExpenseScreen({
     super.key,
     required this.expense,
     this.totalDays = 3,
     this.availableTripMembers,
+    this.isNew = false,
   });
 
   static const List<TripExpenseSettlement> _defaultExtraTripMembers = [
@@ -121,7 +123,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
     super.initState();
     _titleController = TextEditingController(text: widget.expense.title);
     _amountController = TextEditingController(
-      text: widget.expense.totalAmount.toStringAsFixed(2),
+      text: widget.isNew ? '' : widget.expense.totalAmount.toStringAsFixed(2),
     );
 
     final initialMembers =
@@ -410,7 +412,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: const TripSubTopBar(title: 'Edit Expense'),
+      appBar: TripSubTopBar(title: widget.isNew ? 'Add Expense' : 'Edit Expense'),
       body: SafeArea(
         top: false,
         child: ListView(
@@ -652,7 +654,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
             // Primary Navy CTA
             AppButton(
               key: const Key('save_expense_changes_button'),
-              text: 'Save Changes',
+              text: widget.isNew ? 'Save Expense' : 'Save Changes',
               variant: AppButtonVariant.primaryNavy,
               borderRadius: 16,
               onPressed: _saveChanges,
@@ -672,10 +674,6 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       ),
       bottomNavigationBar: AppBottomNavigation(
         currentIndex: 1,
-        onTabSelected: (index) {
-          if (index == 1) return;
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        },
       ),
     );
   }

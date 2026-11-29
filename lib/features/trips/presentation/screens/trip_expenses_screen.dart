@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
+import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_icon.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../domain/trip_view_models.dart';
 import '../widgets/trip_card_widgets.dart';
 import 'trip_expense_settlements_screen.dart';
+import 'trip_edit_expense_screen.dart';
 
-/// Read-only "View Expenses" screen matching Figma 11.05 (Completed) & 11.14 (Cancelled).
+/// Day-by-day expense list for active and historical trips.
 class TripExpensesScreen extends StatefulWidget {
   final TripDetailData trip;
   final int initialDay;
@@ -56,14 +58,62 @@ class _TripExpensesScreenState extends State<TripExpensesScreen> {
     widget.onExpensesChanged?.call(List<TripExpenseItem>.from(_expenses));
   }
 
+  Future<void> _addExpense() async {
+    final names = widget.trip.memberResponses.map((member) => member.fullName);
+    final members = [
+      for (final (index, name) in (names.isEmpty ? ['You'] : names).indexed)
+        TripExpenseSettlement(
+          id: '${widget.trip.id}:$index',
+          memberName: name,
+          isCurrentUser: index == 0,
+          amount: 0,
+          isSettled: false,
+        ),
+    ];
+    final draft = TripExpenseItem(
+      id: '${widget.trip.id}:expense:${DateTime.now().microsecondsSinceEpoch}',
+      dayNumber: _selectedDay,
+      category: 'Other',
+      title: '',
+      totalAmount: 0,
+      paidByName: members.first.memberName,
+      isPaidByYou: true,
+      settlements: members,
+    );
+    final result = await Navigator.of(context).push<TripEditExpenseResult>(
+      MaterialPageRoute(
+        builder: (_) => TripEditExpenseScreen(
+          expense: draft,
+          totalDays: widget.trip.totalDays,
+          availableTripMembers: members,
+          isNew: true,
+        ),
+      ),
+    );
+    final expense = result?.updatedExpense;
+    if (!mounted || expense == null) return;
+    setState(() => _expenses.add(expense));
+    widget.onExpensesChanged?.call(List.of(_expenses));
+  }
+
+  Widget _addButton() => AppButton(
+    text: 'Add Expense',
+    variant: AppButtonVariant.secondary,
+    size: AppButtonSize.small,
+    borderRadius: 15,
+    iconLeading: const Icon(Icons.add, size: 20),
+    onPressed: _addExpense,
+  );
+
   @override
   Widget build(BuildContext context) {
     final daySubtitle = (_selectedDay - 1) < widget.trip.fullDayDates.length
         ? widget.trip.fullDayDates[_selectedDay - 1]
         : 'Day $_selectedDay';
 
-    final dayExpenses =
-        _expenses.where((e) => e.dayNumber == _selectedDay).toList();
+    final dayExpenses = _expenses
+        .where((e) => e.dayNumber == _selectedDay)
+        .toList();
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -80,35 +130,45 @@ class _TripExpensesScreenState extends State<TripExpensesScreen> {
               onDayChanged: (day) => setState(() => _selectedDay = day),
             ),
             const SizedBox(height: 24),
-            if (dayExpenses.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: AppColors.secondaryDark,
-                    width: 1.8,
+            if (dayExpenses.isEmpty) ...[
+              const SizedBox(height: 60),
+              const Center(
+                child: CircleAvatar(
+                  radius: 83,
+                  backgroundColor: AppColors.primaryOrange,
+                  child: AppIcon(
+                    Iconsax.wallet_25,
+                    size: 84,
+                    color: AppColors.white,
                   ),
                 ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Iconsax.wallet_remove,
-                      size: 32,
-                      color: AppColors.shayne,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'No expenses recorded for Day $_selectedDay',
-                      style: AppTypography.titleMedium.copyWith(
-                        color: AppColors.carla,
-                      ),
-                    ),
-                  ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'No expenses yet',
+                textAlign: TextAlign.center,
+                style: AppTypography.titleMedium.copyWith(
+                  color: AppColors.black,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
                 ),
-              )
-            else
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Text(
+                  widget.trip.isReadOnly
+                      ? 'No expenses were recorded for this day.'
+                      : 'Keep track of your trip spending by adding your first expense.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.black,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ] else
               ...dayExpenses.map(
                 (expense) => Padding(
                   padding: const EdgeInsets.only(bottom: 16),
@@ -130,6 +190,11 @@ class _TripExpensesScreenState extends State<TripExpensesScreen> {
                   ),
                 ),
               ),
+            if (!widget.trip.isReadOnly)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: _addButton(),
+              ),
           ],
         ),
       ),
@@ -141,10 +206,7 @@ class _ExpenseListCard extends StatelessWidget {
   final TripExpenseItem expense;
   final VoidCallback onTap;
 
-  const _ExpenseListCard({
-    required this.expense,
-    required this.onTap,
-  });
+  const _ExpenseListCard({required this.expense, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -155,10 +217,7 @@ class _ExpenseListCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: AppColors.secondaryDark,
-            width: 2.0,
-          ),
+          border: Border.all(color: AppColors.secondaryDark, width: 2.0),
           boxShadow: kTripHardShadow,
         ),
         child: Row(
