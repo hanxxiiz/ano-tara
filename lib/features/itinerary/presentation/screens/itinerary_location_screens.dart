@@ -7,6 +7,7 @@ import '../../../../components/atoms/app_input_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../data/place_service.dart';
+import '../widgets/itinerary_entry_widgets.dart';
 import '../widgets/itinerary_map.dart';
 
 /// App bar shared by the itinerary entry screens: back arrow, title, ink rule.
@@ -37,7 +38,6 @@ PreferredSizeWidget itineraryAppBar(
   );
 }
 
-/// Location search: search field, map of results and "Top Picks Nearby".
 /// Pops with the confirmed [PlaceResult], or `null` if the user backs out.
 class LocationSearchScreen extends StatefulWidget {
   final String destination;
@@ -58,7 +58,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
   final _query = TextEditingController();
   List<PlaceResult> _topPicks = const [];
   List<PlaceResult> _results = const [];
-  String? _highlightedId;
+  PlaceResult? _selected;
   int _searchToken = 0;
 
   bool get _searching => _query.text.trim().isNotEmpty;
@@ -80,161 +80,169 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
 
   Future<void> _onQueryChanged(String text) async {
     final token = ++_searchToken;
-    setState(() => _highlightedId = null);
+    setState(() => _selected = null);
     final results = await _service.search(widget.destination, text);
     if (!mounted || token != _searchToken) return;
     setState(() => _results = results);
   }
 
-  Future<void> _confirm(PlaceResult place) async {
-    setState(() => _highlightedId = place.id);
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ConfirmLocationScreen(
-          place: place,
-          destination: widget.destination,
-          placeService: _service,
-        ),
-      ),
-    );
-    if (confirmed == true && mounted) Navigator.of(context).pop(place);
+  void _select(PlaceResult place) {
+    FocusScope.of(context).unfocus();
+    setState(() => _selected = place);
   }
 
   @override
   Widget build(BuildContext context) {
     final center = _service.centerFor(widget.destination);
-    final shown = _shown;
-    final typed = _query.text.trim();
+    final selected = _selected;
+    final pins = [
+      for (final p in selected == null ? _shown : [selected])
+        if (p.hasCoordinates)
+          ItineraryMapPin(
+            id: p.id,
+            latitude: p.latitude!,
+            longitude: p.longitude!,
+            label: p.name,
+          ),
+    ];
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: itineraryAppBar(context, 'Search Location'),
-      body: SafeArea(
-        top: false,
-        child: Column(
+    return PopScope(
+      // Back from "Selected Location" returns to the list first.
+      canPop: selected == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _selected = null);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: itineraryAppBar(context, 'Add Entry'),
+        body: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: AppInputField(
-                controller: _query,
-                hint: 'Search places in ${widget.destination}',
-                borderRadius: 15,
-                prefixIcon: const Icon(
-                  Iconsax.search_normal_1,
-                  size: 18,
-                  color: AppColors.secondaryDark,
-                ),
-                suffixIcon: typed.isEmpty
+            Positioned.fill(
+              child: ItineraryMap(
+                // Re-center when switching between the list and a place.
+                key: ValueKey(selected?.id ?? 'list'),
+                centerLatitude: selected?.latitude ?? center.latitude,
+                centerLongitude: selected?.longitude ?? center.longitude,
+                zoom: selected?.hasCoordinates == true ? 16 : 13,
+                highlightedId: selected?.id,
+                pins: pins,
+                onPinTap: selected != null
                     ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: AppColors.secondaryDark,
-                        ),
-                        onPressed: () {
-                          _query.clear();
-                          _onQueryChanged('');
-                        },
-                      ),
+                    : (pin) => _select(_shown.firstWhere((p) => p.id == pin.id)),
+              ),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              top: 16,
+              child: _SearchBar(
+                controller: _query,
+                hint: 'Search for a place...',
                 onChanged: _onQueryChanged,
+                onClear: () {
+                  _query.clear();
+                  _onQueryChanged('');
+                },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _MapFrame(
-                height: 200,
-                child: ItineraryMap(
-                  centerLatitude: center.latitude,
-                  centerLongitude: center.longitude,
-                  zoom: 13,
-                  highlightedId: _highlightedId,
-                  pins: [
-                    for (final p in shown)
-                      if (p.hasCoordinates)
-                        ItineraryMapPin(
-                          id: p.id,
-                          latitude: p.latitude!,
-                          longitude: p.longitude!,
-                          label: p.name,
-                        ),
-                  ],
-                  onPinTap: (pin) => _confirm(
-                    shown.firstWhere((p) => p.id == pin.id),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-                children: [
-                  Text(
-                    _searching ? 'Results' : 'Top Picks Nearby',
-                    style: AppTypography.h3.copyWith(
-                      color: AppColors.secondaryDark,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  for (final place in shown) ...[
-                    _PlaceRow(
-                      place: place,
-                      distance: place.hasCoordinates
-                          ? formatDistance(
-                              distanceKm(
-                                center.latitude,
-                                center.longitude,
-                                place.latitude!,
-                                place.longitude!,
-                              ),
-                            )
-                          : null,
-                      onTap: () => _confirm(place),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (_searching && shown.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Text(
-                        'No places match "$typed" near ${widget.destination}.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.slate,
-                        ),
-                      ),
-                    ),
-                  if (_searching)
-                    _PlaceRow(
-                      place: PlaceResult.custom(typed),
-                      customLabel: 'Use "$typed" as the location',
-                      onTap: () =>
-                          Navigator.of(context).pop(PlaceResult.custom(typed)),
-                    ),
-                ],
-              ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: selected == null
+                  ? _buildListSheet(context)
+                  : _buildSelectedSheet(selected),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _buildListSheet(BuildContext context) {
+    final shown = _shown;
+    final typed = _query.text.trim();
+    final maxHeight = MediaQuery.of(context).size.height * 0.5;
+
+    return MapBottomSheet(
+      title: _searching ? 'Results' : 'Top Picks Nearby',
+      maxHeight: maxHeight,
+      scrollable: true,
+      children: [
+        for (final place in shown) ...[
+          PlaceCard(
+            name: place.name,
+            address: place.address,
+            rating: place.rating,
+            onTap: () => _select(place),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_searching && shown.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'No places match "$typed" near ${widget.destination}.',
+              style: AppTypography.bodySmall.copyWith(color: AppColors.slate),
+            ),
+          ),
+        if (_searching)
+          PlaceCard(
+            name: 'Use "$typed" as the location',
+            address: '',
+            icon: Iconsax.edit_25,
+            onTap: () => Navigator.of(context).pop(PlaceResult.custom(typed)),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSelectedSheet(PlaceResult place) {
+    return MapBottomSheet(
+      title: 'Selected Location',
+      children: [
+        PlaceCard(
+          name: place.name,
+          address: place.address,
+          rating: place.rating,
+        ),
+        const SizedBox(height: 20),
+        AppButton(
+          text: 'Confirm Location',
+          customHeight: 46,
+          borderRadius: 14,
+          onPressed: () => Navigator.of(context).pop(place),
+        ),
+        const SizedBox(height: 12),
+        AppButton(
+          text: 'Cancel',
+          variant: AppButtonVariant.secondary,
+          customHeight: 46,
+          borderRadius: 14,
+          onPressed: () => setState(() => _selected = null),
+        ),
+      ],
+    );
+  }
 }
 
-class _MapFrame extends StatelessWidget {
-  final double? height;
-  final Widget child;
+/// Rounded search field floating over the map.
+class _SearchBar extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
 
-  const _MapFrame({this.height, required this.child});
+  const _SearchBar({
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    required this.onClear,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: height,
+    return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppColors.secondaryDark, width: 2),
         boxShadow: const [
           BoxShadow(
             color: AppColors.secondaryDark,
@@ -243,327 +251,109 @@ class _MapFrame extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(13),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _PlaceRow extends StatelessWidget {
-  final PlaceResult place;
-  final String? distance;
-  final String? customLabel;
-  final VoidCallback onTap;
-
-  const _PlaceRow({
-    required this.place,
-    required this.onTap,
-    this.distance,
-    this.customLabel,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final details = [
-      if (place.kind.isNotEmpty) place.kind,
-      if (place.address.isNotEmpty) place.address,
-    ].join(' · ');
-
-    return Semantics(
-      button: true,
-      label: customLabel ?? place.name,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: AppColors.secondaryDark, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.secondaryDark,
-                offset: Offset(0, 3),
-                blurRadius: 0,
-              ),
-            ],
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) => AppInputField(
+          controller: controller,
+          hint: hint,
+          borderRadius: 15,
+          prefixIcon: const Icon(
+            Iconsax.search_normal_1,
+            size: 18,
+            color: AppColors.secondaryDark,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: customLabel == null
-                      ? AppColors.primaryNavy
-                      : AppColors.secondaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                  border: customLabel == null
-                      ? null
-                      : Border.all(color: AppColors.secondaryDark, width: 1.5),
+          suffixIcon: value.text.trim().isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: AppColors.secondaryDark,
+                  ),
+                  onPressed: onClear,
                 ),
-                alignment: Alignment.center,
-                child: AppIcon(
-                  customLabel == null ? Iconsax.location5 : Iconsax.edit_25,
-                  size: 22,
-                  color: customLabel == null
-                      ? AppColors.white
-                      : AppColors.secondaryDark,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      customLabel ?? place.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.titleMedium.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                    if (customLabel == null && details.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        details,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.slate,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                    if (place.rating != null || distance != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (place.rating != null) ...[
-                            const AppIcon(
-                              Iconsax.star_15,
-                              size: 13,
-                              color: AppColors.semanticYellow,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              place.rating!.toStringAsFixed(1),
-                              style: AppTypography.caption.copyWith(
-                                color: AppColors.secondaryDark,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 11,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                          ],
-                          if (distance != null)
-                            Text(
-                              distance!,
-                              style: AppTypography.caption.copyWith(
-                                color: AppColors.shayne,
-                                fontSize: 11,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const Icon(
-                Iconsax.arrow_right_3,
-                size: 18,
-                color: AppColors.secondaryDark,
-              ),
-            ],
-          ),
+          onChanged: onChanged,
         ),
       ),
     );
   }
 }
 
-/// Bottom card on the map screens: place name, address, rating.
-class _PlaceSummaryCard extends StatelessWidget {
-  final String name;
-  final String address;
-  final double? rating;
-  final String? extra;
-  final List<Widget> actions;
+/// White sheet docked to the bottom of the map screens: drag handle,
+/// title, then [children].
+class MapBottomSheet extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  final double? maxHeight;
 
-  const _PlaceSummaryCard({
-    required this.name,
-    required this.address,
-    required this.rating,
-    this.extra,
-    required this.actions,
+  /// Scroll [children] when they don't fit in [maxHeight].
+  final bool scrollable;
+
+  const MapBottomSheet({
+    super.key,
+    required this.title,
+    required this.children,
+    this.maxHeight,
+    this.scrollable = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+      constraints: BoxConstraints(maxHeight: maxHeight ?? double.infinity),
       decoration: const BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(17)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         border: Border(
           top: BorderSide(color: AppColors.secondaryDark, width: 2),
+          left: BorderSide(color: AppColors.secondaryDark, width: 2),
+          right: BorderSide(color: AppColors.secondaryDark, width: 2),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            name,
-            style: AppTypography.h3.copyWith(
-              color: AppColors.secondaryDark,
-              fontWeight: FontWeight.w800,
+          const SizedBox(height: 10),
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.secondaryDark,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const AppIcon(
-                Iconsax.location5,
-                size: 16,
-                color: AppColors.primaryOrange,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+            child: Text(
+              title,
+              style: AppTypography.h3.copyWith(
+                color: AppColors.secondaryDark,
+                fontWeight: FontWeight.w700,
               ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  address,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (rating != null || extra != null) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                if (rating != null) ...[
-                  const AppIcon(
-                    Iconsax.star_15,
-                    size: 16,
-                    color: AppColors.semanticYellow,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${rating!.toStringAsFixed(1)} stars',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.secondaryDark,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                if (extra != null)
-                  Flexible(
-                    child: Text(
-                      extra!,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.shayne,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 20),
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(height: 14),
-            actions[i],
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Confirm Location: the picked place on the map. Pops `true` on confirm.
-class ConfirmLocationScreen extends StatelessWidget {
-  final PlaceResult place;
-  final String destination;
-  final PlaceService? placeService;
-
-  const ConfirmLocationScreen({
-    super.key,
-    required this.place,
-    required this.destination,
-    this.placeService,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final service = placeService ?? defaultPlaceService;
-    final center = service.centerFor(destination);
-    final lat = place.latitude ?? center.latitude;
-    final lng = place.longitude ?? center.longitude;
-    final distance = place.hasCoordinates
-        ? formatDistance(
-            distanceKm(center.latitude, center.longitude, lat, lng),
-          )
-        : null;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: itineraryAppBar(context, 'Confirm Location'),
-      body: Column(
-        children: [
-          Expanded(
-            child: ItineraryMap(
-              centerLatitude: lat,
-              centerLongitude: lng,
-              zoom: 16,
-              highlightedId: place.id,
-              pins: [
-                if (place.hasCoordinates)
-                  ItineraryMapPin(
-                    id: place.id,
-                    latitude: lat,
-                    longitude: lng,
-                    label: place.name,
-                  ),
-              ],
             ),
           ),
-          _PlaceSummaryCard(
-            name: place.name,
-            address: place.address,
-            rating: place.rating,
-            extra: distance,
-            actions: [
-              AppButton(
-                text: 'Confirm Location',
-                customHeight: 50,
-                borderRadius: 16,
-                iconLeading: const AppIcon(
-                  Iconsax.location_tick5,
-                  size: 20,
-                  color: AppColors.white,
-                ),
-                onPressed: () => Navigator.of(context).pop(true),
-              ),
-              AppButton(
-                text: 'Choose Another',
-                variant: AppButtonVariant.secondary,
-                customHeight: 50,
-                borderRadius: 16,
-                onPressed: () => Navigator.of(context).pop(false),
-              ),
-            ],
+          Flexible(
+            child: scrollable
+                ? SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + bottomInset),
+                    child: body,
+                  )
+                : Padding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + bottomInset),
+                    child: body,
+                  ),
           ),
         ],
       ),
@@ -571,7 +361,8 @@ class ConfirmLocationScreen extends StatelessWidget {
   }
 }
 
-/// View in Map: an entry's location on the map.
+/// View in Map (07.19): the entry's place on a full-screen map with a
+/// "Location Details" sheet.
 class ViewInMapScreen extends StatelessWidget {
   final String placeName;
   final String address;
@@ -579,7 +370,6 @@ class ViewInMapScreen extends StatelessWidget {
   final double longitude;
   final double? rating;
 
-  /// e.g. "Eat at Jollibee · 9:00 AM - 10:00 AM".
   final String? entrySummary;
 
   const ViewInMapScreen({
@@ -597,9 +387,9 @@ class ViewInMapScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: itineraryAppBar(context, 'View in Map'),
-      body: Column(
+      body: Stack(
         children: [
-          Expanded(
+          Positioned.fill(
             child: ItineraryMap(
               centerLatitude: latitude,
               centerLongitude: longitude,
@@ -615,19 +405,14 @@ class ViewInMapScreen extends StatelessWidget {
               ],
             ),
           ),
-          _PlaceSummaryCard(
-            name: placeName,
-            address: address,
-            rating: rating,
-            extra: entrySummary,
-            actions: [
-              AppButton(
-                text: 'Done',
-                customHeight: 50,
-                borderRadius: 16,
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: MapBottomSheet(
+              title: 'Location Details',
+              children: [
+                PlaceCard(name: placeName, address: address, rating: rating),
+              ],
+            ),
           ),
         ],
       ),

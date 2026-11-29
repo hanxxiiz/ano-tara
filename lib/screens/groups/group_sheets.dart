@@ -6,6 +6,7 @@ import 'package:iconsax/iconsax.dart';
 
 import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_button.dart';
+import '../../components/atoms/app_icon.dart';
 import '../../components/atoms/app_input_field.dart';
 import '../../components/molecules/app_bottom_sheet.dart';
 import '../../components/molecules/app_radio_option.dart';
@@ -1144,7 +1145,9 @@ Future<bool> _showStatusSheet(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(icon, size: 78, color: iconColor),
+            // AppIcon paints solid Iconsax glyphs as vector paths, so they
+            // stay centered on Android (text shaping offsets them).
+            Center(child: AppIcon(icon, size: 78, color: iconColor)),
             const SizedBox(height: 18),
             Text(
               title,
