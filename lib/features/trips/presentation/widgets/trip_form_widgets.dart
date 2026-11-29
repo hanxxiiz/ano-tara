@@ -22,6 +22,23 @@ const _months = [
 String formatTripDate(DateTime date) =>
     '${_months[date.month - 1]} ${date.day}, ${date.year}';
 
+/// Reads stored trip dates, including legacy month/day labels.
+DateTime? parseTripDate(String label, {required int fallbackYear}) {
+  final value = label.trim();
+  final isoDate = DateTime.tryParse(value);
+  if (isoDate != null) return dateOnly(isoDate);
+
+  final match = RegExp(r'^([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$')
+      .firstMatch(value);
+  if (match == null) return null;
+  final month = _months.indexWhere(
+    (name) => name.toLowerCase() == match[1]!.toLowerCase(),
+  ) + 1;
+  final day = int.parse(match[2]!);
+  final date = DateTime(int.tryParse(match[3] ?? '') ?? fallbackYear, month, day);
+  return date.month == month && date.day == day ? date : null;
+}
+
 /// Upcoming / ongoing / completed for a trip spanning [start]–[end].
 TripStatus tripStatusFor(DateTime start, DateTime end, {DateTime? today}) {
   final now = dateOnly(today ?? DateTime.now());

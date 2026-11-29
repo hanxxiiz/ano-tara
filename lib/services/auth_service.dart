@@ -46,7 +46,9 @@ class _OnboardingCheckState extends State<OnboardingCheck> {
     }
   }
 
-  void _retry() => setState(() => _future = _load());
+  void _retry() => setState(() {
+    _future = _load();
+  });
 
   @override
   Widget build(BuildContext context) {

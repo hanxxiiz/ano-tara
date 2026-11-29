@@ -17,9 +17,12 @@ class _FakeService extends PreferencesService {
   Future<void> save(MemberPreferences preferences) async => saved = preferences;
 }
 
-Widget _app(Widget home) => MaterialApp(
-  home: home,
-  routes: {AppRoutes.welcome: (_) => const Scaffold(body: Text('WELCOME'))},
+Widget _app(Widget onboarding) => MaterialApp(
+  initialRoute: AppRoutes.onboarding,
+  routes: {
+    AppRoutes.onboarding: (_) => onboarding,
+    AppRoutes.welcome: (_) => const Scaffold(body: Text('WELCOME')),
+  },
 );
 
 Future<void> _tapNext(WidgetTester tester) async {

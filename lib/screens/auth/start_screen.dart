@@ -58,6 +58,8 @@ class StartScreen extends StatelessWidget {
                 variant: AppButtonVariant.primaryOrange,
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const TripsListScreen()),
+                ),
+              ),
               // TODO: Remove temporary navigation button once Groups tab is wired
               AppButton(
                 text: 'Group Messages & Chat (Temp)',

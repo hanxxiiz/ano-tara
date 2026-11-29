@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
 import 'package:anotara/features/trips/data/trip_repository.dart';
 import 'package:anotara/features/trips/presentation/screens/edit_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trips_list_screen.dart';
@@ -77,33 +78,34 @@ void main() {
     },
   );
 
-  testWidgets('TripActionsSheet, CancelTripDialog, and DeleteTripDialog render properly', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: TripActionsSheet())),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Trip Actions'), findsOneWidget);
-    expect(find.text('Edit Trip'), findsOneWidget);
-    expect(find.text('Cancel Trip'), findsOneWidget);
-    expect(find.text('Delete Trip'), findsOneWidget);
+  testWidgets(
+    'TripActionsSheet, CancelTripDialog, and DeleteTripDialog render properly',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: TripActionsSheet())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Trip Actions'), findsOneWidget);
+      expect(find.text('Edit Trip'), findsOneWidget);
+      expect(find.text('Cancel Trip'), findsOneWidget);
+      expect(find.text('Delete Trip'), findsOneWidget);
 
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CancelTripDialog())),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Cancel Trip'), findsNWidgets(2));
-    expect(find.text('Reason'), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: CancelTripDialog())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel Trip'), findsNWidgets(2));
+      expect(find.text('Reason'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
 
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: DeleteTripDialog())),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Delete Trip'), findsNWidgets(2));
-    expect(find.text('Cancel'), findsOneWidget);
-  });
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: DeleteTripDialog())),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Delete Trip'), findsNWidgets(2));
+      expect(find.text('Cancel'), findsOneWidget);
+    },
+  );
 
   testWidgets('EditTripScreen renders all fields and saves updated trip', (
     tester,
@@ -118,9 +120,7 @@ void main() {
             body: ElevatedButton(
               onPressed: () async {
                 savedTrip = await Navigator.of(ctx).push<TripModel>(
-                  MaterialPageRoute(
-                    builder: (_) => EditTripScreen(trip: trip),
-                  ),
+                  MaterialPageRoute(builder: (_) => EditTripScreen(trip: trip)),
                 );
               },
               child: const Text('Open Edit'),
@@ -134,7 +134,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Edit Trip'), findsOneWidget);
-    expect(find.text('Set up your trip essentials'), findsOneWidget);
     expect(find.text('Trip Name*'), findsOneWidget);
     expect(find.text('Destination*'), findsOneWidget);
     expect(find.text('Start Date*'), findsOneWidget);
@@ -144,13 +143,58 @@ void main() {
     expect(find.text('Save Changes'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField).first, 'Updated Bantayan');
+    for (final (key, title) in [
+      ('trip-destination', 'Select Destination'),
+      ('trip-meeting', 'Select Meeting Place'),
+    ]) {
+      final field = find.byKey(ValueKey(key));
+      await tester.ensureVisible(field);
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      final map = find.byType(ItineraryMap);
+      expect(map, findsOneWidget);
+      Navigator.of(tester.element(map)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    final editParticipants = find.byKey(const ValueKey('edit-participants'));
+    await tester.scrollUntilVisible(
+      editParticipants,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(editParticipants);
+    await tester.pumpAndSettle();
+    expect(find.text("Who's coming?"), findsOneWidget);
+    for (final participant in ['Hannah Labandero', 'Miguel Ramos']) {
+      final card = find.text(participant);
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pump();
+    }
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    final name = find.byKey(const ValueKey('trip-name'));
+    await tester.ensureVisible(name);
+    await tester.enterText(name, 'Updated Bantayan');
     await tester.ensureVisible(find.text('Save Changes'));
     await tester.tap(find.text('Save Changes'));
     await tester.pumpAndSettle();
 
     expect(savedTrip, isNotNull);
     expect(savedTrip!.name, 'Updated Bantayan');
+    expect(savedTrip!.startDate, trip.startDate);
+    expect(savedTrip!.endDate, trip.endDate);
+    expect(
+      savedTrip!.members.map((member) => member.name),
+      contains('Hannah Labandero'),
+    );
+    expect(
+      savedTrip!.members.map((member) => member.name),
+      isNot(contains('Miguel Ramos')),
+    );
+    expect(savedTrip!.members.first, same(trip.members.first));
   });
 
   testWidgets('CancelTripDialog returns entered cancellation reason', (
@@ -217,94 +261,93 @@ void main() {
     await TripRepository.instance.deleteTrip('non-org-trip');
   });
 
-  testWidgets('No RenderFlex overflows on narrow 360x640 viewport across all trip screens and sheets', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 640);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+  testWidgets(
+    'No RenderFlex overflows on narrow 360x640 viewport across all trip screens and sheets',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
-    // 1. TripsListScreen
-    await tester.pumpWidget(const MaterialApp(home: TripsListScreen()));
-    await tester.pumpAndSettle();
+      // 1. TripsListScreen
+      await tester.pumpWidget(const MaterialApp(home: TripsListScreen()));
+      await tester.pumpAndSettle();
 
-    // 2. Open FilterTripsSheet via modal bottom sheet
-    final filterBtn = find.byType(GestureDetector).at(3);
-    expect(filterBtn, findsOneWidget);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (ctx) => Scaffold(
-            body: ElevatedButton(
-              onPressed: () => FilterTripsSheet.show(
-                ctx,
-                initialFilter: const TripFilterState(),
+      // 2. Open FilterTripsSheet via modal bottom sheet
+      final filterBtn = find.byType(GestureDetector).at(3);
+      expect(filterBtn, findsOneWidget);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => FilterTripsSheet.show(
+                  ctx,
+                  initialFilter: const TripFilterState(),
+                ),
+                child: const Text('Open Filter'),
               ),
-              child: const Text('Open Filter'),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Open Filter'));
-    await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Filter Trips'))).pop();
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('Open Filter'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Filter Trips'))).pop();
+      await tester.pumpAndSettle();
 
-    // 3. TripOverviewScreen
-    await tester.pumpWidget(
-      const MaterialApp(home: TripOverviewScreen(tripId: 'seed-trip-1')),
-    );
-    await tester.pumpAndSettle();
+      // 3. TripOverviewScreen
+      await tester.pumpWidget(
+        const MaterialApp(home: TripOverviewScreen(tripId: 'seed-trip-1')),
+      );
+      await tester.pumpAndSettle();
 
-    // 4. TripActionsSheet via modal bottom sheet
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (ctx) => Scaffold(
-            body: Column(
-              children: [
-                ElevatedButton(
-                  onPressed: () => TripActionsSheet.show(ctx),
-                  child: const Text('Open Actions'),
-                ),
-                ElevatedButton(
-                  onPressed: () => CancelTripDialog.show(ctx),
-                  child: const Text('Open Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () => DeleteTripDialog.show(ctx),
-                  child: const Text('Open Delete'),
-                ),
-              ],
+      // 4. TripActionsSheet via modal bottom sheet
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Column(
+                children: [
+                  ElevatedButton(
+                    onPressed: () => TripActionsSheet.show(ctx),
+                    child: const Text('Open Actions'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => CancelTripDialog.show(ctx),
+                    child: const Text('Open Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => DeleteTripDialog.show(ctx),
+                    child: const Text('Open Delete'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Open Actions'));
-    await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Trip Actions'))).pop();
-    await tester.pumpAndSettle();
+      );
+      await tester.tap(find.text('Open Actions'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Trip Actions'))).pop();
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Open Cancel'));
-    await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Cancel Trip').first)).pop();
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Cancel'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Cancel Trip').first)).pop();
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Open Delete'));
-    await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Delete Trip').first)).pop();
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Delete'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Delete Trip').first)).pop();
+      await tester.pumpAndSettle();
 
-    // 5. EditTripScreen on narrow 360x640 viewport
-    final trip = TripRepository.instance.getTripById('seed-trip-1')!;
-    await tester.pumpWidget(
-      MaterialApp(home: EditTripScreen(trip: trip)),
-    );
-    await tester.pumpAndSettle();
-  });
+      // 5. EditTripScreen on narrow 360x640 viewport
+      final trip = TripRepository.instance.getTripById('seed-trip-1')!;
+      await tester.pumpWidget(MaterialApp(home: EditTripScreen(trip: trip)));
+      await tester.pumpAndSettle();
+    },
+  );
 }

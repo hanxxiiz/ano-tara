@@ -64,6 +64,9 @@ class ItineraryItemModel {
     required this.endTime,
     this.notes = '',
     this.dayNumber = 1,
+    this.latitude,
+    this.longitude,
+    this.rating,
   });
 
   String get timeRange => '$startTime - $endTime';
@@ -588,7 +591,22 @@ class TripRepository {
   }
 
   /// Updates an existing trip (Edit Trip action).
+  final Map<String, Map<String, TripMemberModel>> _knownTripMembers = {};
+
+  /// Includes previously selected members so they can be added back.
+  List<TripMemberModel> knownTripMembers(TripModel trip) => [
+    ...?_knownTripMembers[trip.id]?.values,
+    ...trip.members,
+  ];
+
   Future<void> updateTrip(TripModel updated) async {
+    final previous = getTripById(updated.id);
+    if (previous != null) {
+      final known = _knownTripMembers.putIfAbsent(updated.id, () => {});
+      for (final member in previous.members) {
+        known[member.name.trim().toLowerCase()] = member;
+      }
+    }
     tripsNotifier.value = tripsNotifier.value
         .map((t) => t.id == updated.id ? updated : t)
         .toList();
@@ -643,6 +661,7 @@ class TripRepository {
 
   /// Permanently deletes a trip from the repository.
   Future<void> deleteTrip(String tripId) async {
+    _knownTripMembers.remove(tripId);
     tripsNotifier.value =
         tripsNotifier.value.where((t) => t.id != tripId).toList();
 
@@ -666,6 +685,9 @@ class TripRepository {
     required String endTime,
     String notes = '',
     int dayNumber = 1,
+    double? latitude,
+    double? longitude,
+    double? rating,
   }) async {
     final item = ItineraryItemModel(
       id: 'item-${DateTime.now().microsecondsSinceEpoch}',

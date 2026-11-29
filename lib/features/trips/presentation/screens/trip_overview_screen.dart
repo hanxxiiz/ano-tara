@@ -278,22 +278,6 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           ),
           bottomNavigationBar: AppBottomNavigation(
             currentIndex: 1,
-            onTabSelected: (index) {
-              if (index == 1) {
-                Navigator.of(context).pop();
-                return;
-              }
-              const labels = [
-                'Home',
-                'Trips',
-                'Create trip',
-                'Groups',
-                'Profile',
-              ];
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('${labels[index]} tapped')),
-              );
-            },
           ),
         );
       },

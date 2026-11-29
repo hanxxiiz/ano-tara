@@ -164,17 +164,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('participant-elle')));
     await tester.pump();
 
-    // A short press doesn't open availability; holding 750 ms does,
+    // A short press doesn't open availability; holding through the threshold does,
     // and doesn't toggle the member.
     final carla = find.byKey(const ValueKey('participant-carla'));
     final quick = await tester.startGesture(tester.getCenter(carla));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(kHoldForAvailabilityDuration ~/ 2);
     await quick.cancel();
     await tester.pumpAndSettle();
     expect(find.text('Availability'), findsNothing);
 
     final hold = await tester.startGesture(tester.getCenter(carla));
-    await tester.pump(const Duration(milliseconds: 749));
+    await tester.pump(
+      kHoldForAvailabilityDuration - const Duration(milliseconds: 1),
+    );
     expect(find.text('Availability'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1));
     await hold.up();
@@ -209,7 +211,7 @@ void main() {
     final trip = _group.trips.first;
     final popped = await pushFromHost(
       tester,
-      EditTripScreen(group: _group, trip: trip),
+      EditTripScreen.forGroup(group: _group, trip: trip),
     );
 
     expect(find.text('Edit Trip'), findsOneWidget);
