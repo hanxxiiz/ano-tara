@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anotara/features/itinerary/presentation/screens/itinerary_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/trip_expenses_screen.dart';
+import 'package:anotara/features/trips/presentation/screens/trip_map_screen.dart';
 import 'package:anotara/screens/view_trip_members_screen.dart';
 import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
 import 'package:anotara/features/trips/data/trip_repository.dart';
@@ -10,6 +13,50 @@ import 'package:anotara/features/trips/presentation/widgets/filter_trips_sheet.d
 import 'package:anotara/features/trips/presentation/widgets/trip_actions_sheet.dart';
 
 void main() {
+  testWidgets('Trip cards open the existing itinerary, expenses and map', (
+    tester,
+  ) async {
+    final trip = TripRepository.instance.getTripById('seed-trip-1')!;
+    await tester.pumpWidget(
+      MaterialApp(home: TripOverviewScreen(tripId: trip.id)),
+    );
+
+    for (final (label, screen) in [
+      ('Itinerary', ItineraryScreen),
+      ('Expenses', TripExpensesScreen),
+      ('Map', TripMapScreen),
+    ]) {
+      final card = find.text(label);
+      await tester.ensureVisible(card);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      final destination = find.byType(screen);
+      expect(destination, findsOneWidget);
+      if (screen == ItineraryScreen) {
+        final itinerary = tester.widget<ItineraryScreen>(destination);
+        expect(itinerary.tripId, trip.id);
+        expect(
+          find.text(
+            trip.itineraryItems
+                .firstWhere((entry) => entry.dayNumber == itinerary.initialDay)
+                .title,
+          ),
+          findsOneWidget,
+        );
+      }
+      if (screen == TripExpensesScreen) {
+        expect(tester.widget<TripExpensesScreen>(destination).trip.id, trip.id);
+      }
+      if (screen == TripMapScreen) {
+        final map = tester.widget<TripMapScreen>(destination);
+        expect(map.trip.meetingPointName, trip.meetingPlace);
+        expect(map.trip.isReadOnly, isFalse);
+      }
+      Navigator.of(tester.element(destination)).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('Members opens View Trip Members for the selected trip', (
     tester,
   ) async {
