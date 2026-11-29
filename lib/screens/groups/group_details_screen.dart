@@ -18,6 +18,7 @@ import '../../core/theme/smooth_page_route.dart';
 import '../../models/group_models.dart';
 import 'edit_group_screen.dart';
 import 'group_sheets.dart';
+import 'groups_list_screen.dart';
 
 enum GroupTab { trips, availability, members }
 
@@ -73,9 +74,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     if (!selected.remove(member.id)) selected.add(member.id);
     setState(() {
       // Collapse back to "All" once every member is ticked again.
-      _availabilityMemberIds = selected.containsAll(everyone)
-          ? null
-          : selected;
+      _availabilityMemberIds = selected.containsAll(everyone) ? null : selected;
     });
   }
 
@@ -230,6 +229,10 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         onTabSelected: (index) {
           if (index == 0) {
             Navigator.of(context).popUntil((route) => route.isFirst);
+          } else if (index == 3) {
+            Navigator.of(
+              context,
+            ).push(SmoothPageRoute(page: const GroupsListScreen()));
           } else if (index != 1) {
             const destinations = [
               'Home',
@@ -294,8 +297,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     ];
     final total = selected.length;
     final bestDates = _group.bestDates(_availabilityMonth, memberIds: ids);
-    int countOn(DateTime day) =>
-        _group.availableOn(day, memberIds: ids).length;
+    int countOn(DateTime day) => _group.availableOn(day, memberIds: ids).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -404,6 +406,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           child: _FilterChipButton(
             isActive: !_tripFilter.isDefault,
             onTap: _openTripFilter,
+            semanticLabel: 'Filter trips',
           ),
         ),
         const SizedBox(height: 14),
@@ -453,15 +456,20 @@ class _EmptyState extends StatelessWidget {
 
 class _FilterChipButton extends StatelessWidget {
   final bool isActive;
+  final String semanticLabel;
   final VoidCallback onTap;
 
-  const _FilterChipButton({required this.isActive, required this.onTap});
+  const _FilterChipButton({
+    required this.isActive,
+    required this.onTap,
+    this.semanticLabel = 'Filter trips',
+  });
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: isActive ? 'Filter trips, filters applied' : 'Filter trips',
+      label: isActive ? '$semanticLabel, filters applied' : semanticLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
