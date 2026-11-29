@@ -3,6 +3,7 @@ import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_icon.dart';
 import '../../../../components/atoms/app_input_field.dart';
+import '../../../../app_routes.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -31,423 +32,401 @@ class TripOverviewScreen extends StatefulWidget {
 }
 
 class _TripOverviewScreenState extends State<TripOverviewScreen> {
-  late int _selectedDay;
-  late String _cancellationReason;
-  late List<TripExpenseItem> _expenses;
+  int? _selectedDay;
 
-  @override
-  void initState() {
-    super.initState();
-    _selectedDay = widget.trip.currentDay.clamp(1, widget.trip.totalDays);
-    _cancellationReason =
-        widget.trip.cancellationReason ?? 'No reason provided.';
-    _expenses = List<TripExpenseItem>.from(widget.trip.expenses);
-  }
+  Future<void> _openTripActions(TripModel trip) async {
+    if (!trip.isOrganizer) return;
 
-  void _showDeleteTripModal(TripDetailData trip) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-              left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-              right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-            ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: AppColors.secondaryDark,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TripModalCloseButton(
-                    onTap: () => Navigator.of(ctx).pop(),
-                  ),
-                ),
-                const Center(
-                  child: Icon(
-                    Iconsax.trash,
-                    color: AppColors.primaryOrange,
-                    size: 48,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Delete Trip',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.h3.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 22,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Are you sure you want to delete "${trip.title}"? This action cannot be undone.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.shayne,
-                    fontSize: 13.5,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 22),
-                AppButton(
-                  text: 'Delete Trip',
-                  variant: AppButtonVariant.destructive,
-                  borderRadius: 16,
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${trip.title} deleted.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                    Navigator.of(context).maybePop();
-                  },
-                ),
-                const SizedBox(height: 10),
-                AppButton(
-                  text: 'Cancel',
-                  variant: AppButtonVariant.secondary,
-                  borderRadius: 16,
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-              ],
-            ),
+    final choice = await TripActionsSheet.show(context);
+    if (!mounted || choice == null) return;
+
+    switch (choice) {
+      case TripActionChoice.edit:
+        final updated = await Navigator.of(context).push<TripModel>(
+          MaterialPageRoute(
+            builder: (_) => EditTripScreen(trip: trip),
           ),
         );
-      },
+        if (updated != null && mounted) {
+          await TripRepository.instance.updateTrip(updated);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Trip updated.')),
+          );
+        }
+        break;
+
+      case TripActionChoice.cancel:
+        final reason = await CancelTripDialog.show(context);
+        if (reason != null && mounted) {
+          await TripRepository.instance.cancelTrip(trip.id, reason: reason);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Trip cancelled. Participants have been notified.'),
+            ),
+          );
+        }
+        break;
+
+      case TripActionChoice.delete:
+        final confirmed = await DeleteTripDialog.show(context);
+        if (confirmed && mounted) {
+          await TripRepository.instance.deleteTrip(trip.id);
+          if (!mounted) return;
+          Navigator.of(context).pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Trip permanently deleted.')),
+          );
+        }
+        break;
+    }
+  }
+
+  void _showFeaturePlaceholder(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$feature tapped')),
     );
   }
 
-  void _showEditCancellationReasonModal() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) {
-        return _EditCancellationReasonSheet(
-          initialReason: _cancellationReason,
-          onSave: (updated) {
-            if (!mounted) return;
-            setState(() {
-              _cancellationReason =
-                  updated.isEmpty ? 'No reason provided.' : updated;
-            });
-          },
-        );
-      },
+  void _openMembers(TripModel trip) {
+    final participants = [
+      for (final (index, member) in trip.members.indexed)
+        _tripParticipant(trip.id, index, member),
+    ];
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ViewTripMembersScreen(
+          initialParticipants: participants,
+          isOrganizer: trip.isOrganizer,
+        ),
+      ),
+    );
+  }
+
+  TripParticipant _tripParticipant(
+    String tripId,
+    int index,
+    TripMemberModel member,
+  ) {
+    final isOrganizer = member.role.trim().toLowerCase() == 'organizer';
+    return TripParticipant(
+      id: '$tripId:$index',
+      name: member.name,
+      username: '',
+      status: isOrganizer ? TripResponseStatus.going : TripResponseStatus.pending,
+      isOrganizer: isOrganizer,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final trip = widget.trip;
-
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(61),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            border: Border(
-              bottom: BorderSide(color: AppColors.secondaryDark, width: 1.5),
+    return ValueListenableBuilder<List<TripModel>>(
+      valueListenable: TripRepository.instance.tripsNotifier,
+      builder: (context, trips, _) {
+        final trip = TripRepository.instance.getTripById(widget.tripId);
+        if (trip == null) {
+          return Scaffold(
+            backgroundColor: AppColors.white,
+            appBar: AppMainTopBar(
+              showBackButton: true,
+              onBackPressed: () => Navigator.of(context).pop(),
             ),
+            body: const Center(child: Text('Trip not found.')),
+          );
+        }
+
+        final days = trip.days.isNotEmpty
+            ? trip.days
+            : [
+                TripDaySchedule(dayNumber: 1, dateLabel: trip.startDate),
+                TripDaySchedule(dayNumber: 2, dateLabel: trip.endDate),
+              ];
+
+        final activeDay = (_selectedDay ?? trip.currentDay)
+            .clamp(1, days.length);
+
+        final dayItems = trip.itineraryItems
+            .where((item) => item.dayNumber == activeDay)
+            .toList();
+        final fallbackItems =
+            dayItems.isNotEmpty ? dayItems : trip.itineraryItems;
+
+        final ItineraryItemModel? happeningNow =
+            fallbackItems.isNotEmpty ? fallbackItems.first : null;
+        final ItineraryItemModel? upNext =
+            fallbackItems.length > 1 ? fallbackItems[1] : null;
+
+        return Scaffold(
+          backgroundColor: AppColors.white,
+          appBar: AppMainTopBar(
+            onNotificationTap: () =>
+                Navigator.of(context).pushNamed(AppRoutes.notifications),
           ),
-          child: AppMainTopBar(
-            showBackButton: false,
-            onProfileTap: () => Navigator.of(context).maybePop(),
-          ),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          body: Column(
             children: [
-              // 1. Hero Trip Card
-              _buildHeroTripCard(trip),
-              const SizedBox(height: 16),
+              // Crisp top divider matching Figma 07.02
+              Container(
+                height: 1.5,
+                width: double.infinity,
+                color: AppColors.secondaryDark,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. HERO TRIP CARD
+                      _HeroTripCard(
+                        trip: trip,
+                        onActionsTap: trip.isOrganizer
+                            ? () => _openTripActions(trip)
+                            : null,
+                      ),
+                      const SizedBox(height: 18),
 
-              // 2. 2x2 Action Grid (Itinerary, Expenses, Members, Map)
-              Row(
-                children: [
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Itinerary',
-                      subtitle: 'View and\nmanage plans.',
-                      icon: Iconsax.calendar_add5,
-                      iconBgColor: AppColors.primaryNavy,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripItineraryReadOnlyScreen(
-                              trip: trip,
-                              initialDay: 1,
+                      // 2. 2x2 QUICK FEATURE CARDS (Itinerary, Expenses, Members, Map)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickFeatureCard(
+                              title: 'Itinerary',
+                              subtitle: 'View and\nmanage plans.',
+                              icon: Iconsax.calendar_add5,
+                              iconBg: AppColors.primaryNavy,
+                              cardBg: AppColors.white,
+                              onTap: () => _showFeaturePlaceholder('Itinerary'),
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Expenses',
-                      subtitle: 'Track and split\ncosts.',
-                      icon: Iconsax.wallet_25,
-                      iconBgColor: AppColors.primaryOrange,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripExpensesScreen(
-                              trip: trip,
-                              initialDay: 1,
-                              expenses: _expenses,
-                              onExpensesChanged: (updated) {
-                                if (mounted) {
-                                  setState(() => _expenses = updated);
-                                }
-                              },
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _QuickFeatureCard(
+                              title: 'Expenses',
+                              subtitle: 'Track and split\ncosts.',
+                              icon: Iconsax.empty_wallet5,
+                              iconBg: AppColors.primaryOrange,
+                              cardBg: AppColors.white,
+                              onTap: () => _showFeaturePlaceholder('Expenses'),
                             ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Members',
-                      subtitle: 'See your travel\nbuddies.',
-                      icon: Iconsax.profile_2user5,
-                      iconBgColor: AppColors.semanticYellow,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripMembersScreen(trip: trip),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickFeatureCard(
+                              title: 'Members',
+                              subtitle: 'See your\ntravel buddies.',
+                              icon: Iconsax.profile_2user5,
+                              iconBg: AppColors.semanticYellow,
+                              cardBg: AppColors.white,
+                              onTap: () => _openMembers(trip),
+                            ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Map',
-                      subtitle: 'Keep everyone\nin sight.',
-                      icon: Iconsax.map_15,
-                      iconBgColor: const Color(0xFF524B6B),
-                      isMuted: trip.isReadOnly,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripMapScreen(trip: trip),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _QuickFeatureCard(
+                              title: 'Map',
+                              subtitle: 'Keep everyone\nin sight.',
+                              icon: Iconsax.map_15,
+                              iconBg: AppColors.carla,
+                              cardBg: AppColors.secondaryLight,
+                              titleColor: AppColors.carla,
+                              subtitleColor: AppColors.carla,
+                              onTap: () => _showFeaturePlaceholder('Map'),
+                            ),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
 
-              // 3. Bottom Status Card (Completed Day Card vs Cancelled Info Card)
-              if (trip.isCancelled)
-                _buildCancelledStatusCard(trip)
-              else
-                _buildCompletedDayCard(trip),
+                      // 3. DAY X OF Y PROGRESS CARD
+                      _DayProgressCard(
+                        currentDay: activeDay,
+                        days: days,
+                        fullDateRange: trip.fullDateRange,
+                        onDaySelected: (dayNum) =>
+                            setState(() => _selectedDay = dayNum),
+                      ),
+                      const SizedBox(height: 22),
+
+                      // 4. HAPPENING NOW
+                      Text(
+                        'Happening Now',
+                        style: AppTypography.h3.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _ScheduleHighlightCard(
+                        item: happeningNow ??
+                            const ItineraryItemModel(
+                              id: 'default-now',
+                              category: 'Activity',
+                              placeName: 'Santa Fe, Bantayan',
+                              location: 'Santa Fe, Bantayan',
+                              title: 'Island Hopping',
+                              startTime: '9:00 AM',
+                              endTime: '10:00 AM',
+                            ),
+                        icon: Icons.landscape_rounded,
+                        onTap: () => _showFeaturePlaceholder('Happening Now'),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // 5. UP NEXT
+                      Text(
+                        'Up Next',
+                        style: AppTypography.h3.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _ScheduleHighlightCard(
+                        item: upNext ??
+                            const ItineraryItemModel(
+                              id: 'default-next',
+                              category: 'Check-in',
+                              placeName: 'Kota Beach Resort',
+                              location: 'Kota Beach Resort',
+                              title: 'Check in at Kota Resort',
+                              startTime: '10:00 AM',
+                              endTime: '12:00 PM',
+                            ),
+                        icon: Iconsax.home_25,
+                        onTap: () => _showFeaturePlaceholder('Up Next'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-      ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
-        onTabSelected: (index) {
-          if (index == 1) return;
-          Navigator.of(context).maybePop();
-        },
-      ),
+          bottomNavigationBar: AppBottomNavigation(
+            currentIndex: 1,
+          ),
+        );
+      },
     );
   }
+}
 
-  Widget _buildHeroTripCard(TripDetailData trip) {
-    final isCancelled = trip.isCancelled;
+class _HeroTripCard extends StatelessWidget {
+  final TripModel trip;
+  final VoidCallback? onActionsTap;
 
+  const _HeroTripCard({
+    required this.trip,
+    this.onActionsTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.secondaryDark,
-          width: 2.0,
-        ),
-        boxShadow: kTripHardShadow,
+        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 5),
+            blurRadius: 0,
+          ),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Stylized Map Banner with Status Badge
-          SizedBox(
-            height: 76,
-            width: double.infinity,
-            child: Stack(
-              children: [
-                const Positioned.fill(
-                  child: StyledMapCanvas(denseRoads: false),
-                ),
-                Positioned(
-                  top: 14,
-                  right: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isCancelled
-                          ? AppColors.primaryOrange
-                          : AppColors.semanticYellow,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: AppColors.secondaryDark,
-                        width: 1.6,
-                      ),
-                    ),
-                    child: Text(
-                      trip.status.badgeLabel,
-                      style: AppTypography.badge.copyWith(
-                        color: isCancelled
-                            ? AppColors.white
-                            : AppColors.secondaryDark,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(
+          TripMapBanner(status: trip.status, height: 78),
+          Container(
             height: 1.8,
-            thickness: 1.8,
+            width: double.infinity,
             color: AppColors.secondaryDark,
           ),
-
-          // Trip Details Body
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Title Row with Delete icon on the rightmost side
+                // Title + Organizer-only 3-dot Trip Actions button
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Text(
-                        trip.title,
+                        trip.name,
                         style: AppTypography.h2.copyWith(
                           color: AppColors.secondaryDark,
-                          fontWeight: FontWeight.w800,
                           fontSize: 25,
+                          fontWeight: FontWeight.w800,
                           height: 1.15,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      key: const Key('delete_trip_button'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _showDeleteTripModal(trip),
-                      child: const Tooltip(
-                        message: 'Delete Trip',
-                        child: Padding(
-                          padding: EdgeInsets.all(4),
-                          child: Icon(
-                            Iconsax.trash,
-                            color: AppColors.primaryOrange,
-                            size: 24,
+                    if (onActionsTap != null)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onActionsTap,
+                        child: const SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: Center(
+                            child: _OutlinedMoreVertIcon(),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
-
-                // Location + Member Initials Stack
+                // Location + Overlapping Member Avatars
                 Row(
                   children: [
                     const Icon(
                       Iconsax.location,
-                      color: AppColors.primaryOrange,
                       size: 16,
+                      color: AppColors.primaryOrange,
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        trip.location,
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.shayne,
-                          fontSize: 12.5,
-                        ),
+                        trip.destination,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.carla,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    TripInitialsAvatarStack(
-                      initials: trip.memberInitials,
-                      extraCount: trip.extraMemberCount,
-                      size: 25,
+                    TripMemberAvatars(
+                      members: trip.members,
+                      maxVisible: 4,
+                      size: 24,
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-
-                // ABOUT THIS TRIP Read-only Box
+                // ABOUT THIS TRIP box
                 Container(
                   width: double.infinity,
-                  constraints: const BoxConstraints(minHeight: 88),
+                  constraints: const BoxConstraints(minHeight: 84),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: AppColors.white,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: AppColors.secondaryDark,
-                      width: 1.6,
+                      width: 1.8,
                     ),
                   ),
                   child: Column(
@@ -457,17 +436,20 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                         'ABOUT THIS TRIP',
                         style: AppTypography.caption.copyWith(
                           color: AppColors.shayne,
+                          fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          fontSize: 9.5,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.6,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        trip.about,
-                        style: AppTypography.bodyMedium.copyWith(
+                        trip.description.isNotEmpty
+                            ? trip.description
+                            : 'No trip description added yet.',
+                        style: AppTypography.bodySmall.copyWith(
                           color: AppColors.secondaryDark,
                           fontSize: 13,
+                          fontWeight: FontWeight.w700,
                           height: 1.35,
                         ),
                       ),
@@ -481,411 +463,52 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
       ),
     );
   }
+}
 
-  /// Navy Day Progress Card matching Figma 11.01 (Completed Trip).
-  Widget _buildCompletedDayCard(TripDetailData trip) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-      decoration: BoxDecoration(
-        color: AppColors.primaryNavy,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.secondaryDark,
-          width: 2.0,
-        ),
-        boxShadow: kTripHardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: RichText(
-                  text: TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'Day ',
-                        style: AppTypography.h1.copyWith(
-                          color: AppColors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 32,
-                        ),
-                      ),
-                      TextSpan(
-                        text: '$_selectedDay',
-                        style: AppTypography.h1.copyWith(
-                          color: AppColors.semanticYellow,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 34,
-                        ),
-                      ),
-                      TextSpan(
-                        text: ' of ${trip.totalDays}',
-                        style: AppTypography.h3.copyWith(
-                          color: AppColors.white.withValues(alpha: 0.9),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 20,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const DashedCircleIconBadge(
-                size: 56,
-                child: Icon(
-                  Icons.cloud_rounded,
-                  color: AppColors.white,
-                  size: 30,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+/// Three vertically stacked outlined circles matching Figma 07.02's menu icon.
+class _OutlinedMoreVertIcon extends StatelessWidget {
+  const _OutlinedMoreVertIcon();
 
-          // 3 Yellow Progress Pills
-          Row(
-            children: List.generate(trip.totalDays, (index) {
-              return Expanded(
-                child: Container(
-                  height: 10,
-                  margin: EdgeInsets.only(
-                    right: index < trip.totalDays - 1 ? 10 : 0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.semanticYellow,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.4,
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 14),
-
-          // 3 Day Selector Boxes
-          Row(
-            children: List.generate(trip.totalDays, (index) {
-              final dayNum = index + 1;
-              final isSelected = dayNum == _selectedDay;
-              final dateLabel = index < trip.shortDayDates.length
-                  ? trip.shortDayDates[index]
-                  : 'Day $dayNum';
-
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _selectedDay = dayNum),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    margin: EdgeInsets.only(
-                      right: index < trip.totalDays - 1 ? 10 : 0,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.semanticYellow
-                          : AppColors.primaryNavyHover.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.secondaryDark
-                            : AppColors.white.withValues(alpha: 0.8),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'Day $dayNum',
-                          style: AppTypography.caption.copyWith(
-                            color: isSelected
-                                ? AppColors.secondaryDark
-                                : AppColors.white.withValues(alpha: 0.85),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          dateLabel,
-                          style: AppTypography.titleLarge.copyWith(
-                            color: isSelected
-                                ? AppColors.secondaryDark
-                                : AppColors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 17,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 18),
-
-          const DashedDivider(),
-          const SizedBox(height: 12),
-
-          Row(
-            children: [
-              const Icon(
-                Iconsax.calendar_1,
-                color: AppColors.semanticYellow,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                trip.fullDateRange,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13.5,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Cancelled Trip Banner & Reason Card matching Figma 11.10 (strictly non-editable).
-  Widget _buildCancelledStatusCard(TripDetailData trip) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.secondaryDark,
-          width: 2.0,
-        ),
-        boxShadow: kTripHardShadow,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Orange Header Strip: "TRIP CANCELLED / This trip is off"
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            color: AppColors.primaryOrange,
-            child: Row(
-              children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: const BoxDecoration(
-                    color: AppColors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.close_rounded,
-                      color: AppColors.primaryOrange,
-                      size: 20,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'TRIP CANCELLED',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.white.withValues(alpha: 0.9),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 10.5,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      Text(
-                        'This trip is off',
-                        style: AppTypography.h3.copyWith(
-                          color: AppColors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 20,
-                          height: 1.15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  key: const Key('edit_cancelled_announcement_button'),
-                  onTap: _showEditCancellationReasonModal,
-                  child: Tooltip(
-                    message: 'Edit Cancellation Reason',
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppColors.secondaryDark,
-                          width: 1.6,
-                        ),
-                        boxShadow: kTripSmallHardShadow,
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Iconsax.edit_2,
-                          color: AppColors.secondaryDark,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(3, (index) {
+        return Container(
+          width: 5,
+          height: 5,
+          margin: EdgeInsets.only(bottom: index < 2 ? 3 : 0),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: AppColors.secondaryDark,
+              width: 1.4,
             ),
           ),
-          const Divider(
-            height: 1.8,
-            thickness: 1.8,
-            color: AppColors.secondaryDark,
-          ),
-
-          // Cancellation Details Body (read-only: no Edit button)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Iconsax.user,
-                      color: AppColors.secondaryDark,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        trip.cancelledByText ?? 'Trip was cancelled',
-                        style: AppTypography.titleMedium.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // REASON Read-only Box
-                Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(minHeight: 74),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.6,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'REASON',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.shayne,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 9.5,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _cancellationReason,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Soft Peach "Existing Expenses" Callout
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFBE1DA),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const AppIcon(
-                            Iconsax.warning_25,
-                            color: AppColors.primaryOrange,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Existing Expenses',
-                            style: AppTypography.titleMedium.copyWith(
-                              color: AppColors.primaryOrange,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'This trip has been cancelled, but any recorded expenses will remain accessible. Please review and settle any outstanding balances.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 12,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      }),
     );
   }
 }
 
-class _OverviewActionCard extends StatelessWidget {
+class _QuickFeatureCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
-  final Color iconBgColor;
-  final bool isMuted;
+  final Color iconBg;
+  final Color cardBg;
+  final Color titleColor;
+  final Color subtitleColor;
   final VoidCallback onTap;
 
-  const _OverviewActionCard({
+  const _QuickFeatureCard({
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.iconBgColor,
-    this.isMuted = false,
+    required this.iconBg,
+    required this.cardBg,
+    this.titleColor = AppColors.secondaryDark,
+    this.subtitleColor = AppColors.secondaryDark,
     required this.onTap,
   });
 
@@ -894,72 +517,70 @@ class _OverviewActionCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 12, 8, 12),
+        padding: const EdgeInsets.fromLTRB(8, 10, 6, 10),
         decoration: BoxDecoration(
-          color: isMuted ? const Color(0xFFEBEAEF) : AppColors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: AppColors.secondaryDark,
-            width: 2.0,
-          ),
-          boxShadow: kTripHardShadow,
+          color: cardBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.secondaryDark,
+              offset: Offset(0, 4),
+              blurRadius: 0,
+            ),
+          ],
         ),
         child: Row(
           children: [
             Container(
-              width: 46,
-              height: 46,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: iconBgColor,
-                borderRadius: BorderRadius.circular(11),
+                color: iconBg,
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Center(
-                child: AppIcon(
+                child: Icon(
                   icon,
                   color: AppColors.white,
-                  size: 24,
+                  size: 20,
                 ),
               ),
             ),
-            const SizedBox(width: 9),
+            const SizedBox(width: 7),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: AppTypography.titleMedium.copyWith(
-                      color: isMuted
-                          ? const Color(0xFF524B6B)
-                          : AppColors.secondaryDark,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14.5,
-                      height: 1.15,
-                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: AppTypography.titleMedium.copyWith(
+                      color: titleColor,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: AppTypography.caption.copyWith(
-                      color: isMuted
-                          ? const Color(0xFF6B657E)
-                          : AppColors.carla,
-                      fontSize: 10.5,
-                      height: 1.2,
-                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption.copyWith(
+                      color: subtitleColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
                   ),
                 ],
               ),
             ),
-            Icon(
+            const Icon(
               Icons.chevron_right_rounded,
-              color: isMuted
-                  ? const Color(0xFF524B6B)
-                  : AppColors.secondaryDark,
+              color: AppColors.secondaryDark,
               size: 18,
             ),
           ],
@@ -969,123 +590,420 @@ class _OverviewActionCard extends StatelessWidget {
   }
 }
 
-class _EditCancellationReasonSheet extends StatefulWidget {
-  final String initialReason;
-  final ValueChanged<String> onSave;
+class _DayProgressCard extends StatelessWidget {
+  final int currentDay;
+  final List<TripDaySchedule> days;
+  final String fullDateRange;
+  final ValueChanged<int> onDaySelected;
 
-  const _EditCancellationReasonSheet({
-    required this.initialReason,
-    required this.onSave,
+  const _DayProgressCard({
+    required this.currentDay,
+    required this.days,
+    required this.fullDateRange,
+    required this.onDaySelected,
   });
 
   @override
-  State<_EditCancellationReasonSheet> createState() =>
-      _EditCancellationReasonSheetState();
-}
-
-class _EditCancellationReasonSheetState
-    extends State<_EditCancellationReasonSheet> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialReason);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _closeSheet() {
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).pop();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        decoration: const BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(
-            top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-            left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
-            right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+    final totalDays = days.length;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryNavy,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 5),
+            blurRadius: 0,
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: AppColors.secondaryDark,
-                      borderRadius: BorderRadius.circular(999),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top row: Day X of Y + Weather dashed circle
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: RichText(
+                    text: TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'Day ',
+                          style: AppTypography.h1.copyWith(
+                            color: AppColors.white,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        TextSpan(
+                          text: '$currentDay',
+                          style: AppTypography.h1.copyWith(
+                            color: AppColors.semanticYellow,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' of $totalDays',
+                          style: AppTypography.h3.copyWith(
+                            color: AppColors.white.withValues(alpha: 0.85),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Edit Cancellation Reason',
-                        style: AppTypography.h4.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 19,
-                        ),
+              ),
+              const SizedBox(width: 10),
+              const _DashedWeatherBadge(),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Segmented progress bars
+          Row(
+            children: List.generate(totalDays, (index) {
+              final isFilled = (index + 1) <= currentDay;
+              return Expanded(
+                child: Container(
+                  height: 9,
+                  margin: EdgeInsets.only(right: index < totalDays - 1 ? 10 : 0),
+                  decoration: BoxDecoration(
+                    color: isFilled
+                        ? AppColors.semanticYellow
+                        : AppColors.white.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: AppColors.secondaryDark,
+                      width: 1.4,
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 12),
+
+          // Day selector pills
+          Row(
+            children: List.generate(days.length, (index) {
+              final day = days[index];
+              final isSelected = day.dayNumber == currentDay;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => onDaySelected(day.dayNumber),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    margin:
+                        EdgeInsets.only(right: index < days.length - 1 ? 10 : 0),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.semanticYellow
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.secondaryDark
+                            : AppColors.white.withValues(alpha: 0.75),
+                        width: 1.5,
                       ),
                     ),
-                    TripModalCloseButton(
-                      onTap: _closeSheet,
+                    child: Column(
+                      children: [
+                        Text(
+                          'Day ${day.dayNumber}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: isSelected
+                                ? AppColors.secondaryDark
+                                : AppColors.white.withValues(alpha: 0.85),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              day.dateLabel,
+                              maxLines: 1,
+                              style: AppTypography.titleMedium.copyWith(
+                                color: isSelected
+                                    ? AppColors.secondaryDark
+                                    : AppColors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 14),
-                AppInputField(
-                  label: 'Reason',
-                  hint: 'Enter cancellation reason...',
-                  controller: _controller,
-                  minLines: 3,
-                  maxLines: 5,
-                ),
-                const SizedBox(height: 20),
-                AppButton(
-                  text: 'Save Changes',
-                  variant: AppButtonVariant.primaryNavy,
-                  borderRadius: 16,
-                  onPressed: () {
-                    final updated = _controller.text.trim();
-                    FocusScope.of(context).unfocus();
-                    widget.onSave(updated);
-                    Navigator.of(context).pop();
-                  },
-                ),
-                const SizedBox(height: 10),
-                AppButton(
-                  text: 'Cancel',
-                  variant: AppButtonVariant.secondary,
-                  borderRadius: 16,
-                  onPressed: _closeSheet,
-                ),
-              ],
-            ),
+              );
+            }),
           ),
+          const SizedBox(height: 14),
+
+          // Dashed divider
+          const _DashedDivider(),
+          const SizedBox(height: 10),
+
+          // Footer date range
+          Row(
+            children: [
+              const Icon(
+                Iconsax.calendar_1,
+                color: AppColors.semanticYellow,
+                size: 16,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  fullDateRange,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashedWeatherBadge extends StatelessWidget {
+  const _DashedWeatherBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 46,
+      height: 46,
+      child: CustomPaint(
+        painter: _DashedCirclePainter(color: AppColors.white),
+        child: const Center(
+          child: Icon(
+            Icons.cloud_rounded,
+            color: AppColors.white,
+            size: 24,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedCirclePainter extends CustomPainter {
+  final Color color;
+
+  const _DashedCirclePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.85)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+
+    const dashCount = 16;
+    const sweep = (3.14159265 * 2) / dashCount;
+    final rect = Rect.fromLTWH(1, 1, size.width - 2, size.height - 2);
+
+    for (int i = 0; i < dashCount; i++) {
+      canvas.drawArc(rect, i * sweep, sweep * 0.55, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedCirclePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _DashedDivider extends StatelessWidget {
+  const _DashedDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const dashWidth = 5.0;
+        const dashSpace = 4.0;
+        final count =
+            (constraints.maxWidth / (dashWidth + dashSpace)).floor();
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(count, (_) {
+            return Container(
+              width: dashWidth,
+              height: 1.2,
+              color: AppColors.white.withValues(alpha: 0.45),
+            );
+          }),
+        );
+      },
+    );
+  }
+}
+
+class _ScheduleHighlightCard extends StatelessWidget {
+  final ItineraryItemModel item;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _ScheduleHighlightCard({
+    required this.item,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.secondaryDark,
+              offset: Offset(0, 4),
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: AppColors.primaryNavy,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Center(
+                child: Icon(
+                  icon,
+                  color: AppColors.white,
+                  size: 30,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Category pill
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 2.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF8DA2BF),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      item.category,
+                      style: AppTypography.badge.copyWith(
+                        color: AppColors.white,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.titleLarge.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      const Icon(
+                        Iconsax.location5,
+                        size: 13,
+                        color: AppColors.primaryNavy,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          item.location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      const Icon(
+                        Iconsax.clock5,
+                        size: 13,
+                        color: AppColors.primaryNavy,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          item.timeRange,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.secondaryDark,
+              size: 24,
+            ),
+          ],
         ),
       ),
     );

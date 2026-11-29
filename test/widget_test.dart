@@ -1,9 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:anotara/main.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final authRequests = <String>[];
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'https://example.test',
+      publishableKey: 'test-key',
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+      ),
+      httpClient: MockClient((request) async {
+        authRequests.add(request.url.path);
+        final body = switch (request.url.path) {
+          '/rest/v1/rpc/email_status' => '"verified"',
+          '/auth/v1/recover' => '{}',
+          _ => throw StateError('Unexpected auth request: ${request.url.path}'),
+        };
+        return http.Response(
+          body,
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+  });
+
+  tearDownAll(() => Supabase.instance.dispose());
+
   testWidgets('Start screen leads to log in', (WidgetTester tester) async {
     await tester.pumpWidget(const AnoTaraApp());
 
@@ -27,9 +63,14 @@ void main() {
     expect(find.text('Forgot Password'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField), 'me@example.com');
-    await tester.tap(find.text('Send Code'));
-    await tester.pumpAndSettle();
+    final sendCode = find.text('Send Code');
+    await tester.ensureVisible(sendCode);
+    await tester.tap(sendCode);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
+    expect(authRequests, ['/rest/v1/rpc/email_status', '/auth/v1/recover']);
     expect(find.text('Verification Code'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
