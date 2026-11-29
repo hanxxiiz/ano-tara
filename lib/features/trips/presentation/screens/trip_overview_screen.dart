@@ -576,8 +576,6 @@ class _QuickFeatureCard extends StatelessWidget {
   final IconData icon;
   final Color iconBg;
   final Color cardBg;
-  final Color titleColor;
-  final Color subtitleColor;
   final VoidCallback onTap;
 
   const _QuickFeatureCard({
@@ -586,8 +584,6 @@ class _QuickFeatureCard extends StatelessWidget {
     required this.icon,
     required this.iconBg,
     required this.cardBg,
-    this.titleColor = AppColors.secondaryDark,
-    this.subtitleColor = AppColors.secondaryDark,
     required this.onTap,
   });
 
@@ -632,7 +628,7 @@ class _QuickFeatureCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.titleMedium.copyWith(
-                      color: titleColor,
+                      color: AppColors.secondaryDark,
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
                       height: 1.2,
@@ -644,7 +640,7 @@ class _QuickFeatureCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption.copyWith(
-                      color: subtitleColor,
+                      color: AppColors.secondaryDark,
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                       height: 1.2,

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../app_routes.dart';
 import '../components/atoms/app_button.dart';
 import '../components/atoms/app_icon.dart';
 import '../components/organisms/app_bottom_navigation.dart';
@@ -15,24 +14,7 @@ class ExpensesBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBottomNavigation(
-      currentIndex: 1, // Always stays on "Trips" in expense screens
-      onTabSelected: (index) {
-        if (index == 1) return;
-        if (index == 0) {
-          Navigator.of(context).popUntil((route) => route.isFirst);
-          return;
-        }
-        if (index == 3) {
-          Navigator.of(context).pushNamed(AppRoutes.messages);
-          return;
-        }
-        const destinations = ['Home', 'Trips', 'Create trip', 'Groups', 'Profile'];
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${destinations[index]} tapped')),
-        );
-      },
-    );
+    return const AppBottomNavigation(currentIndex: 1);
   }
 }
 
