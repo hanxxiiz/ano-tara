@@ -6,7 +6,6 @@ import '../../core/constants/app_colors.dart';
 import '../../features/trips/presentation/screens/trips_list_screen.dart';
 import '../messages_list_screen.dart';
 import '../notifications_screen.dart';
-import '../view_trip_members_screen.dart';
 import 'login_screen.dart';
 import 'sign_up_screen.dart';
 
@@ -92,7 +91,6 @@ class StartScreen extends StatelessWidget {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => const NotificationsScreen(),
-                    builder: (_) => const ViewTripMembersScreen(),
                   ),
                 ),
               ),
