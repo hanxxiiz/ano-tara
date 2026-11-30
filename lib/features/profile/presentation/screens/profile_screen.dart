@@ -99,18 +99,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ];
   }
 
-  void _onTab(int index) {
-    if (index == 4) return;
-    if (index == 0) {
-      Navigator.of(context).maybePop();
-      return;
-    }
-    const names = ['Home', 'Trips', 'Create trip', 'Groups', 'Profile'];
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('${names[index]} tapped')));
-  }
-
   @override
   Widget build(BuildContext context) {
     final summary = _repo.summary;
@@ -156,10 +144,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 4,
-        onTabSelected: _onTab,
-      ),
+      bottomNavigationBar: const AppBottomNavigation(currentIndex: 4),
     );
   }
 }
