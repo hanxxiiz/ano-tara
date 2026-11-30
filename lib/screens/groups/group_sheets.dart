@@ -9,6 +9,7 @@ import '../../components/atoms/app_button.dart';
 import '../../components/atoms/app_icon.dart';
 import '../../components/atoms/app_input_field.dart';
 import '../../components/molecules/app_bottom_sheet.dart';
+import '../../components/molecules/app_filter_sort_sheet.dart';
 import '../../components/molecules/app_radio_option.dart';
 import '../../components/organisms/availability_calendar.dart';
 import '../../core/constants/app_colors.dart';
@@ -26,7 +27,7 @@ Future<TripFilter?> showFilterTripsSheet(
 }) async {
   final result = await showAppBottomSheet<(TripStatus?, TripSort)>(
     context,
-    builder: (_) => _FilterSortSheet<TripStatus?, TripSort>(
+    builder: (_) => AppFilterSortSheet<TripStatus?, TripSort>(
       title: 'Filter Trips',
       filterTitle: 'Trip Status',
       filterOptions: [null, ...TripStatus.values],
@@ -53,7 +54,7 @@ Future<MemberFilter?> showFilterMembersSheet(
 }) async {
   final result = await showAppBottomSheet<(MemberStatus?, MemberSort)>(
     context,
-    builder: (_) => _FilterSortSheet<MemberStatus?, MemberSort>(
+    builder: (_) => AppFilterSortSheet<MemberStatus?, MemberSort>(
       title: 'Filter Members',
       filterTitle: 'Membership Status',
       filterOptions: [null, ...MemberStatus.values],
@@ -189,116 +190,6 @@ class _FilterGroupsSheetState extends State<_FilterGroupsSheet> {
                   onPressed: () => Navigator.of(context).pop(
                     GroupFilter(activity: _activity, role: _role, sort: _sort),
                   ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Shared layout for the filter sheets: a radio section for the filter,
-/// a radio section for the sort order, and Reset / Apply Filters actions.
-/// Pops with the selected `(filter, sort)` pair on apply.
-class _FilterSortSheet<F, S> extends StatefulWidget {
-  final String title;
-  final String filterTitle;
-  final List<F> filterOptions;
-  final String Function(F) filterLabel;
-  final F initialFilter;
-  final F defaultFilter;
-  final List<S> sortOptions;
-  final String Function(S) sortLabel;
-  final S initialSort;
-  final S defaultSort;
-
-  const _FilterSortSheet({
-    required this.title,
-    required this.filterTitle,
-    required this.filterOptions,
-    required this.filterLabel,
-    required this.initialFilter,
-    required this.defaultFilter,
-    required this.sortOptions,
-    required this.sortLabel,
-    required this.initialSort,
-    required this.defaultSort,
-  });
-
-  @override
-  State<_FilterSortSheet<F, S>> createState() => _FilterSortSheetState<F, S>();
-}
-
-class _FilterSortSheetState<F, S> extends State<_FilterSortSheet<F, S>> {
-  late F _filter = widget.initialFilter;
-  late S _sort = widget.initialSort;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppBottomSheet(
-      title: widget.title,
-      showTitleMarker: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(top: 14, bottom: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSheetSectionTitle(widget.filterTitle),
-                  const SizedBox(height: 10),
-                  for (final option in widget.filterOptions)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: AppRadioOption(
-                        label: widget.filterLabel(option),
-                        isSelected: _filter == option,
-                        onTap: () => setState(() => _filter = option),
-                      ),
-                    ),
-                  const _SheetDivider(),
-                  const AppSheetSectionTitle('Sort By'),
-                  const SizedBox(height: 10),
-                  for (final sort in widget.sortOptions)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: AppRadioOption(
-                        label: widget.sortLabel(sort),
-                        isSelected: _sort == sort,
-                        onTap: () => setState(() => _sort = sort),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const _SheetDivider(),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton(
-                  text: 'Reset',
-                  variant: AppButtonVariant.secondary,
-                  borderRadius: 16,
-                  customHeight: 50,
-                  onPressed: () => setState(() {
-                    _filter = widget.defaultFilter;
-                    _sort = widget.defaultSort;
-                  }),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppButton(
-                  text: 'Apply Filters',
-                  borderRadius: 16,
-                  customHeight: 50,
-                  onPressed: () => Navigator.of(context).pop((_filter, _sort)),
                 ),
               ),
             ],

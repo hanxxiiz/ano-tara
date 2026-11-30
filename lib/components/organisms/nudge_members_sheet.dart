@@ -14,6 +14,8 @@ Future<void> showNudgeMembersSheet({
   required BuildContext context,
   required List<TripParticipant> pendingParticipants,
   required ValueChanged<String> onNudgeParticipant,
+  String title = 'Nudge Members',
+  bool showReminderHint = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -24,6 +26,8 @@ Future<void> showNudgeMembersSheet({
       return _NudgeMembersSheet(
         pendingParticipants: pendingParticipants,
         onNudgeParticipant: onNudgeParticipant,
+        title: title,
+        showReminderHint: showReminderHint,
       );
     },
   );
@@ -32,10 +36,14 @@ Future<void> showNudgeMembersSheet({
 class _NudgeMembersSheet extends StatefulWidget {
   final List<TripParticipant> pendingParticipants;
   final ValueChanged<String> onNudgeParticipant;
+  final String title;
+  final bool showReminderHint;
 
   const _NudgeMembersSheet({
     required this.pendingParticipants,
     required this.onNudgeParticipant,
+    required this.title,
+    required this.showReminderHint,
   });
 
   @override
@@ -108,10 +116,10 @@ class _NudgeMembersSheetState extends State<_NudgeMembersSheet> {
                   // Header row: "Nudge Members" + X button
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Nudge Members',
-                          style: TextStyle(
+                          widget.title,
+                          style: const TextStyle(
                             fontFamily: AppFonts.urbanist,
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
@@ -166,6 +174,23 @@ class _NudgeMembersSheetState extends State<_NudgeMembersSheet> {
               color: AppColors.borderLight,
             ),
 
+            if (widget.showReminderHint)
+              const ColoredBox(
+                color: Color(0xFFFFF8E8),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Choose someone to remind',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text('Only members who haven’t responded appear here.'),
+                    ],
+                  ),
+                ),
+              ),
             // Pending members list
             if (widget.pendingParticipants.isEmpty)
               const Padding(
@@ -278,17 +303,16 @@ class _NudgeActionButton extends StatelessWidget {
   final bool isNudged;
   final VoidCallback onTap;
 
-  const _NudgeActionButton({
-    required this.isNudged,
-    required this.onTap,
-  });
+  const _NudgeActionButton({required this.isNudged, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final borderColor =
-        isNudged ? AppColors.primaryOrange : AppColors.secondaryDark;
-    final textColor =
-        isNudged ? AppColors.primaryOrange : AppColors.secondaryDark;
+    final borderColor = isNudged
+        ? AppColors.primaryOrange
+        : AppColors.secondaryDark;
+    final textColor = isNudged
+        ? AppColors.primaryOrange
+        : AppColors.secondaryDark;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -300,10 +324,7 @@ class _NudgeActionButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: borderColor,
-            width: 1.8,
-          ),
+          border: Border.all(color: borderColor, width: 1.8),
         ),
         alignment: Alignment.center,
         child: Text(
