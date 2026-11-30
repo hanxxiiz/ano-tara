@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:anotara/main.dart';
+import 'package:anotara/components/atoms/app_button.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,6 +46,8 @@ void main() {
 
     expect(find.text('Create Account'), findsOneWidget);
     expect(find.text('Log In'), findsOneWidget);
+    expect(find.byType(AppButton), findsNWidgets(2));
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)).floatingActionButton, isNull);
 
     await tester.tap(find.text('Log In'));
     await tester.pumpAndSettle();
