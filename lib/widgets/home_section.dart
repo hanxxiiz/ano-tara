@@ -76,6 +76,7 @@ class HomeSection<T> extends StatelessWidget {
     required this.empty,
     required this.onRetry,
     required this.buildContent,
+    this.errorContent,
   });
 
   final String title;
@@ -84,6 +85,7 @@ class HomeSection<T> extends StatelessWidget {
   final Widget empty;
   final VoidCallback onRetry;
   final Widget? Function(T data) buildContent;
+  final Widget? errorContent;
 
   @override
   Widget build(BuildContext context) {
@@ -92,11 +94,14 @@ class HomeSection<T> extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.done &&
             snapshot.hasError) {
-          return HomeSectionStatus(
+          final error = HomeSectionStatus(
             icon: Iconsax.close_circle,
             title: 'Couldn’t load ${title.toLowerCase()}',
             onRetry: onRetry,
           );
+          return errorContent == null
+              ? error
+              : Column(spacing: 12, children: [error, errorContent!]);
         }
         if (snapshot.hasData) return buildContent(snapshot.data as T) ?? empty;
         return _LoadingPulse(

@@ -16,13 +16,20 @@ import '../components/molecules/action_needed_tile.dart';
 import '../core/theme/smooth_page_route.dart';
 import '../models/group_models.dart';
 import 'groups/group_details_screen.dart';
+import 'home_quick_actions_screens.dart';
+import 'notifications_screen.dart';
 import '../components/molecules/floating_messages_button.dart';
 
 /// Dashboard for group travel planning.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.repository = const HomeRepository()});
+  const HomeScreen({
+    super.key,
+    this.repository = const HomeRepository(),
+    this.showActionPreviews = true,
+  });
 
   final HomeRepository repository;
+  final bool showActionPreviews;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -254,6 +261,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         'There are no pending actions that need your attention right now.',
                   ),
                   buildContent: _buildActions,
+                  errorContent: widget.showActionPreviews
+                      ? _buildActions((
+                          invitations: 0,
+                          hasUnsettledExpenses: false,
+                          rsvps: 0,
+                        ))
+                      : null,
                 ),
                 const SizedBox(height: 24),
               ],
@@ -353,33 +367,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget? _buildActions(HomeActions actions) {
     final tiles = [
-      if (actions.invitations > 0)
+      if (actions.invitations > 0 || widget.showActionPreviews)
         ActionNeededTile(
           title: 'Pending Invitations',
-          description: actions.invitations == 1
+          description: actions.invitations == 0
+              ? 'View sample invitations.'
+              : actions.invitations == 1
               ? 'One invitation is waiting for your response.'
               : '${actions.invitations} invitations are waiting for your response.',
           badgeColor: AppColors.primaryBlue,
           icon: Iconsax.sms_star5,
-          onTap: () => Navigator.of(context).pushNamed(AppRoutes.notifications),
+          onTap: () =>
+              _openAction(const NotificationsScreen(initialTabIndex: 1)),
         ),
-      if (actions.hasUnsettledExpenses)
+      if (actions.hasUnsettledExpenses || widget.showActionPreviews)
         ActionNeededTile(
           title: 'Unsettled Expenses',
-          description: 'You have trip expenses to settle.',
+          description: 'View outstanding trip balances.',
           badgeColor: AppColors.promotionalBanner,
           icon: Iconsax.bitcoin_convert5,
-          onTap: () => _onActionTap('Unsettled Expenses'),
+          onTap: () => _openAction(const UnsettledExpensesScreen()),
         ),
-      if (actions.rsvps > 0)
+      if (actions.rsvps > 0 || widget.showActionPreviews)
         ActionNeededTile(
-          title: 'Pending Trip RSVPs',
-          description: actions.rsvps == 1
-              ? 'One trip is waiting for your RSVP.'
-              : '${actions.rsvps} trips are waiting for your RSVP.',
+          title: 'Pending Responses',
+          description: 'See who hasn’t replied to trip invitations.',
           badgeColor: AppColors.secondaryYellow,
           icon: Iconsax.sms_star5,
-          onTap: () => _onActionTap('Pending Trip RSVPs'),
+          onTap: () => _openAction(const PendingResponsesScreen()),
         ),
     ];
     return tiles.isEmpty ? null : Column(spacing: 12, children: tiles);
@@ -410,11 +425,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _onActionTap(String actionTitle) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Action "$actionTitle" tapped')));
-  }
+  void _openAction(Widget page) =>
+      Navigator.of(context).push(SmoothPageRoute<void>(page: page));
 }
 
 class _GroupsSkeleton extends StatelessWidget {
