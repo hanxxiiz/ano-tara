@@ -4,13 +4,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
+import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';
+import 'features/group_chat/presentation/screens/messages_list_screen.dart';
+import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
-import 'components/molecules/floating_messages_button.dart';
-import 'screens/messages_list_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/onboarding/onboarding_flow.dart';
+import 'screens/view_trip_members_screen.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -38,13 +40,18 @@ class AnoTaraApp extends StatelessWidget {
       home: const AuthGate(),
       routes: {
         AppRoutes.home: (_) => const HomeScreen(),
+        AppRoutes.createTrip: (_) =>
+            const GroupsListScreen(selectGroupForTrip: true),
+        AppRoutes.groups: (_) => const GroupsListScreen(),
         AppRoutes.onboarding: (_) => const OnboardingFlow(),
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
+        AppRoutes.trips: (_) => const TripsListScreen(),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
         AppRoutes.profile: (_) => const ProfileScreen(),
         AppRoutes.subscription: (_) => const SubscriptionScreen(),
+        AppRoutes.messages: (_) => const MessagesListScreen(),
+        AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),
       },
     );
   }
 }
-
