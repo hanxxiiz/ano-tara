@@ -141,7 +141,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
       MaterialPageRoute<void>(
         builder: (_) => TripMapScreen(
           trip: tripDetailData(trip),
-          locationSharingAvailable: false,
+          locationSharingAvailable: true,
         ),
       ),
     );
