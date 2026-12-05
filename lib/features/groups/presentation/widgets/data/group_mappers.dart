@@ -71,6 +71,7 @@ GroupDetails groupDetailsFrom(GroupBundle bundle) {
       for (final m in bundle.members)
         groupMemberFromRow(m, myUserId: bundle.myUserId),
     ],
+    avatarUrl: (g['avatar_display_url'] as String?) ?? g['avatar_url'] as String?,
   );
 }
 
@@ -95,6 +96,7 @@ GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
     // shows as "no active trip" and the activity filter won't match until they are.
     activity: GroupActivity.noActiveTrip,
     createdAt: _date(g['created_at']),
+    avatarUrl: (row['avatar_display_url'] as String?) ?? g['avatar_url'] as String?,
   );
 }
 

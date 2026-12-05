@@ -10,6 +10,7 @@ import '../atoms/app_button.dart';
 /// + Plan a Trip CTA + organizer-only actions menu.
 class GroupHeaderOrganism extends StatelessWidget {
   final String groupName;
+  final String? avatarUrl;
   final bool isOrganizer;
   final List<String> memberNames;
   final VoidCallback? onPlanTripTap;
@@ -20,6 +21,7 @@ class GroupHeaderOrganism extends StatelessWidget {
   const GroupHeaderOrganism({
     super.key,
     required this.groupName,
+    this.avatarUrl,
     this.isOrganizer = false,
     this.memberNames = const [],
     this.onPlanTripTap,
@@ -128,7 +130,7 @@ class GroupHeaderOrganism extends StatelessWidget {
           Positioned(
             left: 21,
             top: _bandHeight - 19,
-            child: AppAvatar.group(size: _avatarSize),
+            child: AppAvatar.group(size: _avatarSize, imageUrl: avatarUrl),
           ),
         ],
       ),

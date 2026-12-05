@@ -46,10 +46,18 @@ class GroupListCard extends StatelessWidget {
               Container(
                 width: 105,
                 height: 100,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: AppColors.primaryOrange,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: AppColors.secondaryDark, width: 2),
+                ),
+                child: AppGroupPhoto(
+                  url: group.avatarUrl,
+                  width: 105,
+                  height: 100,
+                  borderRadius: BorderRadius.circular(8),
+                  fallback: const SizedBox.expand(),
                 ),
               ),
               const SizedBox(width: 14),

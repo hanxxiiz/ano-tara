@@ -17,7 +17,7 @@ import '../core/theme/smooth_page_route.dart';
 import '../models/group_models.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
-//import 'groups/group_sheets.dart';
+import '../../components/atoms/app_avatar.dart';
 import 'groups/group_details_screen.dart';
 import 'groups/groups_list_screen.dart';
 import 'home_quick_actions_screens.dart';
@@ -317,7 +317,11 @@ class _HomeScreenState extends State<HomeScreen> {
         spacing: 12,
         children: [
           for (final group in groups)
-            GroupTile(name: group.name, onTap: () => _openGroupSummary(group)),
+            GroupTile(
+              name: group.name,
+              avatarUrl: group.avatarUrl,
+              onTap: () => _openGroupSummary(group),
+            ),
         ],
       ),
     );

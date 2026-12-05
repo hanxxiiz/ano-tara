@@ -1,6 +1,14 @@
-// lib/features/groups/data/group_repository.dart  (v3, replace the whole file)
+// lib/features/.../group_repository.dart  (v4, replace the whole file)
 // Works wherever the file lives: it only imports group_exceptions.dart from
 // the same folder.
+//
+// Changes from v3:
+//  - groups now carry a displayable avatar link ('avatar_display_url')
+//  - new uploads get a unique file name (so a changed photo is never stale)
+//  - the old photo file is removed when a new one replaces it
+//  - myGroups() uses two plain queries (the version you already pasted)
+
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -21,7 +29,7 @@ class RedeemResult {
 
 /// Raw database rows for one group. A mapper turns this into [GroupDetails].
 class GroupBundle {
-  final Map<String, dynamic> group;
+  final Map<String, dynamic> group; // includes 'avatar_display_url'
   final List<Map<String, dynamic>> members; // each has 'profile'
   final String myUserId;
   final String myRole; // 'organizer' or 'member'
@@ -50,14 +58,17 @@ class GroupRepository {
   // Re-check it; if it really is misspelled, use the misspelled name here.
   static const _respondInvitationParam = 'p_invitation_id';
 
-  // ---------- Avatar (path rule confirmed: <group_id>/<file>) ----------
+  // ---------- Avatar (bucket 'group-avatars', path rule <group_id>/<file>) ----------
   static const _avatarBucket = 'group-avatars';
 
   /// Uploads the picture and returns the value stored in groups.avatar_url.
-  /// This stores the storage PATH. If GroupChatRepository expects a full URL,
-  /// return `_db.storage.from(_avatarBucket).getPublicUrl(path)` instead.
+  /// Stores the storage PATH. If your check query shows the bucket is PUBLIC
+  /// and you want to match groups that already store full URLs, return
+  /// `_db.storage.from(_avatarBucket).getPublicUrl(path)` instead.
+  /// Either works: the app displays both (see _avatarLinks).
   Future<String> _uploadGroupAvatar(String groupId, AvatarImage avatar) async {
-    final path = '$groupId/avatar.${avatar.ext}';
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final path = '$groupId/avatar_$stamp.${avatar.ext}';
     final mime = avatar.ext == 'jpg' ? 'image/jpeg' : 'image/${avatar.ext}';
     await _db.storage
         .from(_avatarBucket)
@@ -67,6 +78,46 @@ class GroupRepository {
           fileOptions: FileOptions(upsert: true, contentType: mime),
         );
     return path;
+  }
+
+  /// Turns stored avatar values (a storage path, or a full URL) into links the
+  /// app can show. Returns {stored value -> link}. Full URLs pass through.
+  Future<Map<String, String>> _avatarLinks(Iterable<dynamic> stored) async {
+    final links = <String, String>{};
+    final paths = <String>{};
+    for (final v in stored) {
+      if (v is! String || v.isEmpty) continue;
+      if (v.startsWith('http')) {
+        links[v] = v;
+      } else {
+        paths.add(v);
+      }
+    }
+    if (paths.isEmpty) return links;
+    final bucket = _db.storage.from(_avatarBucket);
+    try {
+      // Works for private buckets (members may read) and public ones.
+      final signed = await bucket.createSignedUrls(paths.toList(), 3600);
+      for (final s in signed) {
+        final p = s.path;
+        if (p != null && s.signedUrl.isNotEmpty) links[p] = s.signedUrl;
+      }
+    } catch (e) {
+      debugPrint('Signed avatar links failed, using public links: $e');
+    }
+    for (final p in paths) {
+      links.putIfAbsent(p, () => bucket.getPublicUrl(p));
+    }
+    return links;
+  }
+
+  Future<void> _removeStoredAvatar(String? stored) async {
+    if (stored == null || stored.isEmpty || stored.startsWith('http')) return;
+    try {
+      await _db.storage.from(_avatarBucket).remove([stored]);
+    } catch (e) {
+      debugPrint('Removing the old group photo failed (ignored): $e');
+    }
   }
 
   // ---------- Create ----------
@@ -99,20 +150,35 @@ class GroupRepository {
   /// One row per group I am an active member of. Row: {role, status, groups: {...}}
   Future<List<Map<String, dynamic>>> myGroups() async {
     try {
-      return await _db
+      final memberships = await _db
           .from('group_members')
-          .select('role, status, groups!group_members_group_id_fkey!inner(*)')
+          .select('group_id, role, status')
           .eq('user_id', _uid)
-          .eq('status', 'active')
-          .filter('groups.archived_at', 'is', null);
+          .eq('status', 'active');
+      if (memberships.isEmpty) return [];
+      final groupIds = [for (final m in memberships) m['group_id']];
+      final groups = await _db
+          .from('groups')
+          .select()
+          .inFilter('id', groupIds)
+          .filter('archived_at', 'is', null);
+      final byId = {for (final g in groups) g['id']: g};
+      return [
+        for (final m in memberships)
+          if (byId[m['group_id']] != null)
+            {
+              'role': m['role'],
+              'status': m['status'],
+              'groups': byId[m['group_id']],
+            },
+      ];
     } catch (e) {
-      debugPrint('Loading group memberships failed: $e');
       throw mapGroupError(e);
     }
   }
 
   /// Same as [myGroups], plus each group's active members (with profiles) under
-  /// 'member_rows', so the list cards can show the organizer and member names.
+  /// 'member_rows', and a displayable photo link under 'avatar_display_url'.
   Future<List<Map<String, dynamic>>> myGroupsDetailed() async {
     final rows = await myGroups();
     if (rows.isEmpty) return rows;
@@ -129,10 +195,14 @@ class GroupRepository {
           .select('id, username, first_name, last_name')
           .inFilter('id', userIds);
       final byId = {for (final p in profiles) p['id']: p};
+      final links = await _avatarLinks([
+        for (final r in rows) (r['groups'] as Map)['avatar_url'],
+      ]);
       return [
         for (final r in rows)
           {
             ...r,
+            'avatar_display_url': links[(r['groups'] as Map)['avatar_url']],
             'member_rows': [
               for (final m in memberRows)
                 if (m['group_id'] == (r['groups'] as Map)['id'])
@@ -141,7 +211,6 @@ class GroupRepository {
           },
       ];
     } catch (e) {
-      debugPrint('Loading group member profiles failed: $e');
       throw mapGroupError(e);
     }
   }
@@ -170,11 +239,9 @@ class GroupRepository {
 
   Future<GroupBundle> loadGroup(String groupId) async {
     try {
-      final group = await _db
-          .from('groups')
-          .select()
-          .eq('id', groupId)
-          .single();
+      final raw = await _db.from('groups').select().eq('id', groupId).single();
+      final links = await _avatarLinks([raw['avatar_url']]);
+      final group = {...raw, 'avatar_display_url': links[raw['avatar_url']]};
       final memberRows = await members(groupId);
       final me = memberRows.where((m) => m['user_id'] == _uid).firstOrNull;
       return GroupBundle(
@@ -344,7 +411,14 @@ class GroupRepository {
         'name': name.trim(),
         'description': description?.trim(),
       };
+      String? oldStored;
       if (newAvatar != null) {
+        final old = await _db
+            .from('groups')
+            .select('avatar_url')
+            .eq('id', groupId)
+            .maybeSingle();
+        oldStored = old?['avatar_url'] as String?;
         values['avatar_url'] = await _uploadGroupAvatar(groupId, newAvatar);
       }
       final rows = await _db
@@ -354,6 +428,9 @@ class GroupRepository {
           .select('id');
       if (rows.isEmpty) {
         throw const GroupException('Only the group organizer can do this.');
+      }
+      if (newAvatar != null && oldStored != values['avatar_url']) {
+        await _removeStoredAvatar(oldStored);
       }
       _changed();
     } on GroupException {

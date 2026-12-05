@@ -67,6 +67,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           name: fresh.name,
           description: fresh.description,
           members: fresh.members,
+          avatarUrl: fresh.avatarUrl,
         );
       });
     } on GroupException catch (e) {
@@ -174,6 +175,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         );
         if (!mounted || updated == null) return;
         setState(() => _group = updated);
+        await _reloadGroup();
         _showMessage('Group details updated');
       case GroupAction.inviteMembers:
         final people = await showInviteMembersSheet(
@@ -281,6 +283,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
             GroupHeaderOrganism(
               // The selected trip takes over the header; otherwise the group.
               groupName: _focusedTrip?.title ?? _group.name,
+              avatarUrl: _group.avatarUrl,
               isOrganizer: _group.isOrganizer,
               memberNames: _focusedTrip?.memberNames ?? _group.memberNames,
               onPlanTripTap: _planTrip,

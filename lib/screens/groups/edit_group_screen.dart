@@ -161,6 +161,7 @@ class _EditGroupScreenState extends State<EditGroupScreen> {
               _GroupPhotoEditor(
                 onEditTap: _pickPhoto,
                 preview: _newAvatar?.bytes,
+                currentUrl: widget.group.avatarUrl,
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -249,8 +250,13 @@ class _EditGroupScreenState extends State<EditGroupScreen> {
 class _GroupPhotoEditor extends StatelessWidget {
   final VoidCallback onEditTap;
   final Uint8List? preview;
+  final String? currentUrl;
 
-  const _GroupPhotoEditor({required this.onEditTap, this.preview});
+  const _GroupPhotoEditor({
+    required this.onEditTap,
+    this.preview,
+    this.currentUrl,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -259,16 +265,16 @@ class _GroupPhotoEditor extends StatelessWidget {
       height: 101,
       child: Stack(
         children: [
-          preview == null
-              ? AppAvatar.group(size: 92)
-              : ClipOval(
+          preview != null
+              ? ClipOval(
                   child: Image.memory(
                     preview!,
                     width: 92,
                     height: 92,
                     fit: BoxFit.cover,
                   ),
-                ),
+                )
+              : AppAvatar.group(size: 92, imageUrl: currentUrl),
           Positioned(
             left: 57,
             top: 57,

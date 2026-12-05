@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../atoms/app_avatar.dart';
 import '../atoms/app_icon.dart';
 
 /// Compact group entry with the same press feedback as AppButton.
 class GroupTile extends StatefulWidget {
-  const GroupTile({super.key, required this.name, this.onTap});
+  const GroupTile({super.key, required this.name, this.onTap, this.avatarUrl});
   final String name;
   final VoidCallback? onTap;
+  final String? avatarUrl;
 
   @override
   State<GroupTile> createState() => _GroupTileState();
@@ -73,11 +75,15 @@ class _GroupTileState extends State<GroupTile> {
                       ),
                     ],
                   ),
-                  child: const Center(
-                    child: AppIcon(
-                      Iconsax.profile_2user5,
-                      size: 30,
-                      color: Color(0xFFF4773D),
+                  child: AppGroupPhoto(
+                    url: widget.avatarUrl,
+                    borderRadius: BorderRadius.circular(14),
+                    fallback: const Center(
+                      child: AppIcon(
+                        Iconsax.profile_2user5,
+                        size: 30,
+                        color: Color(0xFFF4773D),
+                      ),
                     ),
                   ),
                 ),
