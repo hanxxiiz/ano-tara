@@ -27,6 +27,27 @@ class _TripsListScreenState extends State<TripsListScreen> {
   TripFilterState _filterState = const TripFilterState();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadTrips();
+    });
+  }
+
+  Future<void> _loadTrips() async {
+    try {
+      final skipped = await TripRepository.instance.loadPersistedTrips();
+      if (mounted && skipped > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Some trips could not be displayed because their dates or status are unavailable.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load your trips. Check your connection and try again.')));
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();

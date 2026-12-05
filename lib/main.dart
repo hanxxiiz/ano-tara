@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
+import 'features/itinerary/data/tomtom_service.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';
@@ -17,6 +18,8 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await TomTomService.loadLocalConfiguration();
 
   await Supabase.initialize(
     url: 'https://mfeoezkjndigezqrcehh.supabase.co',

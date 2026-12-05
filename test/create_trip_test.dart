@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:anotara/components/atoms/app_button.dart';
+import 'package:anotara/features/itinerary/data/place_service.dart';
 import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
 import 'package:anotara/features/trips/presentation/screens/create_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/edit_trip_screen.dart';
@@ -14,6 +15,7 @@ final _group = GroupDetails.sample('The Group');
 void main() {
   setUp(() {
     ItineraryMap.showTiles = false;
+    defaultPlaceService = const MockPlaceService();
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
@@ -35,22 +37,24 @@ void main() {
   /// Pushes [page] from a host screen and records what it pops with.
   Future<List<Object?>> pushFromHost(WidgetTester tester, Widget page) async {
     final popped = <Object?>[];
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () async {
-              popped.add(
-                await Navigator.of(context).push<Object?>(
-                  MaterialPageRoute(builder: (_) => page),
-                ),
-              );
-            },
-            child: const Text('open'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                popped.add(
+                  await Navigator.of(
+                    context,
+                  ).push<Object?>(MaterialPageRoute(builder: (_) => page)),
+                );
+              },
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     return popped;
@@ -97,12 +101,11 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('required trip essentials show validation errors',
-      (tester) async {
+  testWidgets('required trip essentials show validation errors', (
+    tester,
+  ) async {
     useTallPhone(tester);
-    await tester.pumpWidget(
-      MaterialApp(home: CreateTripScreen(group: _group)),
-    );
+    await tester.pumpWidget(MaterialApp(home: CreateTripScreen(group: _group)));
     await tester.pumpAndSettle();
 
     expect(find.text('Set up your trip essentials'), findsOneWidget);
@@ -126,10 +129,7 @@ void main() {
 
   testWidgets('creating a trip opens the ready screen', (tester) async {
     useTallPhone(tester);
-    final popped = await pushFromHost(
-      tester,
-      CreateTripScreen(group: _group),
-    );
+    final popped = await pushFromHost(tester, CreateTripScreen(group: _group));
 
     await tester.enterText(field('trip-name'), 'Siargao Getaway');
 
@@ -141,6 +141,7 @@ void main() {
       find.byKey(const ValueKey('destination-search')),
       'siar',
     );
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Siargao Island').last);
     await tester.pumpAndSettle();
@@ -199,10 +200,11 @@ void main() {
     expect(result.trip.title, 'Siargao Getaway');
     expect(result.trip.location, 'Siargao Island');
     expect(result.trip.meetingPlace, 'Cebu Airport');
-    expect(
-      result.trip.memberNames,
-      [GroupMember.me.name, 'Hannah Labandero', 'Elle Bernante'],
-    );
+    expect(result.trip.memberNames, [
+      GroupMember.me.name,
+      'Hannah Labandero',
+      'Elle Bernante',
+    ]);
     await settleFonts(tester);
   });
 

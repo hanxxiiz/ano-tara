@@ -51,10 +51,39 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
       widget.repository ?? TripRepository.instance;
   late int _day = widget.initialDay.clamp(1, widget.tripDays.length);
   bool _selecting = false;
+  bool _loadingItinerary = false;
   final Set<String> _selected = {};
 
   int get _dayCount => widget.tripDays.length;
   DateTime get _date => widget.tripDays[_day - 1];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadItinerary();
+  }
+
+  Future<void> _loadItinerary() async {
+    final tripId = widget.tripId;
+    if (tripId == null || tripId.isEmpty) return;
+    _loadingItinerary = true;
+    try {
+      final skipped = await _repo.loadItinerary(tripId, widget.tripDays);
+      if (mounted && skipped > 0) {
+        _showMessage(
+          'Some saved entries are outside the trip days or have no scheduled time.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage(
+          'Could not load the saved itinerary. Check your connection and trip access.',
+        );
+      }
+    } finally {
+      _loadingItinerary = false;
+    }
+  }
 
   List<ItineraryItemModel> get _tripItems =>
       _repo.itineraryItemsForTrip(widget.tripId);
@@ -68,26 +97,31 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   void _goToDay(int day) => setState(() => _day = day);
 
   void _startSelecting() => setState(() {
-        _selecting = true;
-        _selected.clear();
-      });
+    _selecting = true;
+    _selected.clear();
+  });
 
   void _stopSelecting() => setState(() {
-        _selecting = false;
-        _selected.clear();
-      });
+    _selecting = false;
+    _selected.clear();
+  });
 
   void _toggle(String id) => setState(() {
-        if (!_selected.remove(id)) _selected.add(id);
-      });
+    if (!_selected.remove(id)) _selected.add(id);
+  });
 
   Future<void> _openAdd() async {
+    if (_loadingItinerary) {
+      _showMessage('Please wait for the itinerary to load.');
+      return;
+    }
     final result = await Navigator.of(context).push<EntryFormResult>(
       MaterialPageRoute(
         builder: (_) => ItineraryEntryFormScreen(
           tripId: widget.tripId,
           destination: widget.destination,
           dayNumber: _day,
+          date: _date,
           placeService: widget.placeService,
           repository: _repo,
         ),
@@ -104,12 +138,17 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Future<void> _openEdit(ItineraryItemModel entry) async {
+    if (_loadingItinerary) {
+      _showMessage('Please wait for the itinerary to load.');
+      return;
+    }
     final result = await Navigator.of(context).push<EntryFormResult>(
       MaterialPageRoute(
         builder: (_) => ItineraryEntryFormScreen(
           tripId: widget.tripId,
           destination: widget.destination,
           dayNumber: entry.dayNumber,
+          date: widget.tripDays[entry.dayNumber - 1],
           entry: entry,
           placeService: widget.placeService,
           repository: _repo,
@@ -121,6 +160,10 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Future<void> _generateWithAi() async {
+    if (_loadingItinerary) {
+      _showMessage('Please wait for the itinerary to load.');
+      return;
+    }
     final result = await startAiItineraryFlow(
       context: context,
       tripId: widget.tripId,
@@ -143,19 +186,32 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Future<void> _deleteSelected() async {
+    if (_loadingItinerary) {
+      _showMessage('Please wait for the itinerary to load.');
+      return;
+    }
     final count = _selected.length;
     if (count == 0) return;
     final confirmed = await showDeleteEntriesSheet(
       context: context,
       title: 'Delete Entries',
-      message: '${count == 1 ? '1 entry' : '$count entries'} will be '
+      message:
+          '${count == 1 ? '1 entry' : '$count entries'} will be '
           'permanently removed from Day $_day. This can\'t be undone.',
     );
     if (!confirmed || !mounted) return;
-    await _repo.deleteItineraryItems(_selected.toList());
-    if (!mounted) return;
-    _stopSelecting();
-    _showMessage(count == 1 ? 'Deleted 1 entry' : 'Deleted $count entries');
+    try {
+      await _repo.deleteItineraryItems(_selected.toList());
+      if (!mounted) return;
+      _stopSelecting();
+      _showMessage(count == 1 ? 'Deleted 1 entry' : 'Deleted $count entries');
+    } catch (_) {
+      if (!mounted) return;
+      _stopSelecting();
+      _showMessage(
+        'Could not delete all selected entries. Some may have been removed.',
+      );
+    }
   }
 
   @override
@@ -243,10 +299,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
       titleSpacing: 0,
       leading: IconButton(
         tooltip: 'Cancel selection',
-        icon: const Icon(
-          Icons.close_rounded,
-          color: AppColors.primaryOrange,
-        ),
+        icon: const Icon(Icons.close_rounded, color: AppColors.primaryOrange),
         onPressed: _stopSelecting,
       ),
       title: Text(
@@ -268,14 +321,14 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               onPressed: entries.isEmpty
                   ? null
                   : () => setState(() {
-                        if (allSelected) {
-                          _selected.clear();
-                        } else {
-                          _selected
-                            ..clear()
-                            ..addAll(entries.map((e) => e.id));
-                        }
-                      }),
+                      if (allSelected) {
+                        _selected.clear();
+                      } else {
+                        _selected
+                          ..clear()
+                          ..addAll(entries.map((e) => e.id));
+                      }
+                    }),
             ),
           ),
         ),
@@ -288,8 +341,9 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   }
 
   Widget _buildEntries(List<ItineraryItemModel> entries) {
-    final headingColor =
-        _selecting ? AppColors.shayne : AppColors.secondaryDark;
+    final headingColor = _selecting
+        ? AppColors.shayne
+        : AppColors.secondaryDark;
     return Stack(
       children: [
         ListView(
@@ -350,16 +404,16 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
         child: Center(
           child: _selecting
               ? (selected
-                  ? const AppIcon(
-                      Iconsax.tick_square5,
-                      size: 24,
-                      color: AppColors.secondaryDark,
-                    )
-                  : const Icon(
-                      Iconsax.stop,
-                      size: 24,
-                      color: AppColors.secondaryDark,
-                    ))
+                    ? const AppIcon(
+                        Iconsax.tick_square5,
+                        size: 24,
+                        color: AppColors.secondaryDark,
+                      )
+                    : const Icon(
+                        Iconsax.stop,
+                        size: 24,
+                        color: AppColors.secondaryDark,
+                      ))
               : const Icon(
                   Iconsax.arrow_right_3,
                   size: 20,
