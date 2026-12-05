@@ -4,12 +4,13 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:anotara/components/atoms/app_button.dart';
 import 'package:anotara/features/itinerary/data/itinerary_entry.dart';
+import 'package:anotara/features/itinerary/data/place_service.dart';
 import 'package:anotara/features/itinerary/presentation/screens/itinerary_entry_form_screen.dart';
 import 'package:anotara/features/itinerary/presentation/screens/itinerary_screen.dart';
 import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
 import 'package:anotara/features/trips/data/trip_repository.dart';
 
-final _repo = TripRepository.instance;
+final _repo = TripRepository.forTesting(localOnly: true);
 
 ItineraryItemModel _item(String id, String title, int day, String start) =>
     ItineraryItemModel(
@@ -33,6 +34,7 @@ final _days = [
 void main() {
   setUp(() {
     ItineraryMap.showTiles = false;
+    defaultPlaceService = const MockPlaceService();
     GoogleFonts.config.allowRuntimeFetching = false;
     _repo.manualItineraryItemsNotifier.value = [];
   });
@@ -69,10 +71,14 @@ void main() {
   }
 
   test('time helpers parse, format and sort', () {
-    expect(ItineraryTime.format(const TimeOfDay(hour: 0, minute: 5)),
-        '12:05 AM');
-    expect(ItineraryTime.parse('1:30 PM'),
-        const TimeOfDay(hour: 13, minute: 30));
+    expect(
+      ItineraryTime.format(const TimeOfDay(hour: 0, minute: 5)),
+      '12:05 AM',
+    );
+    expect(
+      ItineraryTime.parse('1:30 PM'),
+      const TimeOfDay(hour: 13, minute: 30),
+    );
     expect(ItineraryTime.parse('nope'), isNull);
     final sorted = entriesForDay([
       _item('b', 'Lunch', 1, '12:30 PM'),
@@ -82,30 +88,34 @@ void main() {
     expect(sorted.map((e) => e.title), ['Breakfast', 'Lunch']);
   });
 
-  testWidgets('Add Entry: Save stays disabled until required fields are set',
-      (tester) async {
+  testWidgets('Add Entry: Save stays disabled until required fields are set', (
+    tester,
+  ) async {
     useTallPhone(tester);
     EntryFormResult? result;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () async {
-              result = await Navigator.of(context).push<EntryFormResult>(
-                MaterialPageRoute(
-                  builder: (_) => const ItineraryEntryFormScreen(
-                    tripId: 't1',
-                    destination: 'Bantayan',
-                    dayNumber: 2,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await Navigator.of(context).push<EntryFormResult>(
+                  MaterialPageRoute(
+                    builder: (_) => ItineraryEntryFormScreen(
+                      tripId: 't1',
+                      destination: 'Bantayan',
+                      dayNumber: 2,
+                      repository: _repo,
+                    ),
                   ),
-                ),
-              );
-            },
-            child: const Text('open'),
+                );
+              },
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
@@ -170,20 +180,24 @@ void main() {
     await settleFonts(tester);
   });
 
-  testWidgets('day navigation shows each day\'s entries or the empty state',
-      (tester) async {
+  testWidgets('day navigation shows each day\'s entries or the empty state', (
+    tester,
+  ) async {
     useTallPhone(tester);
     _repo.manualItineraryItemsNotifier.value = [
       _item('a', 'Eat at Jollibee', 1, '9:00 AM'),
       _item('b', 'Island hopping', 2, '9:00 AM'),
     ];
-    await tester.pumpWidget(MaterialApp(
-      home: ItineraryScreen(
-        tripId: 't1',
-        destination: 'Bantayan',
-        tripDays: _days,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ItineraryScreen(
+          tripId: 't1',
+          destination: 'Bantayan',
+          tripDays: _days,
+          repository: _repo,
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Day 1 of 3'), findsOneWidget);
@@ -208,21 +222,25 @@ void main() {
     await settleFonts(tester);
   });
 
-  testWidgets('select mode deletes the chosen entries after confirming',
-      (tester) async {
+  testWidgets('select mode deletes the chosen entries after confirming', (
+    tester,
+  ) async {
     useTallPhone(tester);
     _repo.manualItineraryItemsNotifier.value = [
       _item('a', 'Breakfast', 1, '8:00 AM'),
       _item('b', 'Island hopping', 1, '9:30 AM'),
       _item('c', 'Dinner', 1, '7:00 PM'),
     ];
-    await tester.pumpWidget(MaterialApp(
-      home: ItineraryScreen(
-        tripId: 't1',
-        destination: 'Bantayan',
-        tripDays: _days,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ItineraryScreen(
+          tripId: 't1',
+          destination: 'Bantayan',
+          tripDays: _days,
+          repository: _repo,
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Select'));
@@ -247,10 +265,9 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
-    expect(
-      _repo.itineraryItemsForTrip('t1').map((e) => e.title),
-      ['Island hopping'],
-    );
+    expect(_repo.itineraryItemsForTrip('t1').map((e) => e.title), [
+      'Island hopping',
+    ]);
     expect(find.text('Breakfast'), findsNothing);
     expect(find.text('Island hopping'), findsOneWidget);
     expect(find.text('View Itinerary'), findsOneWidget); // left select mode

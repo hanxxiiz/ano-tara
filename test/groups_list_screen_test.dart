@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax/iconsax.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:anotara/app_routes.dart';
 import 'package:anotara/components/organisms/app_bottom_navigation.dart';
@@ -11,10 +15,28 @@ import 'package:anotara/models/group_models.dart';
 import 'package:anotara/screens/groups/create_group_screen.dart';
 import 'package:anotara/screens/groups/group_details_screen.dart';
 import 'package:anotara/screens/groups/groups_list_screen.dart';
-import 'package:anotara/screens/messages_list_screen.dart';
+import 'package:anotara/features/group_chat/presentation/screens/messages_list_screen.dart';
 import 'package:anotara/theme/app_theme.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'https://example.test',
+      publishableKey: 'test-key',
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+      ),
+      httpClient: MockClient((request) async => http.Response(
+        '[]', 200, request: request, headers: {'content-type': 'application/json'},
+      )),
+    );
+  });
+  tearDownAll(() => Supabase.instance.dispose());
+
   final navigationSources = <String, Widget>{
     'Groups': const GroupsListScreen(),
     'Group details': GroupDetailsScreen(
