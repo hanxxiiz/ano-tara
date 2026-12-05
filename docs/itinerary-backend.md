@@ -51,8 +51,9 @@ The function must be deployed separately; no automatic deployment is performed.
 
 The separately merged group screens and trip-creation path still include sample
 or best-effort persistence. Use an existing persisted trip from the Trips list
-to verify entries. This work does not implement live location sharing or deploy any
-database functions. The separate Trip Map screen still uses a drawn map and
-sample member positions; its location-sharing toggle does not transmit a live
-location. Verify the RPCs exist in the target Supabase project and
+to verify entries. The live-map backend is documented in
+[live-location-api.md](live-location-api.md) and requires its migration and Edge
+Function deployment. The Trip Map uses the shared TomTom map widget, reads live
+member/activity pins, and publishes device GPS after explicit opt-in.
+Verify the RPCs exist in the target Supabase project and
 review TomTom's current attribution and usage terms before release.

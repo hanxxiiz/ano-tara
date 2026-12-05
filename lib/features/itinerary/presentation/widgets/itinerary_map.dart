@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -19,6 +20,9 @@ class ItineraryMapPin {
   final double longitude;
   final String? label;
   final ItineraryEntryType? badgeType;
+  final Color? color;
+  final IconData? icon;
+  final bool showLabel;
 
   const ItineraryMapPin({
     required this.id,
@@ -26,11 +30,25 @@ class ItineraryMapPin {
     required this.longitude,
     this.label,
     this.badgeType,
+    this.color,
+    this.icon,
+    this.showLabel = false,
   });
 }
 
 /// TomTom map with the existing pins, used by location search, Confirm
 /// Location and View in Map. The highlighted pin is drawn larger and labelled.
+class ItineraryMapRoute {
+  const ItineraryMapRoute({
+    required this.id,
+    required this.points,
+    required this.color,
+  });
+  final String id;
+  final List<LatLng> points;
+  final Color color;
+}
+
 class ItineraryMap extends StatefulWidget {
   /// Set to `false` in widget tests, which can't fetch map tiles.
   static bool showTiles = true;
@@ -44,6 +62,10 @@ class ItineraryMap extends StatefulWidget {
   final ValueChanged<ItineraryMapPin>? onPinTap;
   final TomTomService? service;
 
+  /// Real route geometry in geographic coordinates; empty removes the overlay.
+  final List<LatLng> route;
+  final List<ItineraryMapRoute> memberRoutes;
+
   const ItineraryMap({
     super.key,
     required this.centerLatitude,
@@ -54,6 +76,8 @@ class ItineraryMap extends StatefulWidget {
     this.entryType,
     this.onPinTap,
     this.service,
+    this.route = const [],
+    this.memberRoutes = const [],
   });
 
   @override
@@ -87,6 +111,98 @@ class _ItineraryMapState extends State<ItineraryMap>
   int _projectionGeneration = 0;
   bool _projectionScheduled = false;
   int _mapGeneration = 0;
+  bool _routeSourceReady = false;
+  bool _syncingRoute = false;
+  bool _routePending = false;
+  bool _fitRoutePending = false;
+
+  Future<void> _syncRoute() async {
+    _routePending = true;
+    if (_syncingRoute || !_ready || _controller == null) return;
+    if (!_routeSourceReady &&
+        widget.route.isEmpty &&
+        widget.memberRoutes.isEmpty) {
+      return;
+    }
+    _syncingRoute = true;
+    final controller = _controller!;
+    try {
+      while (_routePending && mounted && _ready && controller == _controller) {
+        _routePending = false;
+        final source = <String, dynamic>{
+          'type': 'FeatureCollection',
+          'features': [
+            if (widget.route.length >= 2)
+              {
+                'type': 'Feature',
+                'properties': <String, dynamic>{'color': '#F15A29'},
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    for (final p in widget.route) [p.longitude, p.latitude],
+                  ],
+                },
+              },
+            for (final route in widget.memberRoutes)
+              if (route.points.length >= 2)
+                {
+                  'type': 'Feature',
+                  'id': route.id,
+                  'properties': {
+                    'color':
+                        '#${(route.color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                  },
+                  'geometry': {
+                    'type': 'LineString',
+                    'coordinates': [
+                      for (final p in route.points) [p.longitude, p.latitude],
+                    ],
+                  },
+                },
+          ],
+        };
+        if (!_routeSourceReady) {
+          await controller.addGeoJsonSource('trip-meeting-route', source);
+          await controller.addLineLayer(
+            'trip-meeting-route',
+            'trip-meeting-route-line',
+            const LineLayerProperties(
+              lineColor: ['get', 'color'],
+              lineWidth: 5,
+              lineOpacity: 0.9,
+            ),
+          );
+          _routeSourceReady = true;
+        } else {
+          await controller.setGeoJsonSource('trip-meeting-route', source);
+        }
+        if (_fitRoutePending && widget.route.length >= 2) {
+          _fitRoutePending = false;
+          final points = widget.route;
+          final south = points.map((p) => p.latitude).reduce(math.min);
+          final north = points.map((p) => p.latitude).reduce(math.max);
+          final west = points.map((p) => p.longitude).reduce(math.min);
+          final east = points.map((p) => p.longitude).reduce(math.max);
+          await controller.animateCamera(
+            CameraUpdate.newLatLngBounds(
+              LatLngBounds(
+                southwest: LatLng(south - 0.001, west - 0.001),
+                northeast: LatLng(north + 0.001, east + 0.001),
+              ),
+              left: 36,
+              right: 36,
+              top: 70,
+              bottom: 36,
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      // A native map can be replaced/disposed during a style/network recovery.
+    } finally {
+      _syncingRoute = false;
+    }
+  }
 
   @override
   void initState() {
@@ -113,6 +229,7 @@ class _ItineraryMapState extends State<ItineraryMap>
       _positions = {};
       _projectionGeneration++;
       _mapGeneration++;
+      _routeSourceReady = false;
       _style = _loadStyle();
       _caption = _safeCaption();
     });
@@ -158,6 +275,11 @@ class _ItineraryMapState extends State<ItineraryMap>
       );
     }
     if (_ready) _scheduleProjection();
+    if (!identical(old.route, widget.route) ||
+        !identical(old.memberRoutes, widget.memberRoutes)) {
+      if (old.route.isEmpty && widget.route.isNotEmpty) _fitRoutePending = true;
+      unawaited(_syncRoute());
+    }
   }
 
   void _scheduleProjection() {
@@ -262,6 +384,14 @@ class _ItineraryMapState extends State<ItineraryMap>
                 },
                 onStyleLoadedCallback: () {
                   _ready = true;
+                  _routeSourceReady = false;
+                  if (widget.route.isNotEmpty) {
+                    _fitRoutePending = true;
+                  }
+                  if (widget.route.isNotEmpty ||
+                      widget.memberRoutes.isNotEmpty) {
+                    unawaited(_syncRoute());
+                  }
                   _scheduleProjection();
                 },
                 onCameraMove: (_) => _scheduleProjection(),
@@ -328,7 +458,7 @@ class _Pin extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          if (highlighted && pin.label != null)
+          if ((highlighted || pin.showLabel) && pin.label != null)
             Container(
               margin: const EdgeInsets.only(bottom: 2),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -378,13 +508,21 @@ class _Pin extends StatelessWidget {
                 ),
               ),
             )
+          else if (pin.icon != null)
+            Icon(
+              pin.icon,
+              size: size,
+              color: pin.color ?? AppColors.primaryNavy,
+            )
           else
             AppIcon(
               Iconsax.location5,
               size: size,
-              color: highlighted
-                  ? AppColors.primaryOrange
-                  : AppColors.primaryNavy,
+              color:
+                  pin.color ??
+                  (highlighted
+                      ? AppColors.primaryOrange
+                      : AppColors.primaryNavy),
             ),
         ],
       ),

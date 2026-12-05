@@ -76,26 +76,28 @@ void main() {
     }
   });
 
-  testWidgets('Trip Map displays meeting point, markers, sharing card, and toggle',
-      (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: TripMapScreen(trip: TripDetailData.activeMapSample()),
-      ),
-    );
+  testWidgets(
+    'Trip Map requires a session and never substitutes sample markers',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TripMapScreen(trip: TripDetailData.activeMapSample()),
+        ),
+      );
 
-    expect(find.text('Trip Map'), findsOneWidget);
-    expect(find.text('Meeting Point'), findsOneWidget);
-    expect(find.text('MEETING POINT'), findsOneWidget);
-    expect(find.text('Share My Live Location'), findsOneWidget);
-    expect(find.text('4 of 5 sharing'), findsOneWidget);
-
-    // Toggle location sharing off
-    await tester.tap(find.byType(AppSwitch));
-    await tester.pumpAndSettle();
-
-    expect(find.text('3 of 5 sharing'), findsOneWidget);
-  });
+      expect(find.text('Trip Map'), findsOneWidget);
+      expect(find.text('Share My Live Location'), findsOneWidget);
+      expect(find.text('0 sharing'), findsOneWidget);
+      expect(
+        find.text('Sign in to view this trip’s live map.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<AppSwitch>(find.byType(AppSwitch)).isDisabled,
+        isTrue,
+      );
+    },
+  );
 
   testWidgets(
       'Completed Trip Overview has delete icon, defaults View Itinerary to Day 1, and opens Members',
