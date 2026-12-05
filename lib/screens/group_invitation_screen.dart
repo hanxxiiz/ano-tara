@@ -15,10 +15,19 @@ class GroupInvitationScreen extends StatelessWidget {
     super.key,
     required this.invitation,
     this.onRespond,
+    this.submit,
+    this.onViewGroup,
   });
 
   final InvitationItem invitation;
   final ValueChanged<InvitationStatus>? onRespond;
+
+  /// Talks to the server. If it throws, the screen shows the message and stays.
+  final Future<void> Function(InvitationStatus decision)? submit;
+
+  /// Runs when "View Group" is tapped on the accepted screen. [context] belongs
+  /// to that screen, so the callback can replace it with the group's page.
+  final Future<void> Function(BuildContext context)? onViewGroup;
 
   static const Color darkNavy = Color(0xFF10052F);
   static const Color inkText = Color(0xFF0F0331);
@@ -37,14 +46,31 @@ class GroupInvitationScreen extends StatelessWidget {
     }
   }
 
-  void _handleRespond(BuildContext context, InvitationStatus decision) {
+  Future<void> _handleRespond(
+    BuildContext context,
+    InvitationStatus decision,
+  ) async {
+    try {
+      await submit?.call(decision);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      return;
+    }
+    if (!context.mounted) return;
     onRespond?.call(decision);
+    final accepted = decision == InvitationStatus.accepted;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => InvitationResultScreen(
+        builder: (resultContext) => InvitationResultScreen(
           invitationType: InvitationType.group,
-          accepted: decision == InvitationStatus.accepted,
+          accepted: accepted,
           targetName: invitation.title,
+          onPrimaryAction: accepted && onViewGroup != null
+              ? () => onViewGroup!(resultContext)
+              : null,
         ),
       ),
     );
@@ -289,10 +315,7 @@ class GroupInvitationScreen extends StatelessWidget {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-  });
+  const _DetailRow({required this.label, required this.value});
 
   final String label;
   final String value;

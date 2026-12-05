@@ -1,0 +1,151 @@
+// lib/features/groups/data/group_mappers.dart  (v2, replace the whole file)
+// If your files are not in lib/features/groups/data/, change the two model
+// imports below so they reach lib/models/ (count the folders up to lib/).
+
+import 'package:iconsax/iconsax.dart';
+import 'package:anotara/models/group_models.dart';
+import 'package:anotara/models/notification_models.dart';
+import 'group_repository.dart';
+
+Map<String, dynamic>? _map(dynamic value) =>
+    value == null ? null : Map<String, dynamic>.from(value as Map);
+
+DateTime _date(dynamic value) => value is String
+    ? (DateTime.tryParse(value)?.toLocal() ?? DateTime.now())
+    : DateTime.now();
+
+GroupRole _role(String? value) =>
+    value == 'organizer' ? GroupRole.organizer : GroupRole.member;
+
+/// "First Last" from a profile-shaped map, falling back to the username.
+String _personName(Map<String, dynamic>? p, {String fallback = 'Member'}) {
+  final first = (p?['first_name'] as String?)?.trim() ?? '';
+  final last = (p?['last_name'] as String?)?.trim() ?? '';
+  final full = '$first $last'.trim();
+  if (full.isNotEmpty) return full;
+  final username = p?['username'] as String?;
+  return (username != null && username.isNotEmpty) ? username : fallback;
+}
+
+String _handle(Map<String, dynamic>? p) {
+  final username = p?['username'] as String?;
+  return (username == null || username.isEmpty) ? '' : '@$username';
+}
+
+String _ago(DateTime t) {
+  final d = DateTime.now().difference(t);
+  if (d.inMinutes < 1) return 'Just now';
+  if (d.inMinutes < 60) return '${d.inMinutes} minutes ago';
+  if (d.inHours < 24) return '${d.inHours} hours ago';
+  return '${d.inDays} days ago';
+}
+
+/// One row from GroupRepository.members(): {user_id, role, status, joined_at, profile}.
+GroupMember groupMemberFromRow(
+  Map<String, dynamic> row, {
+  required String myUserId,
+}) {
+  final profile = _map(row['profile']);
+  final userId = row['user_id'] as String;
+  return GroupMember(
+    id: userId, // the real user id: used for remove-member
+    name: _personName(profile),
+    handle: _handle(profile),
+    addedAt: _date(row['joined_at']),
+    status: MemberStatus.joined,
+    isCurrentUser: userId == myUserId,
+  );
+}
+
+/// From GroupRepository.loadGroup().
+/// Trips and availability stay empty here; they are separate features.
+GroupDetails groupDetailsFrom(GroupBundle bundle) {
+  final g = bundle.group;
+  return GroupDetails(
+    id: g['id'] as String,
+    name: g['name'] as String,
+    description: (g['description'] as String?) ?? '',
+    inviteCode: '', // the share-code sheet loads the real code on demand
+    currentUserRole: _role(bundle.myRole),
+    members: [
+      for (final m in bundle.members)
+        groupMemberFromRow(m, myUserId: bundle.myUserId),
+    ],
+  );
+}
+
+/// One row from GroupRepository.myGroupsDetailed().
+GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
+  final g = _map(row['groups'])!;
+  final memberRows = [
+    for (final m in (row['member_rows'] as List? ?? const [])) _map(m)!,
+  ];
+  final organizerRow = memberRows
+      .where((m) => m['role'] == 'organizer')
+      .firstOrNull;
+  return GroupSummary(
+    id: g['id'] as String,
+    name: g['name'] as String,
+    organizerName: organizerRow == null
+        ? ''
+        : _personName(_map(organizerRow['profile']), fallback: ''),
+    role: _role(row['role'] as String?),
+    memberNames: [for (final m in memberRows) _personName(_map(m['profile']))],
+    // Trips are not backed by the database in this feature yet, so every group
+    // shows as "no active trip" and the activity filter won't match until they are.
+    activity: GroupActivity.noActiveTrip,
+    createdAt: _date(g['created_at']),
+  );
+}
+
+/// One row from anotara_find_invitable_user (flat columns).
+UserProfile userProfileFromRow(Map<String, dynamic> row) => UserProfile(
+  id: row['user_id'] as String,
+  name: _personName(row),
+  handle: _handle(row),
+);
+
+/// One row from anotara_my_pending_invitations.
+InvitationItem groupInvitationFromRow(Map<String, dynamic> r) {
+  final username = r['inviter_username'] as String?;
+  final inviter = (r['inviter_name'] as String?) ?? username ?? 'Someone';
+  return InvitationItem(
+    id: r['invitation_id'] as String,
+    title: r['group_name'] as String,
+    inviterName: inviter,
+    inviterHandle: username == null ? '' : '@$username',
+    organizerName: inviter,
+    timestamp: _ago(DateTime.parse(r['created_at'] as String)),
+    type: InvitationType.group,
+    status: InvitationStatus.pending,
+    summary: '$inviter invited you to join this group.',
+    memberCount: (r['member_count'] as num?)?.toInt() ?? 0,
+    plannedTripsCount: 0,
+    memberNames: const [],
+  );
+}
+
+/// One row from GroupRepository.myGroupResponseNotifications():
+/// "X accepted / declined your invitation".
+ActivityNotificationItem groupResponseNotificationFromRow(
+  Map<String, dynamic> r,
+) {
+  final status = (_map(r['data'])?['status'] as String?) ?? '';
+  final created = _date(r['created_at']);
+  // Uses a "group" category if your ActivityCategory has one; otherwise falls
+  // back to tripUpdates so the item still appears under the default filter.
+  final category = ActivityCategory.values.firstWhere(
+    (c) => c.name.toLowerCase().contains('group'),
+    orElse: () => ActivityCategory.tripUpdates,
+  );
+  return ActivityNotificationItem(
+    id: r['id'] as String,
+    title: (r['title'] as String?) ?? 'Invitation update',
+    description: (r['body'] as String?) ?? '',
+    timestamp: _ago(created),
+    icon: status == 'accepted' ? Iconsax.tick_circle : Iconsax.close_circle,
+    isUnread: r['read_at'] == null,
+    category: category,
+    createdAt: created,
+  );
+}

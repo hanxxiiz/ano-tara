@@ -1,5 +1,4 @@
-import 'dart:math';
-
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
@@ -15,6 +14,9 @@ import '../../components/organisms/availability_calendar.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
+import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
 
 // =============================================================================
 // 05.14 Filter Trips
@@ -422,29 +424,35 @@ class _MyAvailabilitySheetState extends State<_MyAvailabilitySheet> {
 // 05.09 Invite Members
 // =============================================================================
 
-/// Search the directory and multi-select people to invite. Anyone whose id is
-/// in [excludeIds] (already a member or invited) is hidden. Returns the
-/// selection, or null if the sheet was dismissed.
+/// Search people by username or exact email and multi-select. People whose id
+/// is in [excludeIds] are hidden. Pass [groupId] for an existing group, or
+/// leave it null while creating one. Returns the selection, or null.
 Future<List<UserProfile>?> showInviteMembersSheet(
   BuildContext context, {
   required Set<String> excludeIds,
-  List<UserProfile> directory = UserProfile.sampleDirectory,
+  String? groupId,
+  GroupRepository? repository,
 }) {
   return showAppBottomSheet<List<UserProfile>>(
     context,
     builder: (_) => _InviteMembersSheet(
-      candidates: [
-        for (final person in directory)
-          if (!excludeIds.contains(person.id)) person,
-      ],
+      excludeIds: excludeIds,
+      groupId: groupId,
+      repository: repository ?? GroupRepository(),
     ),
   );
 }
 
 class _InviteMembersSheet extends StatefulWidget {
-  final List<UserProfile> candidates;
+  final Set<String> excludeIds;
+  final String? groupId;
+  final GroupRepository repository;
 
-  const _InviteMembersSheet({required this.candidates});
+  const _InviteMembersSheet({
+    required this.excludeIds,
+    required this.groupId,
+    required this.repository,
+  });
 
   @override
   State<_InviteMembersSheet> createState() => _InviteMembersSheetState();
@@ -452,21 +460,121 @@ class _InviteMembersSheet extends StatefulWidget {
 
 class _InviteMembersSheetState extends State<_InviteMembersSheet> {
   String _query = '';
-  final Set<String> _selectedIds = {};
+  Timer? _debounce;
+  List<UserProfile> _results = [];
+  final Map<String, UserProfile> _selected = {};
+  bool _loading = false;
+  bool _searched = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _query = value;
+    _debounce?.cancel();
+    if (value.trim().length < 3) {
+      setState(() {
+        _results = [];
+        _searched = false;
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 400), _search);
+  }
+
+  Future<void> _search() async {
+    final q = _query.trim();
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await widget.repository.findInvitableUsers(
+        widget.groupId,
+        q,
+      );
+      if (!mounted || q != _query.trim()) return;
+      setState(() {
+        _results = [
+          for (final row in rows)
+            if (!widget.excludeIds.contains(row['user_id']))
+              userProfileFromRow(row),
+        ];
+        _loading = false;
+        _searched = true;
+      });
+    } on GroupException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
 
   void _toggle(UserProfile person) {
     setState(() {
-      if (!_selectedIds.remove(person.id)) _selectedIds.add(person.id);
+      if (_selected.remove(person.id) == null) _selected[person.id] = person;
     });
+  }
+
+  Widget _buildResults() {
+    final hint = AppTypography.bodySmall.copyWith(color: AppColors.carla);
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(_error!, textAlign: TextAlign.center, style: hint),
+      );
+    }
+    if (!_searched) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+          'Type at least 3 letters of a username, or a full email address.',
+          textAlign: TextAlign.center,
+          style: hint,
+        ),
+      );
+    }
+    if (_results.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+          'No people match your search.',
+          textAlign: TextAlign.center,
+          style: hint,
+        ),
+      );
+    }
+    return ListView.separated(
+      shrinkWrap: true,
+      itemCount: _results.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 9),
+      itemBuilder: (_, index) {
+        final person = _results[index];
+        return _InviteResultTile(
+          person: person,
+          isSelected: _selected.containsKey(person.id),
+          onTap: () => _toggle(person),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final results = [
-      for (final person in widget.candidates)
-        if (person.matches(_query)) person,
-    ];
-
     return AppBottomSheet(
       title: 'Invite Members',
       showTitleMarker: false,
@@ -475,14 +583,14 @@ class _InviteMembersSheetState extends State<_InviteMembersSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Find and select people to join the group.',
+            'Search by username or exact email, then select people to invite.',
             style: AppTypography.bodySmall.copyWith(color: AppColors.slate),
           ),
           const _SheetDivider(),
           AppInputField(
-            hint: 'Search name or username...',
+            hint: 'Search username or email...',
             borderRadius: 15,
-            onChanged: (value) => setState(() => _query = value),
+            onChanged: _onChanged,
             prefixIcon: const Icon(
               Iconsax.search_normal,
               size: 20,
@@ -490,39 +598,14 @@ class _InviteMembersSheetState extends State<_InviteMembersSheet> {
             ),
           ),
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _ResultCountPill(count: results.length),
-          ),
-          const SizedBox(height: 12),
-          Flexible(
-            child: results.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      widget.candidates.isEmpty
-                          ? 'Everyone in your directory is already in this group.'
-                          : 'No people match your search.',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.carla,
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: results.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 9),
-                    itemBuilder: (_, index) {
-                      final person = results[index];
-                      return _InviteResultTile(
-                        person: person,
-                        isSelected: _selectedIds.contains(person.id),
-                        onTap: () => _toggle(person),
-                      );
-                    },
-                  ),
-          ),
+          if (_searched && _error == null) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _ResultCountPill(count: _results.length),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Flexible(child: _buildResults()),
           const _SheetDivider(spacing: 18),
           Row(
             children: [
@@ -541,11 +624,9 @@ class _InviteMembersSheetState extends State<_InviteMembersSheet> {
                   text: 'Add',
                   borderRadius: 16,
                   customHeight: 50,
-                  isDisabled: _selectedIds.isEmpty,
-                  onPressed: () => Navigator.of(context).pop([
-                    for (final person in widget.candidates)
-                      if (_selectedIds.contains(person.id)) person,
-                  ]),
+                  isDisabled: _selected.isEmpty,
+                  onPressed: () =>
+                      Navigator.of(context).pop(_selected.values.toList()),
                 ),
               ),
             ],
@@ -665,53 +746,108 @@ class _InviteResultTile extends StatelessWidget {
 // 05.17 Share Group Code
 // =============================================================================
 
-/// Shows the invite code. [onCodeChanged] is called after "Generate New Code".
+/// Shows the group's current invite code (organizers only) and lets the
+/// organizer generate a new one. Generating a new code stops the old one working.
 Future<void> showShareGroupCodeSheet(
   BuildContext context, {
-  required String code,
-  ValueChanged<String>? onCodeChanged,
+  required String groupId,
+  GroupRepository? repository,
 }) {
   return showAppBottomSheet<void>(
     context,
-    builder: (_) =>
-        _ShareGroupCodeSheet(initialCode: code, onCodeChanged: onCodeChanged),
+    builder: (_) => _ShareGroupCodeSheet(
+      groupId: groupId,
+      repository: repository ?? GroupRepository(),
+    ),
   );
 }
 
 class _ShareGroupCodeSheet extends StatefulWidget {
-  final String initialCode;
-  final ValueChanged<String>? onCodeChanged;
+  final String groupId;
+  final GroupRepository repository;
 
-  const _ShareGroupCodeSheet({required this.initialCode, this.onCodeChanged});
+  const _ShareGroupCodeSheet({required this.groupId, required this.repository});
 
   @override
   State<_ShareGroupCodeSheet> createState() => _ShareGroupCodeSheetState();
 }
 
 class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
-  static const _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  late String _code = widget.initialCode;
+  String? _code;
+  DateTime? _expiresAt;
+  bool _busy = true;
+  String? _error;
 
-  void _generateNewCode() {
-    final random = Random.secure();
-    final code = List.generate(
-      5,
-      (_) => _alphabet[random.nextInt(_alphabet.length)],
-    ).join();
-    setState(() => _code = code);
-    widget.onCodeChanged?.call(code);
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrent();
+  }
+
+  Future<void> _loadCurrent() async {
+    try {
+      final current = await widget.repository.currentCode(widget.groupId);
+      if (!mounted) return;
+      setState(() {
+        // Old 12-character codes can't be typed into the join sheet.
+        if (current != null && current.code.length == 5) {
+          _code = current.code;
+          _expiresAt = current.expiresAt;
+        }
+        _busy = false;
+      });
+    } on GroupException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _busy = false;
+      });
+    }
+  }
+
+  Future<void> _generateNewCode() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final created = await widget.repository.rotateCode(widget.groupId);
+      if (!mounted) return;
+      setState(() {
+        _code = created.code;
+        _expiresAt = created.expiresAt;
+        _busy = false;
+      });
+    } on GroupException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _busy = false;
+      });
+    }
   }
 
   Future<void> _copyCode() async {
-    await Clipboard.setData(ClipboardData(text: _code));
+    final code = _code;
+    if (code == null) return;
+    await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('Group code $_code copied')));
+    ).showSnackBar(SnackBar(content: Text('Group code $code copied')));
+  }
+
+  String get _expiryText {
+    final expires = _expiresAt;
+    if (expires == null) return '';
+    final days = expires.difference(DateTime.now()).inDays;
+    if (days < 1) return 'Expires today';
+    return days == 1 ? 'Expires in 1 day' : 'Expires in $days days';
   }
 
   @override
   Widget build(BuildContext context) {
+    final code = _code;
     return AppBottomSheet(
       title: 'Share Group Code',
       child: SingleChildScrollView(
@@ -726,24 +862,59 @@ class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            Semantics(
-              label: 'Group code ${_code.split('').join(' ')}',
-              child: ExcludeSemantics(
-                child: Row(
-                  children: [
-                    for (int i = 0; i < _code.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
-                      Expanded(child: _CodeCell(_code[i])),
+            if (_busy && code == null)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (code == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'No active code yet. Generate one to invite people.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.carla,
+                  ),
+                ),
+              )
+            else ...[
+              Semantics(
+                label: 'Group code ${code.split('').join(' ')}',
+                child: ExcludeSemantics(
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < code.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 4),
+                        Expanded(child: _CodeCell(code[i])),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 10),
+              Text(
+                _expiryText,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall.copyWith(color: AppColors.slate),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.semanticRed,
+                ),
+              ),
+            ],
             const SizedBox(height: 28),
             AppButton(
               text: 'Copy Code',
               borderRadius: 16,
               customHeight: 46,
+              isDisabled: code == null || _busy,
               iconLeading: const Icon(
                 Iconsax.copy,
                 size: 20,
@@ -753,10 +924,11 @@ class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
             ),
             const SizedBox(height: 14),
             AppButton(
-              text: 'Generate New Code',
+              text: code == null ? 'Generate Code' : 'Generate New Code',
               variant: AppButtonVariant.secondary,
               borderRadius: 16,
               customHeight: 46,
+              isDisabled: _busy,
               iconLeading: const Icon(
                 Iconsax.repeat,
                 size: 20,
@@ -764,6 +936,17 @@ class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
               ),
               onPressed: _generateNewCode,
             ),
+            if (code != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Generating a new code stops the old one from working.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.slate,
+                  fontSize: 11.5,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -946,15 +1129,17 @@ Future<bool> showJoinSuccessSheet(
 }
 
 /// Resolves to true for Try Again, false for Cancel or dismiss.
-Future<bool> showInvalidCodeSheet(BuildContext context) {
+/// Resolves to true for Try Again, false for Cancel or dismiss.
+Future<bool> showInvalidCodeSheet(BuildContext context, {String? message}) {
   return _showStatusSheet(
     context,
     icon: Iconsax.warning_25,
     iconColor: AppColors.primaryOrange,
     title: 'Invalid Invitation Code',
     message:
+        message ??
         'The code you entered is invalid or no longer active. Please check '
-        'the code or ask the group organizer for a new one.',
+            'the code or ask the group organizer for a new one.',
     confirmLabel: 'Try Again',
     confirmVariant: AppButtonVariant.primaryOrange,
   );

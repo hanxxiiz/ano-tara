@@ -11,7 +11,7 @@ import 'package:anotara/models/group_models.dart';
 import 'package:anotara/screens/groups/create_group_screen.dart';
 import 'package:anotara/screens/groups/group_details_screen.dart';
 import 'package:anotara/screens/groups/groups_list_screen.dart';
-import 'package:anotara/screens/messages_list_screen.dart';
+import 'package:anotara/features/group_chat/presentation/screens/messages_list_screen.dart';
 import 'package:anotara/theme/app_theme.dart';
 
 void main() {

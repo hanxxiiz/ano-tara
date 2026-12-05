@@ -9,13 +9,18 @@ import '../../components/organisms/group_member_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
+import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
+import '../../features/groups/presentation/widgets/data/group_avatar_picker.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
 import 'group_sheets.dart';
 
 /// 3-step Create Group flow: details, invite members, review, then the
 /// "Your group is ready!" screen. Pops with the new [GroupDetails] from
 /// View Group, or null if the user backs out before creating it.
 class CreateGroupScreen extends StatefulWidget {
-  const CreateGroupScreen({super.key});
+  const CreateGroupScreen({super.key, this.repository});
+
+  final GroupRepository? repository;
 
   @override
   State<CreateGroupScreen> createState() => _CreateGroupScreenState();
@@ -29,9 +34,33 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _descriptionController = TextEditingController();
   String? _nameError;
   List<UserProfile> _invited = [];
+  AvatarImage? _avatar;
+  bool _saving = false;
+  late final GroupRepository _repo = widget.repository ?? GroupRepository();
 
-  /// Set once Create Group is tapped; the success screen is showing.
-  GroupDetails? _created;
+  /// Set once the group exists on the server; the success screen is showing.
+  String? _createdId;
+  String? _createdName;
+
+  Future<void> _pickPhoto() async {
+    try {
+      final picked = await pickGroupAvatar();
+      if (picked != null && mounted) setState(() => _avatar = picked);
+    } catch (e) {
+      if (mounted) _showMessage('Couldn\'t open your photos: $e');
+    }
+  }
+
+  Widget _avatarPreview() => _avatar == null
+      ? AppAvatar.group(size: 92)
+      : ClipOval(
+          child: Image.memory(
+            _avatar!.bytes,
+            width: 92,
+            height: 92,
+            fit: BoxFit.cover,
+          ),
+        );
 
   @override
   void dispose() {
@@ -47,8 +76,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 
   void _back() {
-    if (_created != null) {
-      Navigator.of(context).pop(_created);
+    if (_createdId != null) {
+      Navigator.of(context).pop(_createdId);
     } else if (_step > 0) {
       setState(() => _step--);
     } else {
@@ -73,24 +102,51 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     final people = await showInviteMembersSheet(
       context,
       excludeIds: {GroupMember.me.id, for (final p in _invited) p.id},
+      repository: _repo,
     );
     if (!mounted || people == null || people.isEmpty) return;
     setState(() => _invited = [..._invited, ...people]);
   }
 
-  void _create() {
-    setState(() {
-      _created = GroupDetails.create(
-        name: _nameController.text.trim(),
+  Future<void> _create() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final name = _nameController.text.trim();
+      final id = await _repo.createGroup(
+        name: name,
         description: _descriptionController.text.trim(),
-        invited: _invited,
+        avatar: _avatar,
       );
-    });
+      final failed = <String>[];
+      for (final person in _invited) {
+        try {
+          await _repo.sendInvitation(id, person.id);
+        } on GroupException {
+          failed.add(person.name);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _createdId = id;
+        _createdName = name;
+        _saving = false;
+      });
+      if (failed.isNotEmpty) {
+        _showMessage(
+          'Group created, but we couldn\'t invite: ${failed.join(', ')}',
+        );
+      }
+    } on GroupException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showMessage(e.message);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final done = _created != null;
+    final done = _createdId != null;
 
     return PopScope(
       canPop: _step == 0 && !done,
@@ -143,13 +199,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 
   List<Widget> _buildActions() {
-    if (_created != null) {
+    if (_createdId != null) {
       return [
         AppButton(
           text: 'View Group',
           borderRadius: 16,
           customHeight: 50,
-          onPressed: () => Navigator.of(context).pop(_created),
+          onPressed: () => Navigator.of(context).pop(_createdId),
         ),
       ];
     }
@@ -183,9 +239,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       ],
       _ => [
         AppButton(
-          text: 'Create Group',
+          text: _saving ? 'Creating...' : 'Create Group',
           borderRadius: 16,
           customHeight: 50,
+          isDisabled: _saving,
           onPressed: _create,
         ),
       ],
@@ -205,7 +262,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       const SizedBox(height: 24),
       Row(
         children: [
-          AppAvatar.group(size: 92),
+          _avatarPreview(),
           const SizedBox(width: 18),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,8 +286,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   size: 16,
                   color: AppColors.white,
                 ),
-                onPressed: () =>
-                    _showMessage('Adding a group photo is coming soon'),
+                onPressed: _pickPhoto,
               ),
             ],
           ),
@@ -345,7 +401,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           height: 101,
           child: Stack(
             children: [
-              AppAvatar.group(size: 92),
+              _avatarPreview(),
               Positioned(
                 left: 64,
                 top: 64,
@@ -354,11 +410,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   container: true,
                   label: 'Change group photo',
                   excludeSemantics: true,
-                  onTap: () =>
-                      _showMessage('Adding a group photo is coming soon'),
+                  onTap: _pickPhoto,
                   child: GestureDetector(
-                    onTap: () =>
-                        _showMessage('Adding a group photo is coming soon'),
+                    onTap: _pickPhoto,
                     child: Container(
                       width: 27,
                       height: 27,
@@ -445,7 +499,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              '${_created!.name} is all set. Invite your crew and start '
+              '${_createdName ?? "Your group"} is all set. Invite your crew and start '
               'planning your first trip together.',
               textAlign: TextAlign.center,
               style: AppTypography.bodyMedium.copyWith(color: AppColors.slate),
