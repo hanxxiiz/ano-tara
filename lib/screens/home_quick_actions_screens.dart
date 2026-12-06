@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../components/atoms/app_button.dart';
@@ -83,6 +84,7 @@ class _UnsettledExpensesScreenState extends State<UnsettledExpensesScreen> {
   Future<void> _openFilter() async {
     final result = await showAppBottomSheet<(_TripFilter, _BalanceSort)>(
       context,
+      isFilter: true,
       builder: (_) => AppFilterSortSheet<_TripFilter, _BalanceSort>(
         title: 'Filter Trips',
         filterTitle: 'Show',
@@ -275,6 +277,7 @@ class _PendingResponsesScreenState extends State<PendingResponsesScreen> {
   Future<void> _openSort() async {
     final result = await showAppBottomSheet<(Null, _ResponseSort)>(
       context,
+      isFilter: true,
       builder: (_) => AppFilterSortSheet<Null, _ResponseSort>(
         title: 'Sort By',
         filterTitle: null,
@@ -393,12 +396,9 @@ class _PendingResponsesScreenState extends State<PendingResponsesScreen> {
                                   row.members.map((member) => member.id),
                                 ),
                               );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Preview reminders marked as sent',
-                                  ),
-                                ),
+                              showAppToast(
+                                context,
+                                'Preview reminders marked as sent',
                               );
                             },
                     ),

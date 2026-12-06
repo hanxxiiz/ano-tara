@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_bottom_sheet.dart';
 
 import '../models/notification_models.dart';
 import '../theme/app_theme.dart';
@@ -16,6 +17,7 @@ Future<ActivityFilterState?> showActivityFilterModal(
 }) {
   return showModalBottomSheet<ActivityFilterState>(
     context: context,
+    sheetAnimationStyle: kFilterSheetAnimation,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: _modalNavy.withValues(alpha: 0.35),
@@ -30,6 +32,7 @@ Future<InvitationFilterState?> showInvitationFilterModal(
 }) {
   return showModalBottomSheet<InvitationFilterState>(
     context: context,
+    sheetAnimationStyle: kFilterSheetAnimation,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: _modalNavy.withValues(alpha: 0.35),
@@ -62,10 +65,7 @@ class _ActivityFilterModalState extends State<_ActivityFilterModal> {
     'Itinerary Updates',
   ];
 
-  static const List<String> _sortByOptions = [
-    'Newest First',
-    'Oldest First',
-  ];
+  static const List<String> _sortByOptions = ['Newest First', 'Oldest First'];
 
   late String _readStatus = widget.initialState.readStatus;
   late String _activityType = widget.initialState.activityType;
@@ -164,12 +164,9 @@ class _InvitationFilterModalState extends State<_InvitationFilterModal> {
   }
 
   void _apply() {
-    Navigator.of(context).pop(
-      InvitationFilterState(
-        status: _status,
-        type: _type,
-      ),
-    );
+    Navigator.of(
+      context,
+    ).pop(InvitationFilterState(status: _status, type: _type));
   }
 
   @override
@@ -442,7 +439,9 @@ class _FilterRadioTile extends StatelessWidget {
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontFamily: selected ? AppFonts.urbanist : AppFonts.openSans,
+                    fontFamily: selected
+                        ? AppFonts.urbanist
+                        : AppFonts.openSans,
                     color: _modalNavy,
                     fontSize: 13.5,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

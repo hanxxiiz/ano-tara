@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -27,6 +28,7 @@ Future<TripFilter?> showFilterTripsSheet(
 }) async {
   final result = await showAppBottomSheet<(TripStatus?, TripSort)>(
     context,
+    isFilter: true,
     builder: (_) => AppFilterSortSheet<TripStatus?, TripSort>(
       title: 'Filter Trips',
       filterTitle: 'Trip Status',
@@ -54,6 +56,7 @@ Future<MemberFilter?> showFilterMembersSheet(
 }) async {
   final result = await showAppBottomSheet<(MemberStatus?, MemberSort)>(
     context,
+    isFilter: true,
     builder: (_) => AppFilterSortSheet<MemberStatus?, MemberSort>(
       title: 'Filter Members',
       filterTitle: 'Membership Status',
@@ -83,6 +86,7 @@ Future<GroupFilter?> showFilterGroupsSheet(
 }) {
   return showAppBottomSheet<GroupFilter>(
     context,
+    isFilter: true,
     builder: (_) => _FilterGroupsSheet(initial: current),
   );
 }
@@ -705,9 +709,7 @@ class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
   Future<void> _copyCode() async {
     await Clipboard.setData(ClipboardData(text: _code));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Group code $_code copied')));
+    showAppToast(context, 'Group code $_code copied');
   }
 
   @override

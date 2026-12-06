@@ -30,9 +30,14 @@ void main() {
         autoRefreshToken: false,
         detectSessionInUri: false,
       ),
-      httpClient: MockClient((request) async => http.Response(
-        '[]', 200, request: request, headers: {'content-type': 'application/json'},
-      )),
+      httpClient: MockClient(
+        (request) async => http.Response(
+          '[]',
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
     );
   });
   tearDownAll(() => Supabase.instance.dispose());
@@ -231,9 +236,14 @@ void main() {
     await enterCode(tester, 'tr!p');
 
     // Lowercase is upper-cased and symbols are dropped.
-    expect(find.text('T'), findsOneWidget);
-    expect(find.text('R'), findsOneWidget);
-    expect(find.text('P'), findsOneWidget);
+    // Group cards also show initials, so only look inside the code sheet.
+    Finder inSheet(String text) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(text),
+    );
+    expect(inSheet('T'), findsOneWidget);
+    expect(inSheet('R'), findsOneWidget);
+    expect(inSheet('P'), findsOneWidget);
     await tester.tap(find.text('Join Group'));
     await tester.pumpAndSettle();
     expect(find.text('Join a Group'), findsOneWidget);
@@ -317,7 +327,7 @@ void main() {
   testWidgets('tapping a group card opens its details', (tester) async {
     await pumpList(tester);
 
-    await tapVisible(tester, find.bySemanticsLabel('Blackpink, Member'));
+    await tapVisible(tester, find.bySemanticsLabel('Blackpink'));
     expect(find.byType(GroupDetailsScreen), findsOneWidget);
     expect(find.text('Blackpink'), findsWidgets);
   });

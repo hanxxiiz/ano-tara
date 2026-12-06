@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../components/atoms/app_avatar.dart';
@@ -41,9 +42,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppToast(context, message);
   }
 
   void _back() {
@@ -107,10 +106,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 title: 'Create Group',
                 showBackButton: !done,
                 onBackPressed: _back,
-              ),
-              const ColoredBox(
-                color: AppColors.secondaryDark,
-                child: SizedBox(height: 1, width: double.infinity),
               ),
             ],
           ),

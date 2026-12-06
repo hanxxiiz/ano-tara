@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -89,9 +90,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
       _repo.itineraryItemsForTrip(widget.tripId);
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    showAppToast(context, text);
   }
 
   void _goToDay(int day) => setState(() => _day = day);
@@ -333,9 +332,11 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           ),
         ),
       ],
-      bottom: const PreferredSize(
-        preferredSize: Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: AppColors.secondaryDark),
+      shape: const Border(
+        bottom: BorderSide(
+          color: AppColors.secondaryDark,
+          width: AppTypography.topBarDividerThickness,
+        ),
       ),
     );
   }

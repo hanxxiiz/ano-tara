@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:async';
 
 //import 'package:url_launcher/url_launcher.dart';
+import '../../components/molecules/app_toast.dart';
 import '../../widgets/auth_widgets.dart';
 import 'login_screen.dart';
 import 'validators.dart';
@@ -37,11 +39,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
   // creates the account with Supabase.
   bool _loading = false;
 
-  void _show(String msg) {
+  void _show(String msg, {AppToastType type = AppToastType.error}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg, type: type);
   }
 
   Future<void> _signUp() async {
@@ -49,7 +49,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
     setState(() => _loading = true);
 
     try {
-      final username = _username.text.trim().toLowerCase();
+      // The field already shows a fixed "@"; drop one if typed anyway.
+      final username = _username.text
+          .trim()
+          .replaceFirst(RegExp(r'^@+'), '')
+          .toLowerCase();
       final available = await supabase.rpc(
         'username_available',
         params: {'p_username': username},
@@ -80,7 +84,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
       }
 
       if (response.session == null) {
-        _show('Check your email to confirm your account.');
+        _show(
+          'Check your email to confirm your account.',
+          type: AppToastType.info,
+        );
         return;
       }
 
@@ -172,6 +179,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 AppTextField(
                   label: 'Username',
                   controller: _username,
+                  prefixText: '@',
                   autofillHints: const [AutofillHints.newUsername],
                   validator: requiredField('Username'),
                 ),
@@ -198,10 +206,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
         const SizedBox(height: 24),
         AppButton(label: 'Sign Up', loading: _loading, onPressed: _signUp),
-        const OrDivider(),
+        const SizedBox(height: 14),
         AppButton(
           label: 'Continue with Google',
-          icon: Icons.person,
+          leading: const GoogleMonoIcon(),
           variant: AppButtonVariant.secondary,
           loading: _googleLoading,
           onPressed: _continueWithGoogle,
@@ -210,9 +218,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
         FooterPrompt(
           prompt: 'Already have an account?',
           action: 'Log In',
-          onTap: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).pushReplacement(SlidePageRoute(page: const LoginScreen())),
         ),
       ],
     );

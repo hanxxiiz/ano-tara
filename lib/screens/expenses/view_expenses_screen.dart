@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_bottom_sheet.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/atoms/app_icon.dart';
@@ -17,10 +19,7 @@ import 'expense_details_screen.dart';
 class ViewExpensesScreen extends StatefulWidget {
   final int initialDayIndex;
 
-  const ViewExpensesScreen({
-    super.key,
-    this.initialDayIndex = 0,
-  });
+  const ViewExpensesScreen({super.key, this.initialDayIndex = 0});
 
   @override
   State<ViewExpensesScreen> createState() => _ViewExpensesScreenState();
@@ -50,8 +49,10 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
   void _onStoreChanged() {
     if (!mounted) return;
     // Prune any selected IDs that no longer exist
-    final currentIds =
-        _store.expensesForDay(_dayIndex).map((e) => e.id).toSet();
+    final currentIds = _store
+        .expensesForDay(_dayIndex)
+        .map((e) => e.id)
+        .toSet();
     _selectedIds.removeWhere((id) => !currentIds.contains(id));
     setState(() {});
   }
@@ -82,11 +83,10 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
 
   void _toggleSelectExpense(TripExpense expense) {
     if (expense.isLocked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This expense is locked and cannot be deleted.'),
-          duration: Duration(seconds: 2),
-        ),
+      showAppToast(
+        context,
+        'This expense is locked and cannot be deleted.',
+        duration: const Duration(seconds: 2),
       );
       return;
     }
@@ -100,8 +100,10 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
   }
 
   void _toggleSelectAll(List<TripExpense> visibleExpenses) {
-    final selectableIds =
-        visibleExpenses.where((e) => !e.isLocked).map((e) => e.id).toSet();
+    final selectableIds = visibleExpenses
+        .where((e) => !e.isLocked)
+        .map((e) => e.id)
+        .toSet();
     if (selectableIds.isEmpty) return;
     setState(() {
       if (_selectedIds.length == selectableIds.length) {
@@ -141,20 +143,18 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
       _selectedIds.clear();
       _isSelectMode = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          deletedCount == 1
-              ? 'Expense deleted.'
-              : '$deletedCount expenses deleted.',
-        ),
-      ),
+    showAppToast(
+      context,
+      deletedCount == 1
+          ? 'Expense deleted.'
+          : '$deletedCount expenses deleted.',
     );
   }
 
   Future<void> _openFilterSheet() async {
     await showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: kFilterSheetAnimation,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         return Container(
@@ -262,8 +262,7 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
       _dayIndex,
       categoryFilter: _categoryFilter,
     );
-    final selectableCount =
-        visibleExpenses.where((e) => !e.isLocked).length;
+    final selectableCount = visibleExpenses.where((e) => !e.isLocked).length;
     final allSelected =
         selectableCount > 0 && _selectedIds.length == selectableCount;
 
@@ -426,8 +425,8 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
                 decoration: BoxDecoration(
                   color: isActive
                       ? (_isSelectMode
-                          ? AppColors.shayne
-                          : AppColors.secondaryDark)
+                            ? AppColors.shayne
+                            : AppColors.secondaryDark)
                       : AppColors.secondaryLight,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
@@ -522,7 +521,9 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
             ),
             _SmallToolbarChip(
               icon: Icons.tune_rounded,
-              label: _categoryFilter == null ? 'Filter' : _categoryFilter!.label,
+              label: _categoryFilter == null
+                  ? 'Filter'
+                  : _categoryFilter!.label,
               muted: _isSelectMode,
               highlighted: _categoryFilter != null && !_isSelectMode,
               onTap: _isSelectMode ? null : _openFilterSheet,
@@ -606,9 +607,7 @@ class _SmallToolbarChip extends StatelessWidget {
     final fg = muted
         ? AppColors.shayne
         : (highlighted ? AppColors.white : AppColors.secondaryDark);
-    final bg = highlighted
-        ? AppColors.primaryNavy
-        : const Color(0xFFE0DDE8);
+    final bg = highlighted ? AppColors.primaryNavy : const Color(0xFFE0DDE8);
     final border = muted ? AppColors.shayne : AppColors.secondaryDark;
 
     return GestureDetector(
@@ -661,18 +660,21 @@ class _ExpenseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool showLockedStyle = isSelectMode && expense.isLocked;
-    final Color cardBg =
-        showLockedStyle ? const Color(0xFFEAE8E5) : AppColors.white;
-    final Color borderColor =
-        showLockedStyle ? AppColors.shayne : AppColors.secondaryDark;
+    final Color cardBg = showLockedStyle
+        ? const Color(0xFFEAE8E5)
+        : AppColors.white;
+    final Color borderColor = showLockedStyle
+        ? AppColors.shayne
+        : AppColors.secondaryDark;
     final Color iconBoxBg = showLockedStyle
         ? const Color(0xFFD5A598)
         : AppColors.primaryOrange;
     final Color pillBg = showLockedStyle
         ? const Color(0xFFD4A79B)
         : const Color(0xFFF09D87);
-    final Color detailIconColor =
-        showLockedStyle ? AppColors.shayne : AppColors.primaryOrange;
+    final Color detailIconColor = showLockedStyle
+        ? AppColors.shayne
+        : AppColors.primaryOrange;
 
     return GestureDetector(
       onTap: onTap,
@@ -769,11 +771,7 @@ class _ExpenseCard extends StatelessWidget {
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      AppIcon(
-                        Iconsax.user5,
-                        size: 14,
-                        color: detailIconColor,
-                      ),
+                      AppIcon(Iconsax.user5, size: 14, color: detailIconColor),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -809,11 +807,7 @@ class _ExpenseCard extends StatelessWidget {
       );
     }
     if (showLockedStyle) {
-      return const Icon(
-        Icons.lock_rounded,
-        color: AppColors.carla,
-        size: 22,
-      );
+      return const Icon(Icons.lock_rounded, color: AppColors.carla, size: 22);
     }
     if (isSelected) {
       return Container(

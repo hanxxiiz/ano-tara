@@ -12,15 +12,7 @@ import '../widgets/trip_form_widgets.dart';
 
 PreferredSizeWidget _topBar(String title) => PreferredSize(
   preferredSize: const Size.fromHeight(57),
-  child: Column(
-    children: [
-      AppTopBar(title: title),
-      const ColoredBox(
-        color: AppColors.secondaryDark,
-        child: SizedBox(height: 1, width: double.infinity),
-      ),
-    ],
-  ),
+  child: Column(children: [AppTopBar(title: title)]),
 );
 
 /// Map-enabled essentials editor shared by the group and organizer flows.

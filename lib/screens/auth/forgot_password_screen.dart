@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:io';
 
@@ -28,9 +30,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   // temporary message function to show error messages in a snackbar.
   void _show(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   // Asks Supabase for the account state: 'not_found', 'unverified' or 'verified'.
@@ -66,9 +66,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
       await supabase.auth.resetPasswordForEmail(email);
       if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => VerificationScreen(email: email)),
-      );
+      Navigator.of(
+        context,
+      ).push(SlidePageRoute(page: VerificationScreen(email: email)));
     } on AuthException catch (e) {
       final msg = e.message.toLowerCase();
       if (e.code == 'over_email_send_rate_limit' ||

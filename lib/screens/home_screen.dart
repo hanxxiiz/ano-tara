@@ -74,18 +74,24 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Personalized greeting name from Supabase user session or default.
   String get _greetingName {
     try {
-      final user = Supabase.instance.client.auth.currentUser;
-      final name =
-          user?.userMetadata?['username'] ??
-          user?.userMetadata?['first_name'] ??
-          user?.email?.split('@').first;
-      if (name != null && name.toString().trim().isNotEmpty) {
-        return name.toString().trim();
+      final meta = Supabase.instance.client.auth.currentUser?.userMetadata;
+      // Greet by first name. Google sign-ins only carry a full name, so fall
+      // back to its first word before using the username.
+      final candidates = [
+        meta?['first_name'],
+        meta?['given_name'],
+        meta?['full_name']?.toString().trim().split(RegExp(r'\s+')).first,
+        meta?['name']?.toString().trim().split(RegExp(r'\s+')).first,
+        meta?['username'],
+      ];
+      for (final name in candidates) {
+        final value = name?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
       }
     } catch (_) {
       // Supabase uninitialized or offline fallback
     }
-    return 'blackxswann';
+    return 'there';
   }
 
   @override

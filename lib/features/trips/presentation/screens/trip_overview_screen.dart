@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
@@ -53,9 +54,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         if (updated != null && mounted) {
           await TripRepository.instance.updateTrip(updated);
           if (!mounted) return;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Trip updated.')));
+          showAppToast(context, 'Trip updated.');
         }
         break;
 
@@ -64,10 +63,9 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         if (reason != null && mounted) {
           await TripRepository.instance.cancelTrip(trip.id, reason: reason);
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Trip cancelled. Participants have been notified.'),
-            ),
+          showAppToast(
+            context,
+            'Trip cancelled. Participants have been notified.',
           );
         }
         break;
@@ -78,9 +76,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           await TripRepository.instance.deleteTrip(trip.id);
           if (!mounted) return;
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Trip permanently deleted.')),
-          );
+          showAppToast(context, 'Trip permanently deleted.');
         }
         break;
     }
@@ -130,7 +126,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         builder: (_) => TripExpensesScreen(
           trip: tripDetailData(trip),
           initialDay: day,
-          onExpensesChanged: (expenses) => savePreviewExpenses(trip.id, expenses),
+          onExpensesChanged: (expenses) =>
+              savePreviewExpenses(trip.id, expenses),
         ),
       ),
     );
@@ -248,12 +245,6 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           ),
           body: Column(
             children: [
-              // Crisp top divider matching Figma 07.02
-              Container(
-                height: 1.5,
-                width: double.infinity,
-                color: AppColors.secondaryDark,
-              ),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),

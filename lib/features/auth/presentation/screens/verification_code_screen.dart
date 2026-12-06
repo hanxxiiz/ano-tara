@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -130,11 +131,10 @@ class _VerificationCodeScreenState extends State<VerificationCodeScreen> {
               const SizedBox(height: 6),
               GestureDetector(
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('A fresh verification code has been resent to your email.'),
-                      backgroundColor: AppColors.primaryNavy,
-                    ),
+                  showAppToast(
+                    context,
+                    'A fresh verification code has been resent to your email.',
+                    type: AppToastType.success,
                   );
                 },
                 child: Text(
