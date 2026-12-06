@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'atoms/app_tap_bounce.dart';
 
 /// InvitationTile component matching Figma `04.02 · Notifications — invitation list`.
 ///
@@ -51,20 +52,17 @@ class InvitationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final badgeColor = _getStatusBackgroundColor(status);
 
-    return GestureDetector(
+    return AppTapBounce(
       onTap: onTap,
-      child: Container(
+      builder: (context, pressed) => Container(
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: darkNavy,
-            width: 2.0,
-          ),
-          boxShadow: const [
+          border: Border.all(color: darkNavy, width: 2.0),
+          boxShadow: [
             BoxShadow(
               color: darkNavy,
-              offset: Offset(0, 4),
+              offset: Offset(0, pressed ? 2 : 4),
               blurRadius: 0,
             ),
           ],
@@ -94,8 +92,10 @@ class InvitationTile extends StatelessWidget {
                 Container(
                   constraints: const BoxConstraints(minWidth: 88),
                   alignment: Alignment.center,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: badgeColor,
                     borderRadius: BorderRadius.circular(999),

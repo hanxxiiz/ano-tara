@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../components/molecules/app_empty_state.dart';
+import '../components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -173,7 +175,11 @@ class _UnsettledExpensesScreenState extends State<UnsettledExpensesScreen> {
           onTap: _openFilter,
         ),
         if (visible.isEmpty)
-          const Center(child: Text('No expenses match these filters.')),
+          const AppEmptyState(
+            icon: Iconsax.wallet_search5,
+            title: 'All squared away',
+            message: 'No expenses match these filters.',
+          ),
         for (final record in visible)
           _TripCard(
             trip: record.trip,
@@ -356,7 +362,11 @@ class _PendingResponsesScreenState extends State<PendingResponsesScreen> {
           onTap: _openSort,
         ),
         if (visible.isEmpty)
-          const Center(child: Text('No trips are waiting for replies.')),
+          const AppEmptyState(
+            icon: Iconsax.tick_circle5,
+            title: 'Everyone has answered',
+            message: 'No trips are waiting for replies.',
+          ),
         for (final row in visible)
           _TripCard(
             trip: row.trip,
@@ -444,9 +454,16 @@ class _ActionPage extends StatelessWidget {
     appBar: TripSubTopBar(title: title),
     body: SafeArea(
       top: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(17, 24, 17, 28),
-        children: children,
+      child: RefreshIndicator(
+        color: AppColors.primaryNavy,
+        onRefresh: () async {
+          await TripRepository.instance.loadPersistedTrips();
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(17, 24, 17, 28),
+          children: children,
+        ),
       ),
     ),
   );
@@ -529,7 +546,7 @@ class _ListHeading extends StatelessWidget {
               borderRadius: BorderRadius.circular(11),
             ),
           ),
-          icon: const Icon(Icons.tune_rounded, size: 16),
+          icon: const Icon(kFilterIcon, size: 16),
           label: Text(action),
         ),
       ],

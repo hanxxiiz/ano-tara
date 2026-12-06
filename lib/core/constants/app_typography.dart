@@ -17,8 +17,10 @@ class AppTypography {
     height: 1.3,
   );
 
-  /// Thickness of the ink line under every top bar.
-  static const double topBarDividerThickness = 1.5;
+  /// Line under every top bar. Same light gray line as the top edge of the
+  /// bottom navigation bar.
+  static const double topBarDividerThickness = 1.2;
+  static const Color topBarDividerColor = Color(0xFFE8E6E3);
 
   // Headings & Titles (Urbanist)
   static TextStyle get h1 => GoogleFonts.urbanist(

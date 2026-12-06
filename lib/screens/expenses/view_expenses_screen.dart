@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../components/molecules/app_empty_state.dart';
+import '../../components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_bottom_sheet.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
@@ -520,7 +522,7 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
               ),
             ),
             _SmallToolbarChip(
-              icon: Icons.tune_rounded,
+              icon: kFilterIcon,
               label: _categoryFilter == null
                   ? 'Filter'
                   : _categoryFilter!.label,
@@ -540,22 +542,14 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
         const SizedBox(height: 16),
 
         if (visibleExpenses.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 36),
-            child: Column(
-              children: [
-                Text(
-                  'No ${_categoryFilter?.label ?? ''} expenses on this day.',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.shayne,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => setState(() => _categoryFilter = null),
-                  child: const Text('Clear filter'),
-                ),
-              ],
+          AppEmptyState(
+            icon: Iconsax.receipt_search5,
+            title: 'Wallet is resting today',
+            message:
+                'No ${_categoryFilter?.label ?? ''} expenses on this day.',
+            action: TextButton(
+              onPressed: () => setState(() => _categoryFilter = null),
+              child: const Text('Clear filter'),
             ),
           )
         else

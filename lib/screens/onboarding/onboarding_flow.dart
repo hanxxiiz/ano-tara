@@ -253,6 +253,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget build(BuildContext context) {
     final canGoBack = _step > 0 || Navigator.of(context).canPop();
     final isLast = _step == _stepCount - 1;
+    // While the keyboard is up, Next moves into the scrolling content so it
+    // never sits on top of the field being typed in.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final nextButton = AppButton(
+      label: isLast ? 'Finish' : 'Next',
+      loading: _saving,
+      onPressed: _next,
+    );
 
     return PopScope(
       // System back moves to the previous question instead of leaving.
@@ -297,23 +305,34 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
-                        child: DirectionalSlideSwitcher(
-                          forward: _forward,
-                          child: KeyedSubtree(
-                            key: ValueKey(_step),
-                            child: _currentStep(),
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            DirectionalSlideSwitcher(
+                              forward: _forward,
+                              child: KeyedSubtree(
+                                key: ValueKey(_step),
+                                // Bottom room keeps the last item's drop
+                                // shadow inside the slide clip.
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _currentStep(),
+                                ),
+                              ),
+                            ),
+                            if (keyboardOpen) ...[
+                              const SizedBox(height: 20),
+                              nextButton,
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: AppButton(
-                        label: isLast ? 'Finish' : 'Next',
-                        loading: _saving,
-                        onPressed: _next,
+                    if (!keyboardOpen)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: nextButton,
                       ),
-                    ),
                   ],
                 ),
         ),

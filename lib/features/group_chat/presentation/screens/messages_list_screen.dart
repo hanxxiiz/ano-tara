@@ -214,8 +214,8 @@ class _MessagesEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 112,
+              height: 112,
               decoration: BoxDecoration(
                 color: AppColors.primaryNavyLight,
                 shape: BoxShape.circle,
@@ -231,7 +231,7 @@ class _MessagesEmptyState extends StatelessWidget {
               child: Icon(
                 isSearching ? Iconsax.search_normal : Iconsax.sms,
                 color: AppColors.secondaryDark,
-                size: 30,
+                size: 54,
               ),
             ),
             const SizedBox(height: 16),

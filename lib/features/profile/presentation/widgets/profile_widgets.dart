@@ -48,11 +48,13 @@ class ProfileHeader extends StatelessWidget {
                     clipBehavior: Clip.none,
                     children: [
                       _Avatar(summary: summary, size: _avatarSize),
-                      Positioned(
-                        left: 95,
-                        top: 77,
-                        child: _EditAvatarButton(onTap: onEditAvatar),
-                      ),
+                      // Hidden on read-only profiles (no edit callback).
+                      if (onEditAvatar != null)
+                        Positioned(
+                          left: 95,
+                          top: 77,
+                          child: _EditAvatarButton(onTap: onEditAvatar),
+                        ),
                     ],
                   ),
                 ),
@@ -412,12 +414,15 @@ class _PreferenceRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 22,
-                color: Color(0xFF1E1E1E),
-              ),
+              // Read-only rows have no tap action, so no chevron.
+              if (item.onTap != null) ...[
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: Color(0xFF1E1E1E),
+                ),
+              ],
             ],
           ),
         ),

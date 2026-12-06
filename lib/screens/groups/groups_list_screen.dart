@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../components/molecules/app_empty_state.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -184,7 +185,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
               iconTheme: const IconThemeData(color: AppColors.secondaryDark),
               shape: const Border(
                 bottom: BorderSide(
-                  color: AppColors.secondaryDark,
+                  color: AppTypography.topBarDividerColor,
                   width: AppTypography.topBarDividerThickness,
                 ),
               ),
@@ -256,17 +257,14 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
                 ),
               )
             else if (groups.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Text(
-                  _groups.isEmpty
-                      ? 'You are not in any groups yet.'
-                      : 'No groups match your search or filters.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.carla,
-                  ),
-                ),
+              AppEmptyState(
+                icon: Iconsax.people5,
+                title: _groups.isEmpty
+                    ? 'Travel is better together'
+                    : 'No crews match that',
+                message: _groups.isEmpty
+                    ? 'You are not in any groups yet.'
+                    : 'No groups match your search or filters.',
               )
             else
               for (final group in groups)

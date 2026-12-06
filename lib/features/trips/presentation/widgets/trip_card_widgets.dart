@@ -46,7 +46,7 @@ class TripSubTopBar extends StatelessWidget implements PreferredSizeWidget {
         color: AppColors.white,
         border: Border(
           bottom: BorderSide(
-            color: AppColors.secondaryDark,
+            color: AppTypography.topBarDividerColor,
             width: AppTypography.topBarDividerThickness,
           ),
         ),

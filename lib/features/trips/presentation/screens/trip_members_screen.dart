@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../components/molecules/app_empty_state.dart';
+import '../../../../components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_bottom_sheet.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_avatar.dart';
@@ -257,7 +259,7 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
-                          Iconsax.setting_4,
+                          kFilterIcon,
                           color: AppColors.secondaryDark,
                           size: 15,
                         ),
@@ -281,22 +283,10 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
 
             // Member Response Cards
             if (filteredMembers.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.secondaryDark,
-                    width: 1.6,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    'No members match this filter.',
-                    style: AppTypography.bodyMedium,
-                  ),
-                ),
+              const AppEmptyState(
+                icon: Iconsax.user_search5,
+                title: 'Nobody in this lane',
+                message: 'No members match this filter.',
               )
             else
               ...filteredMembers.map(

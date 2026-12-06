@@ -183,7 +183,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             const Divider(
               height: AppTypography.topBarDividerThickness,
               thickness: AppTypography.topBarDividerThickness,
-              color: AppColors.secondaryDark,
+              color: AppTypography.topBarDividerColor,
             ),
           ],
         ),
@@ -360,8 +360,8 @@ class _ChatEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 72,
-              height: 72,
+              width: 112,
+              height: 112,
               decoration: BoxDecoration(
                 color: AppColors.semanticYellowLight,
                 shape: BoxShape.circle,
@@ -377,7 +377,7 @@ class _ChatEmptyState extends StatelessWidget {
               child: const Icon(
                 Iconsax.message_text,
                 color: AppColors.secondaryDark,
-                size: 32,
+                size: 54,
               ),
             ),
             const SizedBox(height: 18),

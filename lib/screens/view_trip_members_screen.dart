@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../components/molecules/trip_participant_card.dart';
@@ -144,7 +145,7 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
             const Divider(
               height: AppTypography.topBarDividerThickness,
               thickness: AppTypography.topBarDividerThickness,
-              color: AppColors.secondaryDark,
+              color: AppTypography.topBarDividerColor,
             ),
           ],
         ),
@@ -241,7 +242,7 @@ class _FilterTriggerButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
-              Icons.tune_rounded,
+              kFilterIcon,
               size: 16,
               color: AppColors.secondaryDark,
             ),

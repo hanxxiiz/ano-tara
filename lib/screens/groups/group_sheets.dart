@@ -13,6 +13,7 @@ import '../../components/molecules/app_bottom_sheet.dart';
 import '../../components/molecules/app_filter_sort_sheet.dart';
 import '../../components/molecules/app_radio_option.dart';
 import '../../components/organisms/availability_calendar.dart';
+import '../../components/organisms/availability_member_filter.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
@@ -73,6 +74,112 @@ Future<MemberFilter?> showFilterMembersSheet(
   return result == null
       ? null
       : MemberFilter(status: result.$1, sort: result.$2);
+}
+
+// =============================================================================
+// Filter Availability (multiple choice)
+// =============================================================================
+
+/// Lets the user tick which members feed the availability heat map.
+/// Returns the ticked member ids, or null if the sheet was dismissed.
+Future<Set<String>?> showAvailabilityFilterSheet(
+  BuildContext context, {
+  required List<GroupMember> members,
+  required Set<String> selectedIds,
+}) {
+  return showAppBottomSheet<Set<String>>(
+    context,
+    isFilter: true,
+    builder: (_) =>
+        _AvailabilityFilterSheet(members: members, initial: selectedIds),
+  );
+}
+
+class _AvailabilityFilterSheet extends StatefulWidget {
+  final List<GroupMember> members;
+  final Set<String> initial;
+
+  const _AvailabilityFilterSheet({
+    required this.members,
+    required this.initial,
+  });
+
+  @override
+  State<_AvailabilityFilterSheet> createState() =>
+      _AvailabilityFilterSheetState();
+}
+
+class _AvailabilityFilterSheetState extends State<_AvailabilityFilterSheet> {
+  late final Set<String> _selected = {...widget.initial};
+
+  void _toggle(GroupMember member) => setState(() {
+    if (!_selected.remove(member.id)) _selected.add(member.id);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBottomSheet(
+      title: 'Filter Availability',
+      showTitleMarker: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 14, bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const AppSheetSectionTitle('Show Members'),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pick everyone whose dates should count.',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.slate,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  AvailabilityMemberFilterPanel(
+                    members: widget.members,
+                    selectedIds: _selected,
+                    onToggle: _toggle,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const _SheetDivider(),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: 'Reset',
+                  variant: AppButtonVariant.secondary,
+                  borderRadius: 16,
+                  customHeight: 50,
+                  onPressed: () => setState(
+                    () => _selected
+                      ..clear()
+                      ..addAll({for (final m in widget.members) m.id}),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppButton(
+                  text: 'Apply Filters',
+                  borderRadius: 16,
+                  customHeight: 50,
+                  onPressed: () => Navigator.of(context).pop({..._selected}),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // =============================================================================

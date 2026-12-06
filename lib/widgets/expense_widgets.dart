@@ -87,7 +87,7 @@ class ExpenseTopBar extends StatelessWidget implements PreferredSizeWidget {
             const Divider(
               height: AppTypography.topBarDividerThickness,
               thickness: AppTypography.topBarDividerThickness,
-              color: AppColors.secondaryDark,
+              color: AppTypography.topBarDividerColor,
             ),
           ],
         ),

@@ -29,6 +29,40 @@ class SlidePageRoute<T> extends PageRouteBuilder<T> {
   DelegatedTransitionBuilder? get delegatedTransition => slideOutgoingPage;
 }
 
+/// Same slide for every [MaterialPageRoute], set in the app theme so screens
+/// pushed without [SlidePageRoute] move the same way.
+class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
+  const SlidePageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 320);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition => slideOutgoingPage;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return SlideTransition(
+      position: animation.drive(
+        Tween(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).chain(CurveTween(curve: _slideCurve)),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// Slides the page under a [SlidePageRoute] off to the left as it is pushed.
 Widget? slideOutgoingPage(
   BuildContext context,

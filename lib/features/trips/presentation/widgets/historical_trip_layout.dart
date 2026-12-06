@@ -144,20 +144,10 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(61),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            border: Border(
-              bottom: BorderSide(color: AppColors.secondaryDark, width: 1.5),
-            ),
-          ),
-          child: AppMainTopBar(
-            showBackButton: false,
-            onProfileTap: () => Navigator.of(context).maybePop(),
-          ),
-        ),
+      // AppMainTopBar already draws the shared light gray underline.
+      appBar: AppMainTopBar(
+        showBackButton: false,
+        onProfileTap: () => Navigator.of(context).maybePop(),
       ),
       body: SafeArea(
         top: false,

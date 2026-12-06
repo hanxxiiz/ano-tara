@@ -5,6 +5,7 @@ import 'package:iconsax/iconsax.dart';
 import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/atoms/app_input_field.dart';
+import '../../components/molecules/app_empty_state.dart';
 import '../../components/organisms/app_top_bar.dart';
 import '../../components/organisms/group_member_card.dart';
 import '../../core/constants/app_colors.dart';
@@ -251,7 +252,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         controller: _descriptionController,
         borderRadius: 15,
         minLines: 3,
-        maxLines: 4,
+        // Grows with the text instead of scrolling inside the box.
+        maxLines: null,
+        maxLength: kGroupDescriptionMaxLength,
         keyboardType: TextInputType.multiline,
       ),
     ];
@@ -298,6 +301,15 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         ),
       ),
       const SizedBox(height: 16),
+      // Friendly prompt until the first person is added.
+      if (_invited.isEmpty)
+        const AppEmptyState(
+          icon: Iconsax.profile_2user5,
+          title: 'Your crew is waiting',
+          message:
+              'Search a name above to bring your favorite travel buddies along.',
+          padding: EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+        ),
       for (final person in _invited)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),

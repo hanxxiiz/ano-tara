@@ -234,6 +234,7 @@ class AppTextField extends StatefulWidget {
 
 class _AppTextFieldState extends State<AppTextField> {
   late bool _obscured = widget.obscureText;
+  bool _focused = false;
 
   static const _inputStyle = TextStyle(fontSize: 14, color: AppColors.ink);
 
@@ -253,75 +254,79 @@ class _AppTextFieldState extends State<AppTextField> {
           padding: const EdgeInsets.only(left: 6),
           child: Text(
             widget.label,
-            style: const TextStyle(
+            // Matches the border color, so the active field reads as one.
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.ink,
+              color: _focused ? AppColors.navy : AppColors.ink,
             ),
           ),
         ),
         const SizedBox(height: 6),
-        TextFormField(
-          controller: widget.controller,
-          keyboardType: widget.keyboardType,
-          obscureText: _obscured,
-          // Larger dot than the default bullet so hidden characters read
-          // clearly.
-          obscuringCharacter: '●',
-          validator: widget.validator,
-          textInputAction: widget.textInputAction,
-          autofillHints: widget.autofillHints,
-          style: _obscured
-              ? _inputStyle.copyWith(letterSpacing: 2)
-              : _inputStyle,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.field,
-            contentPadding: EdgeInsets.fromLTRB(
-              prefix == null ? 16 : 0,
-              16,
-              16,
-              16,
-            ),
-            border: _border(AppColors.ink),
-            enabledBorder: _border(AppColors.ink),
-            focusedBorder: _border(AppColors.navy),
-            errorBorder: _border(AppColors.accent),
-            focusedErrorBorder: _border(AppColors.accent),
-            // A prefix icon stays visible even when the field is empty and
-            // unfocused, unlike InputDecoration.prefixText.
-            prefixIcon: prefix == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(left: 16, right: 1),
-                    child: Text(
-                      prefix,
-                      style: _inputStyle.copyWith(
-                        color: AppColors.ink.withValues(alpha: 0.4),
-                      ),
-                    ),
-                  ),
-            prefixIconConstraints: const BoxConstraints(),
-            suffixIcon: widget.obscureText
-                ? Semantics(
-                    button: true,
-                    label: _obscured ? 'Show password' : 'Hide password',
-                    // Plain toggle: no ripple or press animation.
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _obscured = !_obscured),
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Icon(
-                          _obscured ? Iconsax.eye_slash : Iconsax.eye,
-                          color: AppColors.ink,
-                          size: 22,
+        Focus(
+          onFocusChange: (f) => setState(() => _focused = f),
+          child: TextFormField(
+            controller: widget.controller,
+            keyboardType: widget.keyboardType,
+            obscureText: _obscured,
+            // Larger dot than the default bullet so hidden characters read
+            // clearly.
+            obscuringCharacter: '●',
+            validator: widget.validator,
+            textInputAction: widget.textInputAction,
+            autofillHints: widget.autofillHints,
+            style: _obscured
+                ? _inputStyle.copyWith(letterSpacing: 2)
+                : _inputStyle,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: AppColors.field,
+              contentPadding: EdgeInsets.fromLTRB(
+                prefix == null ? 16 : 0,
+                16,
+                16,
+                16,
+              ),
+              border: _border(AppColors.ink),
+              enabledBorder: _border(AppColors.ink),
+              focusedBorder: _border(AppColors.navy),
+              errorBorder: _border(AppColors.accent),
+              focusedErrorBorder: _border(AppColors.accent),
+              // A prefix icon stays visible even when the field is empty and
+              // unfocused, unlike InputDecoration.prefixText.
+              prefixIcon: prefix == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 1),
+                      child: Text(
+                        prefix,
+                        style: _inputStyle.copyWith(
+                          color: AppColors.ink.withValues(alpha: 0.4),
                         ),
                       ),
                     ),
-                  )
-                : null,
+              prefixIconConstraints: const BoxConstraints(),
+              suffixIcon: widget.obscureText
+                  ? Semantics(
+                      button: true,
+                      label: _obscured ? 'Show password' : 'Hide password',
+                      // Plain toggle: no ripple or press animation.
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _obscured = !_obscured),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Icon(
+                            _obscured ? Iconsax.eye_slash : Iconsax.eye,
+                            color: AppColors.ink,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
           ),
         ),
       ],

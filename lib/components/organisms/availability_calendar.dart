@@ -129,9 +129,8 @@ class AvailabilityMonthNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = _monthNames[month.month - 1];
-    final label = month.year == DateTime.now().year
-        ? name
-        : '$name ${month.year}';
+    // Short form, e.g. "Dec, 2026".
+    final label = '${name.substring(0, 3)}, ${month.year}';
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -330,7 +329,8 @@ class AvailabilityCalendar extends StatelessWidget {
             color: style.fill,
             borderRadius: BorderRadius.circular(5),
             border: style.outlined
-                ? Border.all(color: AppColors.secondaryDark, width: 2)
+                // Thin outline so picked days don't look heavy.
+                ? Border.all(color: AppColors.secondaryDark, width: 1.2)
                 : null,
           ),
           child: Text(

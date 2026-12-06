@@ -31,7 +31,7 @@ PreferredSizeWidget itineraryAppBar(
     actions: actions,
     shape: const Border(
       bottom: BorderSide(
-        color: AppColors.secondaryDark,
+        color: AppTypography.topBarDividerColor,
         width: AppTypography.topBarDividerThickness,
       ),
     ),

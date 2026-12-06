@@ -249,6 +249,9 @@ class UserProfile {
   ];
 }
 
+/// Longest group description allowed when creating or editing a group.
+const int kGroupDescriptionMaxLength = 200;
+
 class GroupDetails {
   final String id;
   final String name;

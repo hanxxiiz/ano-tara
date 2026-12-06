@@ -117,6 +117,9 @@ class ChoiceGrid extends StatelessWidget {
       crossAxisSpacing: 11,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
+      // Room for the tiles' drop shadow so the last row is not cut off.
+      padding: const EdgeInsets.only(bottom: 4),
+      clipBehavior: Clip.none,
       children: [
         for (final option in options)
           _ChoiceTile(

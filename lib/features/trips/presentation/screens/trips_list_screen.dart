@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax/iconsax.dart';
+import '../../../../components/molecules/app_empty_state.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/atoms/app_button.dart';
@@ -7,7 +9,6 @@ import '../../../../components/molecules/app_search_filter_bar.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_typography.dart';
 import '../../data/trip_repository.dart';
 import '../widgets/filter_trips_sheet.dart';
 import '../widgets/trip_list_card.dart';
@@ -263,29 +264,15 @@ class _EmptyTripsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            hasFilters ? 'No matching trips' : 'No trips yet',
-            style: AppTypography.h3.copyWith(
-              color: AppColors.secondaryDark,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hasFilters
-                ? 'Try adjusting your search or filter settings to see more trips.'
-                : 'Start planning a trip with your group and it will appear here.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyMedium.copyWith(color: AppColors.carla),
-          ),
-          if (hasFilters) ...[
-            const SizedBox(height: 20),
-            AppButton(
+    return AppEmptyState(
+      icon: hasFilters ? Iconsax.map5 : Iconsax.airplane5,
+      title: hasFilters ? 'No matching trips' : 'No trips yet',
+      message: hasFilters
+          ? 'Try adjusting your search or filter settings to see more trips.'
+          : 'Your passport is getting dusty. Plan a trip with your group and it will land here.',
+      action: !hasFilters
+          ? null
+          : AppButton(
               text: 'Reset Filters',
               variant: AppButtonVariant.primaryNavy,
               isFullWidth: false,
@@ -293,9 +280,6 @@ class _EmptyTripsView extends StatelessWidget {
               borderRadius: 14,
               onPressed: onReset,
             ),
-          ],
-        ],
-      ),
     );
   }
 }

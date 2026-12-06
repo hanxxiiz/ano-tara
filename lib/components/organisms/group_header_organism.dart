@@ -17,6 +17,11 @@ class GroupHeaderOrganism extends StatelessWidget {
   /// Opens Group Actions. Only rendered for organizers.
   final VoidCallback? onMenuTap;
 
+  /// Name whose first letter fills the avatar when there is no photo.
+  /// Defaults to [groupName].
+  final String? avatarName;
+  final String? photoUrl;
+
   const GroupHeaderOrganism({
     super.key,
     required this.groupName,
@@ -24,6 +29,8 @@ class GroupHeaderOrganism extends StatelessWidget {
     this.memberNames = const [],
     this.onPlanTripTap,
     this.onMenuTap,
+    this.avatarName,
+    this.photoUrl,
   });
 
   static const double _bandHeight = 46;
@@ -128,7 +135,11 @@ class GroupHeaderOrganism extends StatelessWidget {
           Positioned(
             left: 21,
             top: _bandHeight - 19,
-            child: AppAvatar.group(size: _avatarSize),
+            child: _GroupAvatar(
+              name: avatarName ?? groupName,
+              photoUrl: photoUrl,
+              size: _avatarSize,
+            ),
           ),
         ],
       ),
@@ -165,6 +176,7 @@ class _RoleBadge extends StatelessWidget {
   }
 }
 
+/// Same size, color and press animation as the "Plan a Trip" button.
 class _MenuButton extends StatelessWidget {
   final VoidCallback? onTap;
 
@@ -175,36 +187,75 @@ class _MenuButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Group actions',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: 44,
-          height: 44,
-          alignment: Alignment.center,
-          child: Container(
-            width: 40,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.secondaryDark, width: 2),
-              boxShadow: const [
-                BoxShadow(
-                  color: AppColors.secondaryDark,
-                  offset: Offset(0, 2),
-                  blurRadius: 0,
-                ),
-              ],
-            ),
-            child: const Icon(
-              Iconsax.more,
-              size: 22,
-              color: AppColors.secondaryDark,
-            ),
-          ),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AppButton(
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.small,
+        customHeight: 36,
+        borderRadius: 12,
+        width: 52,
+        isFullWidth: false,
+        iconLeading: const Icon(
+          Iconsax.more,
+          size: 20,
+          color: AppColors.secondaryDark,
+        ),
+        onPressed: onTap ?? () {},
+      ),
+    );
+  }
+}
+
+/// Round group avatar: the photo when there is one, otherwise the group
+/// name's capitalized first letter.
+class _GroupAvatar extends StatelessWidget {
+  const _GroupAvatar({required this.name, required this.size, this.photoUrl});
+
+  final String name;
+  final String? photoUrl;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? ''
+        : trimmed.characters.first.toUpperCase();
+    final letter = Center(
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontFamily: 'Urbanist',
+          color: AppColors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: size * 0.44,
+          height: 1,
         ),
       ),
+    );
+    final url = photoUrl;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
+        color: AppColors.primaryOrange,
+        shape: BoxShape.circle,
+        border: Border.fromBorderSide(
+          BorderSide(color: AppColors.secondaryDark, width: 2),
+        ),
+        boxShadow: [
+          BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 3)),
+        ],
+      ),
+      child: url == null || url.isEmpty
+          ? letter
+          : Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => letter,
+            ),
     );
   }
 }
