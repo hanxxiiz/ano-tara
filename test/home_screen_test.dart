@@ -247,11 +247,13 @@ class _PopulatedHomeRepository extends HomeRepository {
   @override
   Future<List<HomeTrip>> loadUpcomingTrips() async => [
     (
+      id: 'seed-trip-4',
       name: 'Bantayan Trip',
       destination: 'Bantayan, Philippines',
       groupName: 'The Group',
       startsAt: DateTime(2026, 10, 10),
       endsAt: DateTime(2026, 10, 15),
+      goingCount: 3,
     ),
   ];
 

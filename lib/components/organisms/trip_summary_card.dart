@@ -96,6 +96,7 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Photo Header

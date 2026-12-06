@@ -17,6 +17,7 @@ import '../core/theme/smooth_page_route.dart';
 import '../models/group_models.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../features/trips/presentation/screens/trip_overview_screen.dart';
 import '../../components/atoms/app_avatar.dart';
 import 'groups/group_details_screen.dart';
 import 'groups/groups_list_screen.dart';
@@ -357,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         SizedBox(
-          height: 310,
+          height: 256,
           child: PageView.builder(
             controller: _tripsPageController,
             itemCount: trips.length,
@@ -373,13 +374,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ];
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: TripSummaryCard(
-                  title: trip.name,
-                  location: trip.destination,
-                  groupLabel: trip.groupName,
-                  dateRange: dates.join(' – '),
-                  imageUrl: '',
-                  onTap: () => _onGroupTap(trip.groupName),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: TripSummaryCard(
+                    title: trip.name,
+                    location: trip.destination,
+                    groupLabel: trip.goingCount > 0
+                        ? '${trip.groupName} (${trip.goingCount} going)'
+                        : trip.groupName,
+                    dateRange: dates.join(' - '),
+                    imageUrl: '',
+                    onTap: () => _openTripOverview(trip),
+                  ),
                 ),
               );
             },
@@ -477,6 +483,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openAction(Widget page) =>
       Navigator.of(context).push(SmoothPageRoute<void>(page: page));
+
+  void _openTripOverview(HomeTrip trip) {
+    Navigator.of(
+      context,
+    ).push(SmoothPageRoute<void>(page: TripOverviewScreen(tripId: trip.id)));
+  }
 }
 
 class _GroupsSkeleton extends StatelessWidget {
