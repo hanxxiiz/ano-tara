@@ -86,8 +86,9 @@ void main() {
       );
 
       expect(find.text('Trip Map'), findsOneWidget);
-      expect(find.text('Share My Live Location'), findsOneWidget);
+      expect(find.text('Share my live location'), findsOneWidget);
       expect(find.text('0 sharing'), findsOneWidget);
+      expect(find.byKey(const Key('trip_map_member_count')), findsNothing);
       expect(
         find.text('Sign in to view this trip’s live map.'),
         findsOneWidget,

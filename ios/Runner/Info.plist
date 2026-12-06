@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Share your position with trip participants and get directions to the meeting point while using the map.</string>
+	<string>Show your private position on the map and get directions. Your location is visible to trip participants only when you turn on live location sharing.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

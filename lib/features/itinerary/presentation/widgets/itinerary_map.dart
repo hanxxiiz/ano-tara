@@ -7,6 +7,8 @@ import 'package:iconsax/iconsax.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../../../components/atoms/app_icon.dart';
+import '../../../../components/atoms/app_avatar.dart';
+import '../../../../components/atoms/iconsax_solid_paths.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../data/tomtom_palette.dart';
@@ -23,6 +25,10 @@ class ItineraryMapPin {
   final Color? color;
   final IconData? icon;
   final bool showLabel;
+  final double opacity;
+  final bool neobrutalist;
+  final bool isMember;
+  final String? avatarUrl;
 
   const ItineraryMapPin({
     required this.id,
@@ -33,6 +39,10 @@ class ItineraryMapPin {
     this.color,
     this.icon,
     this.showLabel = false,
+    this.opacity = 1,
+    this.neobrutalist = false,
+    this.isMember = false,
+    this.avatarUrl,
   });
 }
 
@@ -50,12 +60,18 @@ class ItineraryMapRoute {
 }
 
 class ItineraryMap extends StatefulWidget {
+  static const focusedRouteColor = Color(0xFF0B2D6B);
+
   /// Set to `false` in widget tests, which can't fetch map tiles.
   static bool showTiles = true;
 
   final double centerLatitude;
   final double centerLongitude;
   final double zoom;
+
+  /// Move the camera again even if the requested center has not changed.
+  final int cameraRevision;
+  final EdgeInsets routePadding;
   final List<ItineraryMapPin> pins;
   final String? highlightedId;
   final ItineraryEntryType? entryType;
@@ -64,6 +80,7 @@ class ItineraryMap extends StatefulWidget {
 
   /// Real route geometry in geographic coordinates; empty removes the overlay.
   final List<LatLng> route;
+  final Color routeColor;
   final List<ItineraryMapRoute> memberRoutes;
 
   const ItineraryMap({
@@ -71,12 +88,15 @@ class ItineraryMap extends StatefulWidget {
     required this.centerLatitude,
     required this.centerLongitude,
     this.zoom = 14,
+    this.cameraRevision = 0,
+    this.routePadding = const EdgeInsets.fromLTRB(36, 70, 36, 36),
     this.pins = const [],
     this.highlightedId,
     this.entryType,
     this.onPinTap,
     this.service,
     this.route = const [],
+    this.routeColor = focusedRouteColor,
     this.memberRoutes = const [],
   });
 
@@ -132,17 +152,6 @@ class _ItineraryMapState extends State<ItineraryMap>
         final source = <String, dynamic>{
           'type': 'FeatureCollection',
           'features': [
-            if (widget.route.length >= 2)
-              {
-                'type': 'Feature',
-                'properties': <String, dynamic>{'color': '#F15A29'},
-                'geometry': {
-                  'type': 'LineString',
-                  'coordinates': [
-                    for (final p in widget.route) [p.longitude, p.latitude],
-                  ],
-                },
-              },
             for (final route in widget.memberRoutes)
               if (route.points.length >= 2)
                 {
@@ -159,6 +168,21 @@ class _ItineraryMapState extends State<ItineraryMap>
                     ],
                   },
                 },
+            // Draw the active directions last so they stay above other routes.
+            if (widget.route.length >= 2)
+              {
+                'type': 'Feature',
+                'properties': <String, dynamic>{
+                  'color':
+                      '#${(widget.routeColor.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+                },
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    for (final p in widget.route) [p.longitude, p.latitude],
+                  ],
+                },
+              },
           ],
         };
         if (!_routeSourceReady) {
@@ -189,10 +213,10 @@ class _ItineraryMapState extends State<ItineraryMap>
                 southwest: LatLng(south - 0.001, west - 0.001),
                 northeast: LatLng(north + 0.001, east + 0.001),
               ),
-              left: 36,
-              right: 36,
-              top: 70,
-              bottom: 36,
+              left: widget.routePadding.left,
+              right: widget.routePadding.right,
+              top: widget.routePadding.top,
+              bottom: widget.routePadding.bottom,
             ),
           );
         }
@@ -265,7 +289,8 @@ class _ItineraryMapState extends State<ItineraryMap>
     final moved =
         old.centerLatitude != widget.centerLatitude ||
         old.centerLongitude != widget.centerLongitude ||
-        old.zoom != widget.zoom;
+        old.zoom != widget.zoom ||
+        old.cameraRevision != widget.cameraRevision;
     if (moved && _ready && _controller != null) {
       _controller!.moveCamera(
         CameraUpdate.newLatLngZoom(
@@ -274,9 +299,12 @@ class _ItineraryMapState extends State<ItineraryMap>
         ),
       );
     }
-    if (_ready) _scheduleProjection();
-    if (!identical(old.route, widget.route) ||
-        !identical(old.memberRoutes, widget.memberRoutes)) {
+    if (_ready && !_samePinLocations(old.pins, widget.pins)) {
+      _scheduleProjection();
+    }
+    if (!_samePoints(old.route, widget.route) ||
+        old.routeColor != widget.routeColor ||
+        !_sameRoutes(old.memberRoutes, widget.memberRoutes)) {
       if (old.route.isEmpty && widget.route.isNotEmpty) _fitRoutePending = true;
       unawaited(_syncRoute());
     }
@@ -316,15 +344,16 @@ class _ItineraryMapState extends State<ItineraryMap>
       final scale = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
           ? MediaQuery.devicePixelRatioOf(context)
           : 1.0;
-      setState(() {
-        _positions = {
-          for (var i = 0; i < pins.length; i++)
-            pins[i].id: Offset(
-              points[i].x.toDouble() / scale,
-              points[i].y.toDouble() / scale,
-            ),
-        };
-      });
+      final positions = {
+        for (var i = 0; i < pins.length; i++)
+          pins[i].id: Offset(
+            points[i].x.toDouble() / scale,
+            points[i].y.toDouble() / scale,
+          ),
+      };
+      if (!mapEquals(_positions, positions)) {
+        setState(() => _positions = positions);
+      }
     } catch (_) {
       // A map may be disposed while a projection request is in flight.
     }
@@ -385,6 +414,13 @@ class _ItineraryMapState extends State<ItineraryMap>
                 onStyleLoadedCallback: () {
                   _ready = true;
                   _routeSourceReady = false;
+                  // A place may have changed while the initial style loaded.
+                  _controller?.moveCamera(
+                    CameraUpdate.newLatLngZoom(
+                      LatLng(widget.centerLatitude, widget.centerLongitude),
+                      widget.zoom,
+                    ),
+                  );
                   if (widget.route.isNotEmpty) {
                     _fitRoutePending = true;
                   }
@@ -401,15 +437,18 @@ class _ItineraryMapState extends State<ItineraryMap>
                 if (_positions[pin.id] case final point?)
                   Positioned(
                     left: point.dx - 80,
-                    top: point.dy - 72,
+                    top: point.dy - (pin.neobrutalist ? 88 : 72),
                     width: 160,
-                    height: 72,
-                    child: _Pin(
-                      pin: pin,
-                      highlighted: pin.id == widget.highlightedId,
-                      onTap: widget.onPinTap == null
-                          ? null
-                          : () => widget.onPinTap!(pin),
+                    height: pin.neobrutalist ? 88 : 72,
+                    child: Opacity(
+                      opacity: pin.opacity,
+                      child: _Pin(
+                        pin: pin,
+                        highlighted: pin.id == widget.highlightedId,
+                        onTap: widget.onPinTap == null
+                            ? null
+                            : () => widget.onPinTap!(pin),
+                      ),
                     ),
                   ),
               Positioned(
@@ -443,6 +482,43 @@ class _ItineraryMapState extends State<ItineraryMap>
   }
 }
 
+bool _samePinLocations(List<ItineraryMapPin> a, List<ItineraryMapPin> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id ||
+        a[i].latitude != b[i].latitude ||
+        a[i].longitude != b[i].longitude) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _samePoints(List<LatLng> a, List<LatLng> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].latitude != b[i].latitude || a[i].longitude != b[i].longitude) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _sameRoutes(List<ItineraryMapRoute> a, List<ItineraryMapRoute> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id ||
+        a[i].color != b[i].color ||
+        !_samePoints(a[i].points, b[i].points)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 class _Pin extends StatelessWidget {
   final ItineraryMapPin pin;
   final bool highlighted;
@@ -465,7 +541,7 @@ class _Pin extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.secondaryDark, width: 1.5),
+                border: Border.all(color: AppColors.secondaryDark, width: 2),
               ),
               child: Text(
                 pin.label!,
@@ -478,7 +554,22 @@ class _Pin extends StatelessWidget {
                 ),
               ),
             ),
-          if (pin.badgeType case final type?)
+          if (pin.neobrutalist)
+            Semantics(
+              label: pin.label ?? 'Location',
+              button: onTap != null,
+              child: CustomPaint(
+                size: Size.square(size + 4),
+                painter: _NeobrutalistPinPainter(
+                  color:
+                      pin.color ??
+                      (highlighted
+                          ? AppColors.primaryOrange
+                          : AppColors.primaryNavy),
+                ),
+              ),
+            )
+          else if (pin.badgeType case final type?)
             Semantics(
               label: pin.label ?? type.label,
               button: onTap != null,
@@ -508,11 +599,32 @@ class _Pin extends StatelessWidget {
                 ),
               ),
             )
+          else if (pin.isMember)
+            AppAvatar(
+              imageUrl: pin.avatarUrl,
+              size: size,
+              hasBorder: true,
+              backgroundColor: pin.color ?? AppColors.primaryNavy,
+            )
+          else if (pin.icon == Icons.warning_rounded)
+            Semantics(
+              label: pin.label ?? 'Traffic',
+              button: onTap != null,
+              child: CustomPaint(
+                size: Size.square(size),
+                painter: _TrafficPinPainter(
+                  color: pin.color ?? AppColors.semanticYellow,
+                ),
+              ),
+            )
           else if (pin.icon != null)
             Icon(
               pin.icon,
               size: size,
               color: pin.color ?? AppColors.primaryNavy,
+              shadows: const [
+                Shadow(color: AppColors.secondaryDark, offset: Offset(0, 3)),
+              ],
             )
           else
             AppIcon(
@@ -528,4 +640,83 @@ class _Pin extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TrafficPinPainter extends CustomPainter {
+  const _TrafficPinPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centerX = size.width / 2;
+    final path = Path()
+      ..moveTo(centerX, 2)
+      ..lineTo(size.width - 2, size.height - 5)
+      ..lineTo(2, size.height - 5)
+      ..close();
+    canvas.drawPath(
+      path.shift(const Offset(0, 3)),
+      Paint()..color = AppColors.secondaryDark,
+    );
+    canvas.drawPath(path, Paint()..color = color);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = AppColors.secondaryDark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawLine(
+      Offset(centerX, size.height * 0.37),
+      Offset(centerX, size.height * 0.58),
+      Paint()
+        ..color = AppColors.secondaryDark
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(
+      Offset(centerX, size.height * 0.72),
+      1.3,
+      Paint()..color = AppColors.secondaryDark,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrafficPinPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _NeobrutalistPinPainter extends CustomPainter {
+  const _NeobrutalistPinPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Keep the exact Iconsax location5 silhouette used by Select Destination.
+    final glyphSize = math.min(size.width, size.height) - 4;
+    final glyph = buildIconsaxSolidPath(
+      Iconsax.location5.codePoint,
+      Size.square(glyphSize),
+    )!;
+    final path = glyph.shift(Offset((size.width - glyphSize) / 2, 0));
+    final contour = path.computeMetrics().first;
+    final silhouette = contour.extractPath(0, contour.length)..close();
+    final outline = Paint()
+      ..color = AppColors.secondaryDark
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeJoin = StrokeJoin.round;
+    final shadow = silhouette.shift(const Offset(0, 3));
+    canvas.drawPath(shadow, Paint()..color = AppColors.secondaryDark);
+    canvas.drawPath(shadow, outline);
+    // Keep the icon's circular center white and outlined above the hard shadow.
+    canvas.drawPath(silhouette, Paint()..color = AppColors.white);
+    canvas.drawPath(path, Paint()..color = color);
+    canvas.drawPath(path, outline);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NeobrutalistPinPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
