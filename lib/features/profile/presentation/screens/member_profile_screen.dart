@@ -67,16 +67,19 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
       ProfilePreferenceItem(
         title: PreferenceCategory.activities.title,
         value: _list(p.activities),
+        isEmpty: p.activities.isEmpty,
         icon: Iconsax.sun_15,
       ),
       ProfilePreferenceItem(
         title: PreferenceCategory.dietary.title,
         value: _list(p.dietaryPreferences),
+        isEmpty: p.dietaryPreferences.isEmpty,
         svgAsset: AppPreferenceIcons.assets['Food Trips'],
       ),
       ProfilePreferenceItem(
         title: PreferenceCategory.allergies.title,
         value: _list(p.allergies),
+        isEmpty: p.allergies.isEmpty,
         svgAsset: AppPreferenceIcons.assets['Seafood'],
       ),
       ProfilePreferenceItem(
@@ -89,11 +92,13 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
         value: pace == null || pace.isEmpty
             ? 'Not set'
             : '${pace[0].toUpperCase()}${pace.substring(1)}',
+        isEmpty: pace == null || pace.isEmpty,
         icon: Iconsax.wind_25,
       ),
       ProfilePreferenceItem(
         title: 'Notes',
         value: p.notes.isEmpty ? 'No notes yet' : p.notes,
+        isEmpty: p.notes.isEmpty,
         icon: Iconsax.note_25,
       ),
     ];

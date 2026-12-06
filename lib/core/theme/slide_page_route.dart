@@ -29,6 +29,28 @@ class SlidePageRoute<T> extends PageRouteBuilder<T> {
   DelegatedTransitionBuilder? get delegatedTransition => slideOutgoingPage;
 }
 
+/// Vertical transition for flows that open on top of a screen, like Create
+/// Group: the page slides up from the bottom and slides back down when it
+/// closes. The page underneath stays still.
+class SlideUpPageRoute<T> extends PageRouteBuilder<T> {
+  SlideUpPageRoute({required Widget page, super.settings})
+    : super(
+        transitionDuration: const Duration(milliseconds: 360),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        pageBuilder: (_, _, _) => page,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            SlideTransition(
+              position: animation.drive(
+                Tween(
+                  begin: const Offset(0, 1),
+                  end: Offset.zero,
+                ).chain(CurveTween(curve: _slideCurve)),
+              ),
+              child: child,
+            ),
+      );
+}
+
 /// Same slide for every [MaterialPageRoute], set in the app theme so screens
 /// pushed without [SlidePageRoute] move the same way.
 class SlidePageTransitionsBuilder extends PageTransitionsBuilder {

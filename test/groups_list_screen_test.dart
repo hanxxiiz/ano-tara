@@ -355,21 +355,23 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    // Step 2: pick people from the Invite Members sheet.
+    // Step 2: search results show on the screen, no modal.
     expect(find.text("Who's in your travel crew?"), findsOneWidget);
     expect(find.text('2/3'), findsOneWidget);
     expect(find.text('0 people selected'), findsOneWidget);
+    expect(find.text('Your crew is waiting'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Search people to invite'));
-    await tester.pumpAndSettle();
-    expect(find.text('Invite Members'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Select Jane Doe'));
-    await tester.pump();
-    await tester.tap(find.text('Add'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search username or email...'),
+      'jane',
+    );
     await tester.pumpAndSettle();
     expect(find.text('Invite Members'), findsNothing);
+    expect(find.text('1 result'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Select Jane Doe'));
+    await tester.pumpAndSettle();
     expect(find.text('1 person selected'), findsOneWidget);
-    expect(find.text('Jane Doe'), findsOneWidget);
+    expect(find.bySemanticsLabel('Deselect Jane Doe'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();

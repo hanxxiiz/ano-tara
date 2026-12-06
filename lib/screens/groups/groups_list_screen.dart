@@ -13,6 +13,7 @@ import '../../components/organisms/group_list_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/theme/smooth_page_route.dart';
+import '../../core/theme/slide_page_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../models/group_models.dart';
@@ -123,7 +124,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   Future<void> _createGroup() async {
     final group = await Navigator.of(
       context,
-    ).push<GroupDetails>(SmoothPageRoute(page: const CreateGroupScreen()));
+    ).push<GroupDetails>(SlideUpPageRoute(page: const CreateGroupScreen()));
     if (!mounted || group == null) return;
     final summary = GroupSummary.fromDetails(group);
     setState(() {

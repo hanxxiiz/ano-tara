@@ -303,6 +303,7 @@ class ProfilePreferenceItem {
     this.icon,
     this.svgAsset,
     this.onTap,
+    this.isEmpty = false,
   });
 
   final String title;
@@ -310,6 +311,10 @@ class ProfilePreferenceItem {
   final IconData? icon;
   final String? svgAsset;
   final VoidCallback? onTap;
+
+  /// True when nothing is set for this row. The value then shows muted,
+  /// with an icon in front.
+  final bool isEmpty;
 }
 
 class ProfilePreferencesCard extends StatelessWidget {
@@ -402,15 +407,38 @@ class _PreferenceRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      item.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodyMedium.copyWith(
-                        fontSize: 13,
-                        color: AppColors.black,
+                    if (item.isEmpty)
+                      Row(
+                        children: [
+                          const Icon(
+                            Iconsax.minus_cirlce,
+                            size: 15,
+                            color: AppColors.slate,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              item.value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.bodyMedium.copyWith(
+                                fontSize: 13,
+                                color: AppColors.slate,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text(
+                        item.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyMedium.copyWith(
+                          fontSize: 13,
+                          color: AppColors.black,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

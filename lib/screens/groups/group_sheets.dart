@@ -466,7 +466,7 @@ class _MyAvailabilitySheet extends StatefulWidget {
 }
 
 class _MyAvailabilitySheetState extends State<_MyAvailabilitySheet> {
-  late DateTime _month = widget.initialMonth;
+  late DateTime _month = clampToCurrentMonth(widget.initialMonth);
   late final Set<DateTime> _selected = {...widget.initialSelected};
 
   void _toggle(DateTime day) {
@@ -626,7 +626,7 @@ class _InviteMembersSheetState extends State<_InviteMembersSheet> {
                     separatorBuilder: (_, _) => const SizedBox(height: 9),
                     itemBuilder: (_, index) {
                       final person = results[index];
-                      return _InviteResultTile(
+                      return InviteResultTile(
                         person: person,
                         isSelected: _selectedIds.contains(person.id),
                         onTap: () => _toggle(person),
@@ -695,12 +695,14 @@ class _ResultCountPill extends StatelessWidget {
   }
 }
 
-class _InviteResultTile extends StatelessWidget {
+/// One person in an invite search result. Tapping toggles the selection.
+class InviteResultTile extends StatelessWidget {
   final UserProfile person;
   final bool isSelected;
   final VoidCallback onTap;
 
-  const _InviteResultTile({
+  const InviteResultTile({
+    super.key,
     required this.person,
     required this.isSelected,
     required this.onTap,

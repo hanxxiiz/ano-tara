@@ -7,7 +7,9 @@ import '../../components/molecules/app_empty_state.dart';
 import '../../components/molecules/app_segmented_tabs.dart';
 import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/atoms/app_button.dart';
+import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_filter_button.dart';
+import '../../components/atoms/app_tap_bounce.dart';
 import '../../components/organisms/app_main_top_bar.dart';
 import '../../components/organisms/availability_calendar.dart';
 import '../../components/organisms/group_header_organism.dart';
@@ -398,14 +400,19 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: AppFilterButton(
-                  label: ids == null ? 'All members' : '$total selected',
-                  hasActiveFilters: ids != null,
-                  semanticLabel: ids == null
-                      ? 'Filter availability, showing all members'
-                      : 'Filter availability, showing $total members',
-                  onTap: _openAvailabilityFilter,
-                ),
+                child: ids == null || selected.isEmpty
+                    ? AppFilterButton(
+                        label: ids == null ? 'All members' : 'No members',
+                        hasActiveFilters: ids != null,
+                        semanticLabel: ids == null
+                            ? 'Filter availability, showing all members'
+                            : 'Filter availability, showing no members',
+                        onTap: _openAvailabilityFilter,
+                      )
+                    : _SelectedMembersFilterButton(
+                        names: [for (final m in selected) m.name],
+                        onTap: _openAvailabilityFilter,
+                      ),
               ),
             ),
           ],
@@ -581,6 +588,98 @@ class _FilterChipButton extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Availability filter when only some members are picked: the filter icon
+/// followed by the picked members' initials, overlapping.
+class _SelectedMembersFilterButton extends StatelessWidget {
+  const _SelectedMembersFilterButton({
+    required this.names,
+    required this.onTap,
+  });
+
+  final List<String> names;
+  final VoidCallback onTap;
+
+  static const int _maxVisible = 4;
+  static const double _tokenSize = 26;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = names.take(_maxVisible).toList();
+    final extra = names.length - visible.length;
+    const step = _tokenSize * 0.78;
+
+    return AppTapBounce(
+      onTap: onTap,
+      semanticLabel:
+          'Filter availability, showing ${names.length} members: '
+          '${names.join(', ')}',
+      builder: (context, pressed) => Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE9E7E7),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.secondaryDark, width: 1.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(kFilterIcon, size: 18, color: AppColors.secondaryDark),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: _tokenSize + (visible.length - 1) * step,
+              height: _tokenSize,
+              child: Stack(
+                children: [
+                  for (int i = 0; i < visible.length; i++)
+                    Positioned(
+                      left: i * step,
+                      child: Container(
+                        width: _tokenSize,
+                        height: _tokenSize,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.semanticYellow,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.secondaryDark,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Text(
+                          AppInitialsTokenRow.initialsOf(visible[i]),
+                          style: const TextStyle(
+                            fontFamily: 'Urbanist',
+                            color: AppColors.secondaryDark,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (extra > 0) ...[
+              const SizedBox(width: 4),
+              Text(
+                '+$extra',
+                style: const TextStyle(
+                  fontFamily: 'Urbanist',
+                  color: AppColors.secondaryDark,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            const SizedBox(width: 2),
+          ],
         ),
       ),
     );
