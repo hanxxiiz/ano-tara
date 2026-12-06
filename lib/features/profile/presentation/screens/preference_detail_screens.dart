@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -80,7 +81,6 @@ class PreferenceDetailViewScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
-          const PreferenceBarDivider(),
           Expanded(
             child: ValueListenableBuilder<MemberPreferences>(
               valueListenable: _repo.preferences,
@@ -168,14 +168,11 @@ class _PreferenceDetailEditScreenState
     };
     final synced = await _repo.save(updated);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          synced
-              ? '${_detail.title} updated.'
-              : '${_detail.title} saved on this device.',
-        ),
-      ),
+    showAppToast(
+      context,
+      synced
+          ? '${_detail.title} updated.'
+          : '${_detail.title} saved on this device.',
     );
     Navigator.of(context).pop(true);
   }
@@ -187,7 +184,6 @@ class _PreferenceDetailEditScreenState
       appBar: AppTopBar(title: _detail.editTitle),
       body: Column(
         children: [
-          const PreferenceBarDivider(),
           Expanded(
             child: ListView(
               padding: preferencePagePadding,

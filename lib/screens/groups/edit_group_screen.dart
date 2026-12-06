@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_button.dart';
@@ -38,9 +39,7 @@ class _EditGroupScreenState extends State<EditGroupScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppToast(context, message);
   }
 
   Future<void> _inviteMembers() async {
@@ -88,15 +87,7 @@ class _EditGroupScreenState extends State<EditGroupScreen> {
       backgroundColor: AppColors.white,
       appBar: const PreferredSize(
         preferredSize: Size.fromHeight(57),
-        child: Column(
-          children: [
-            AppTopBar(title: 'Edit Group Details'),
-            ColoredBox(
-              color: AppColors.secondaryDark,
-              child: SizedBox(height: 1, width: double.infinity),
-            ),
-          ],
-        ),
+        child: Column(children: [AppTopBar(title: 'Edit Group Details')]),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 25, 16, 24),

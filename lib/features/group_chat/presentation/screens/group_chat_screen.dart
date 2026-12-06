@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/molecules/app_chat_message.dart';
 import '../../../../components/molecules/app_message_composer.dart';
@@ -64,7 +65,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       ]);
       _store.markAsRead(widget.threadId);
     } catch (_) {
-      _loadError = 'Could not load this group chat. Check your connection and retry.';
+      _loadError =
+          'Could not load this group chat. Check your connection and retry.';
     }
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -109,9 +111,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       _scrollToBottom(animate: true);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Message could not be sent. Try again.')),
-      );
+      showAppToast(context, 'Message could not be sent. Try again.');
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
@@ -137,7 +137,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       backgroundColor: AppColors.white,
       resizeToAvoidBottomInset: true,
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(57),
+        preferredSize: const Size.fromHeight(57.5),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -164,8 +164,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                   GroupChatAvatar(
                     size: 34,
                     imageUrl: thread?.avatarUrl,
-                    fallbackColor: thread?.avatarColor ??
-                        AppColors.primaryOrange,
+                    fallbackColor:
+                        thread?.avatarColor ?? AppColors.primaryOrange,
                     borderWidth: 1.2,
                   ),
                   const SizedBox(width: 9),
@@ -174,19 +174,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.h4.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 19,
-                      ),
+                      style: AppTypography.topBarTitle,
                     ),
                   ),
                 ],
               ),
             ),
             const Divider(
-              height: 1,
-              thickness: 1.2,
+              height: AppTypography.topBarDividerThickness,
+              thickness: AppTypography.topBarDividerThickness,
               color: AppColors.secondaryDark,
             ),
           ],
@@ -198,34 +194,34 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             child: _isLoading
                 ? const _ChatLoadingSkeleton()
                 : _loadError != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _loadError!,
-                                textAlign: TextAlign.center,
-                                style: AppTypography.bodyMedium.copyWith(
-                                  color: AppColors.carla,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextButton(
-                                onPressed: _loadMessages,
-                                child: const Text('Try again'),
-                              ),
-                            ],
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _loadError!,
+                            textAlign: TextAlign.center,
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: AppColors.carla,
+                            ),
                           ),
-                        ),
-                      )
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: _loadMessages,
+                            child: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
                 : messages.isEmpty
-                    ? _ChatEmptyState(
-                        groupName: title,
-                        onStartTyping: () => _composerFocusNode.requestFocus(),
-                      )
-                    : _buildMessagesList(messages),
+                ? _ChatEmptyState(
+                    groupName: title,
+                    onStartTyping: () => _composerFocusNode.requestFocus(),
+                  )
+                : _buildMessagesList(messages),
           ),
           ColoredBox(
             color: AppColors.white,
@@ -263,16 +259,19 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
         // Show a date separator once when the calendar day changes. Each
         // bubble has its own local time label.
-        final showDateSeparator = previous == null ||
+        final showDateSeparator =
+            previous == null ||
             !_isSameDay(previous.createdAt, message.createdAt);
 
-        final nextShowsDateSeparator = next != null &&
-            !_isSameDay(message.createdAt, next.createdAt);
+        final nextShowsDateSeparator =
+            next != null && !_isSameDay(message.createdAt, next.createdAt);
 
-        final isFirstInGroup = showDateSeparator ||
+        final isFirstInGroup =
+            showDateSeparator ||
             previous == null ||
             previous.senderId != message.senderId;
-        final isLastInGroup = next == null ||
+        final isLastInGroup =
+            next == null ||
             nextShowsDateSeparator ||
             next.senderId != message.senderId;
 
@@ -281,10 +280,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           children: [
             if (showDateSeparator)
               Padding(
-                padding: EdgeInsets.only(
-                  top: index == 0 ? 0 : 14,
-                  bottom: 10,
-                ),
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 14, bottom: 10),
                 child: Center(
                   child: Text(
                     _dateSeparatorLabel(message.createdAt),
@@ -353,10 +349,7 @@ class _ChatEmptyState extends StatelessWidget {
   final String groupName;
   final VoidCallback onStartTyping;
 
-  const _ChatEmptyState({
-    required this.groupName,
-    required this.onStartTyping,
-  });
+  const _ChatEmptyState({required this.groupName, required this.onStartTyping});
 
   @override
   Widget build(BuildContext context) {
@@ -372,10 +365,7 @@ class _ChatEmptyState extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.semanticYellowLight,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
                 boxShadow: const [
                   BoxShadow(
                     color: AppColors.secondaryDark,
@@ -445,9 +435,10 @@ class _ChatLoadingSkeletonState extends State<_ChatLoadingSkeleton>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
-    _opacity = Tween<double>(begin: 0.4, end: 0.9).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _opacity = Tween<double>(
+      begin: 0.4,
+      end: 0.9,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override

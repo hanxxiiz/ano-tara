@@ -3,12 +3,18 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 
 /// Opens [builder] as a modal sheet; the builder should return an [AppBottomSheet].
+/// Filter sheets open with the normal slide-up but close instantly, with no
+/// trailing slide-down after a choice is applied.
+const kFilterSheetAnimation = AnimationStyle(reverseDuration: Duration.zero);
+
 Future<T?> showAppBottomSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
+  bool isFilter = false,
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    sheetAnimationStyle: isFilter ? kFilterSheetAnimation : null,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,

@@ -47,7 +47,7 @@ class TripSubTopBar extends StatelessWidget implements PreferredSizeWidget {
         border: Border(
           bottom: BorderSide(
             color: AppColors.secondaryDark,
-            width: 1.5,
+            width: AppTypography.topBarDividerThickness,
           ),
         ),
       ),
@@ -69,11 +69,7 @@ class TripSubTopBar extends StatelessWidget implements PreferredSizeWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: AppTypography.h4.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 19,
-                  ),
+                  style: AppTypography.topBarTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -201,18 +197,11 @@ class _StepArrowButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.secondaryLight,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.secondaryDark,
-              width: 1.8,
-            ),
+            border: Border.all(color: AppColors.secondaryDark, width: 1.8),
             boxShadow: kTripSmallHardShadow,
           ),
           child: Center(
-            child: Icon(
-              icon,
-              color: AppColors.secondaryDark,
-              size: 24,
-            ),
+            child: Icon(icon, color: AppColors.secondaryDark, size: 24),
           ),
         ),
       ),
@@ -404,10 +393,7 @@ class TripInitialsAvatarStack extends StatelessWidget {
 class TripModalCloseButton extends StatelessWidget {
   final VoidCallback onTap;
 
-  const TripModalCloseButton({
-    super.key,
-    required this.onTap,
-  });
+  const TripModalCloseButton({super.key, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -419,10 +405,7 @@ class TripModalCloseButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: AppColors.secondaryDark,
-            width: 1.8,
-          ),
+          border: Border.all(color: AppColors.secondaryDark, width: 1.8),
           boxShadow: kTripSmallHardShadow,
         ),
         child: const Center(

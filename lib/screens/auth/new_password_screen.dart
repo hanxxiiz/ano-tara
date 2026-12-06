@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:anotara/main.dart';
@@ -29,9 +31,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
   // temporary error message
   void _show(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   // update the password with Supabase.
@@ -48,7 +48,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       if (!mounted) return;
 
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const PasswordUpdatedScreen()),
+        SlidePageRoute(page: const PasswordUpdatedScreen()),
         (route) => route.isFirst,
       );
     } on AuthException catch (e) {

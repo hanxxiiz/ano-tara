@@ -1,4 +1,5 @@
 import 'package:anotara/app_routes.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:anotara/features/profile/data/profile_repository.dart';
 import 'package:anotara/features/profile/presentation/screens/preference_detail_screens.dart';
 import 'package:anotara/features/profile/presentation/screens/preference_screens.dart';
@@ -113,6 +114,9 @@ void main() {
     );
     expect(beaches.properties.selected, isTrue);
 
+    // The "saved" toast sits over the top bar; dismiss it first.
+    hideAppToast();
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Iconsax.arrow_left));
     await tester.pumpAndSettle();
     expect(find.text('Beaches, Sightseeing'), findsOneWidget);
