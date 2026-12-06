@@ -1,5 +1,7 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'trip_mappers.dart';
 
 enum TripStatus {
   upcoming,
@@ -125,12 +127,26 @@ class TripMemberModel {
   final String name;
   final String role;
   final List<String> availabilityDays;
+  final String userId;
+  final String username;
+  final String? avatarUrl;
+
+  /// Database value: pending | going | not_going.
+  final String response;
+  final bool isTripCreator;
 
   const TripMemberModel({
     required this.name,
     required this.role,
     this.availabilityDays = const ['Mon', 'Tue'],
+    this.userId = '',
+    this.username = '',
+    this.avatarUrl,
+    this.response = 'pending',
+    this.isTripCreator = false,
   });
+
+  bool get isOrganizer => role == 'Organizer';
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -139,15 +155,6 @@ class TripMemberModel {
       return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
     }
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-  }
-
-  Map<String, dynamic> toSupabaseMap({required String tripId}) {
-    return {
-      'trip_id': tripId,
-      'member_name': name,
-      'role': role,
-      'availability': availabilityDays.join(','),
-    };
   }
 }
 
@@ -170,6 +177,20 @@ class TripModel {
   final List<TripDaySchedule> days;
   final List<TripMemberModel> members;
   final List<ItineraryItemModel> itineraryItems;
+  final String groupId;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+  final String? myResponse;
+  final int goingCount;
+  final int participantCount;
+  final String createdById;
+  final double? budgetPerPerson;
+  final String meetingAddress;
+  final double? destinationLatitude;
+  final double? destinationLongitude;
+  final double? meetingLatitude;
+  final double? meetingLongitude;
+  final DateTime? cancelledAt;
 
   const TripModel({
     required this.id,
@@ -190,12 +211,26 @@ class TripModel {
     this.days = const [],
     required this.members,
     required this.itineraryItems,
+    this.groupId = '',
+    this.startsAt,
+    this.endsAt,
+    this.myResponse,
+    this.goingCount = 0,
+    this.participantCount = 0,
+    this.createdById = '',
+    this.budgetPerPerson,
+    this.meetingAddress = '',
+    this.destinationLatitude,
+    this.destinationLongitude,
+    this.meetingLatitude,
+    this.meetingLongitude,
+    this.cancelledAt,
   })  : fullDateRange = fullDateRange ?? '$startDate - $endDate',
         sortDate = sortDate ?? const _DefaultDateTime();
 
   String get dateRangeLabel {
     if (startDate.trim().isEmpty && endDate.trim().isEmpty) {
-      return 'Nov 13 - Nov 15';
+      return 'Dates TBD';
     }
     if (endDate.trim().isEmpty) return startDate.trim();
     if (startDate.trim().isEmpty) return endDate.trim();
@@ -203,11 +238,10 @@ class TripModel {
   }
 
   String get groupGoingLabel {
-    final count = members.isNotEmpty ? members.length : 6;
-    return 'The Group ($count going)';
+    return '$groupName ($goingCount going)';
   }
 
-  int get totalDays => days.isNotEmpty ? days.length : 3;
+  int get totalDays => days.isNotEmpty ? days.length : 1;
 
   TripModel copyWith({
     String? groupName,
@@ -227,6 +261,20 @@ class TripModel {
     List<TripDaySchedule>? days,
     List<TripMemberModel>? members,
     List<ItineraryItemModel>? itineraryItems,
+    String? groupId,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    String? myResponse,
+    int? goingCount,
+    int? participantCount,
+    String? createdById,
+    double? budgetPerPerson,
+    String? meetingAddress,
+    double? destinationLatitude,
+    double? destinationLongitude,
+    double? meetingLatitude,
+    double? meetingLongitude,
+    DateTime? cancelledAt,
   }) {
     return TripModel(
       id: id,
@@ -247,6 +295,20 @@ class TripModel {
       days: days ?? this.days,
       members: members ?? this.members,
       itineraryItems: itineraryItems ?? this.itineraryItems,
+      groupId: groupId ?? this.groupId,
+      startsAt: startsAt ?? this.startsAt,
+      endsAt: endsAt ?? this.endsAt,
+      myResponse: myResponse ?? this.myResponse,
+      goingCount: goingCount ?? this.goingCount,
+      participantCount: participantCount ?? this.participantCount,
+      createdById: createdById ?? this.createdById,
+      budgetPerPerson: budgetPerPerson ?? this.budgetPerPerson,
+      meetingAddress: meetingAddress ?? this.meetingAddress,
+      destinationLatitude: destinationLatitude ?? this.destinationLatitude,
+      destinationLongitude: destinationLongitude ?? this.destinationLongitude,
+      meetingLatitude: meetingLatitude ?? this.meetingLatitude,
+      meetingLongitude: meetingLongitude ?? this.meetingLongitude,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
     );
   }
 }
@@ -306,270 +368,42 @@ class _DefaultDateTime implements DateTime {
   int get year => _d.year;
 }
 
-/// Repository handling Trips persistence and reactive state across
-/// Trips List, Trip Overview, and Plan a Trip flows.
+/// A failure with a message that is safe to show in a snackbar.
+class TripException implements Exception {
+  const TripException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// One person the server could not invite.
+class TripInviteFailure {
+  const TripInviteFailure(this.userId, this.reason);
+  final String userId;
+  final String reason;
+}
+
+class TripCreateResult {
+  const TripCreateResult(this.tripId, this.failures);
+  final String tripId;
+  final List<TripInviteFailure> failures;
+}
+
+/// Trips backed by Supabase. [tripsNotifier] is a cache of what the server said;
+/// it only changes after a successful call.
 class TripRepository {
   TripRepository._();
 
   static final TripRepository instance = TripRepository._();
 
+  SupabaseClient get _db => Supabase.instance.client;
+
   final ValueNotifier<List<TripModel>> tripsNotifier =
-      ValueNotifier<List<TripModel>>(_initialTrips);
+      ValueNotifier<List<TripModel>>(const []);
 
   final ValueNotifier<List<ItineraryItemModel>> manualItineraryItemsNotifier =
       ValueNotifier<List<ItineraryItemModel>>([]);
-
-  static final List<TripModel> _initialTrips = [
-    TripModel(
-      id: 'seed-trip-1',
-      groupName: 'The Group',
-      name: 'Bantayan Trip',
-      destination: 'Bantayan, Philippines',
-      startDate: 'Nov 13',
-      endDate: 'Nov 15',
-      fullDateRange: 'November 13 - November 15',
-      sortDate: DateTime(2026, 11, 13),
-      meetingPlace: 'North Bus Terminal',
-      description:
-          'Island hopping, beach dinners and as many sunsets as we can fit in.',
-      isAiGenerated: true,
-      status: TripStatus.ongoing,
-      isOrganizer: true,
-      currentDay: 3,
-      days: const [
-        TripDaySchedule(dayNumber: 1, dateLabel: 'Nov 13'),
-        TripDaySchedule(dayNumber: 2, dateLabel: 'Nov 14'),
-        TripDaySchedule(dayNumber: 3, dateLabel: 'Nov 15'),
-      ],
-      members: const [
-        TripMemberModel(name: 'Maya Reyes', role: 'Organizer'),
-        TripMemberModel(name: 'Miguel Ramos', role: 'Member'),
-        TripMemberModel(name: 'Marco Rivera', role: 'Member'),
-        TripMemberModel(name: 'Mina Roque', role: 'Member'),
-        TripMemberModel(name: 'Carla Santos', role: 'Member'),
-        TripMemberModel(name: 'Sarah Jenkins', role: 'Member'),
-        TripMemberModel(name: 'Mark Lim', role: 'Member'),
-      ],
-      itineraryItems: const [
-        ItineraryItemModel(
-          id: 'it-1',
-          tripId: 'seed-trip-1',
-          category: 'Activity',
-          placeName: 'Santa Fe, Bantayan',
-          location: 'Santa Fe, Bantayan',
-          title: 'Island Hopping',
-          startTime: '9:00 AM',
-          endTime: '10:00 AM',
-          dayNumber: 3,
-        ),
-        ItineraryItemModel(
-          id: 'it-2',
-          tripId: 'seed-trip-1',
-          category: 'Check-in',
-          placeName: 'Kota Beach Resort',
-          location: 'Kota Beach Resort',
-          title: 'Check in at Kota Resort',
-          startTime: '10:00 AM',
-          endTime: '12:00 PM',
-          dayNumber: 3,
-        ),
-        ItineraryItemModel(
-          id: 'it-3',
-          tripId: 'seed-trip-1',
-          category: 'Travel',
-          placeName: 'Hagnaya Port',
-          location: 'Hagnaya Port, Cebu',
-          title: 'Ferry to Santa Fe',
-          startTime: '7:00 AM',
-          endTime: '8:30 AM',
-          dayNumber: 1,
-        ),
-        ItineraryItemModel(
-          id: 'it-4',
-          tripId: 'seed-trip-1',
-          category: 'Food',
-          placeName: 'MJ Square',
-          location: 'Santa Fe, Bantayan',
-          title: 'Seafood Dinner at MJ Square',
-          startTime: '6:30 PM',
-          endTime: '8:30 PM',
-          dayNumber: 1,
-        ),
-        ItineraryItemModel(
-          id: 'it-5',
-          tripId: 'seed-trip-1',
-          category: 'Activity',
-          placeName: 'Virgin Island',
-          location: 'Virgin Island, Bantayan',
-          title: 'Snorkeling & Cliff Jump',
-          startTime: '10:00 AM',
-          endTime: '2:00 PM',
-          dayNumber: 2,
-        ),
-        ItineraryItemModel(
-          id: 'it-6',
-          tripId: 'seed-trip-1',
-          category: 'Sightseeing',
-          placeName: 'Ogtong Cave',
-          location: 'Santa Fe, Bantayan',
-          title: 'Ogtong Cave & Sunset Walk',
-          startTime: '3:30 PM',
-          endTime: '5:30 PM',
-          dayNumber: 2,
-        ),
-      ],
-    ),
-    TripModel(
-      id: 'seed-trip-2',
-      groupName: 'Twice',
-      name: 'Siargao Surf Trip',
-      destination: 'Siargao, Philippines',
-      startDate: 'Oct 10',
-      endDate: 'Oct 12',
-      fullDateRange: 'October 10 - October 12',
-      sortDate: DateTime(2026, 10, 10),
-      meetingPlace: 'Mactan Airport Terminal 1',
-      description:
-          'Cloud 9 surf sessions, Sugba Lagoon paddleboarding, and sunset bonfires.',
-      isAiGenerated: false,
-      status: TripStatus.completed,
-      isOrganizer: true,
-      currentDay: 3,
-      days: const [
-        TripDaySchedule(dayNumber: 1, dateLabel: 'Oct 10'),
-        TripDaySchedule(dayNumber: 2, dateLabel: 'Oct 11'),
-        TripDaySchedule(dayNumber: 3, dateLabel: 'Oct 12'),
-      ],
-      members: const [
-        TripMemberModel(name: 'Maya Reyes', role: 'Organizer'),
-        TripMemberModel(name: 'Louielyn Abella', role: 'Member'),
-        TripMemberModel(name: 'Ellle Bernante', role: 'Member'),
-        TripMemberModel(name: 'Carla Santos', role: 'Member'),
-        TripMemberModel(name: 'Sarah Jenkins', role: 'Member'),
-        TripMemberModel(name: 'Mark Lim', role: 'Member'),
-      ],
-      itineraryItems: const [
-        ItineraryItemModel(
-          id: 'it-s1',
-          tripId: 'seed-trip-2',
-          category: 'Activity',
-          placeName: 'Cloud 9 Boardwalk',
-          location: 'General Luna, Siargao',
-          title: 'Morning Surf Lesson',
-          startTime: '7:00 AM',
-          endTime: '9:30 AM',
-          dayNumber: 3,
-        ),
-        ItineraryItemModel(
-          id: 'it-s2',
-          tripId: 'seed-trip-2',
-          category: 'Food',
-          placeName: 'Shaka Cafe',
-          location: 'Tourism Road, Siargao',
-          title: 'Smoothie Bowls at Shaka',
-          startTime: '10:00 AM',
-          endTime: '11:30 AM',
-          dayNumber: 3,
-        ),
-      ],
-    ),
-    TripModel(
-      id: 'seed-trip-3',
-      groupName: 'Blackpink',
-      name: 'Baguio Pine Retreat',
-      destination: 'Baguio, Philippines',
-      startDate: 'Sep 04',
-      endDate: 'Sep 06',
-      fullDateRange: 'September 4 - September 6',
-      sortDate: DateTime(2026, 9, 4),
-      meetingPlace: 'Victory Liner Cubao',
-      description:
-          'Cool mountain air, pine forest cafes, night market food crawl, and Camp John Hay.',
-      isAiGenerated: false,
-      status: TripStatus.cancelled,
-      isOrganizer: true,
-      currentDay: 1,
-      days: const [
-        TripDaySchedule(dayNumber: 1, dateLabel: 'Sep 04'),
-        TripDaySchedule(dayNumber: 2, dateLabel: 'Sep 05'),
-        TripDaySchedule(dayNumber: 3, dateLabel: 'Sep 06'),
-      ],
-      members: const [
-        TripMemberModel(name: 'Maya Reyes', role: 'Organizer'),
-        TripMemberModel(name: 'Miguel Ramos', role: 'Member'),
-        TripMemberModel(name: 'Marco Rivera', role: 'Member'),
-        TripMemberModel(name: 'Carla Santos', role: 'Member'),
-        TripMemberModel(name: 'Sarah Jenkins', role: 'Member'),
-        TripMemberModel(name: 'Mark Lim', role: 'Member'),
-      ],
-      itineraryItems: const [
-        ItineraryItemModel(
-          id: 'it-b1',
-          tripId: 'seed-trip-3',
-          category: 'Check-in',
-          placeName: 'The Manor',
-          location: 'Camp John Hay, Baguio',
-          title: 'Check in at The Manor',
-          startTime: '2:00 PM',
-          endTime: '3:00 PM',
-          dayNumber: 1,
-        ),
-      ],
-    ),
-    TripModel(
-      id: 'seed-trip-4',
-      groupName: 'The Group',
-      name: 'El Nido Escape',
-      destination: 'El Nido, Palawan',
-      startDate: 'Dec 18',
-      endDate: 'Dec 20',
-      fullDateRange: 'December 18 - December 20',
-      sortDate: DateTime(2026, 12, 18),
-      meetingPlace: 'Lio Airport Terminal',
-      description:
-          'Big Lagoon kayaking, hidden beaches, and sunset cocktails by Corong-Corong.',
-      isAiGenerated: true,
-      status: TripStatus.upcoming,
-      isOrganizer: true,
-      currentDay: 1,
-      days: const [
-        TripDaySchedule(dayNumber: 1, dateLabel: 'Dec 18'),
-        TripDaySchedule(dayNumber: 2, dateLabel: 'Dec 19'),
-        TripDaySchedule(dayNumber: 3, dateLabel: 'Dec 20'),
-      ],
-      members: const [
-        TripMemberModel(name: 'Maya Reyes', role: 'Organizer'),
-        TripMemberModel(name: 'Miguel Ramos', role: 'Member'),
-        TripMemberModel(name: 'Marco Rivera', role: 'Member'),
-        TripMemberModel(name: 'Mina Roque', role: 'Member'),
-        TripMemberModel(name: 'Carla Santos', role: 'Member'),
-      ],
-      itineraryItems: const [
-        ItineraryItemModel(
-          id: 'it-e1',
-          tripId: 'seed-trip-4',
-          category: 'Activity',
-          placeName: 'Big Lagoon',
-          location: 'Miniloc Island, El Nido',
-          title: 'Tour A Lagoon Hopping',
-          startTime: '8:30 AM',
-          endTime: '12:00 PM',
-          dayNumber: 1,
-        ),
-        ItineraryItemModel(
-          id: 'it-e2',
-          tripId: 'seed-trip-4',
-          category: 'Check-in',
-          placeName: 'Piece Lio Resort',
-          location: 'Lio Tourism Estate',
-          title: 'Check in at Piece Lio',
-          startTime: '2:00 PM',
-          endTime: '3:30 PM',
-          dayNumber: 1,
-        ),
-      ],
-    ),
-  ];
 
   TripModel? getTripById(String tripId) {
     for (final trip in tripsNotifier.value) {
@@ -578,101 +412,336 @@ class TripRepository {
     return null;
   }
 
-  List<TripModel> tripsForGroup(String groupName) {
-    final all = tripsNotifier.value;
-    final matching = all
-        .where(
-          (t) =>
-              t.groupName.toLowerCase() == groupName.toLowerCase() ||
-              groupName.toLowerCase() == 'trip to bantayan' ||
-              groupName.toLowerCase() == 'the group',
-        )
-        .toList();
-    return matching.isNotEmpty ? matching : all;
+  List<TripModel> tripsForGroupId(String groupId) =>
+      tripsNotifier.value.where((t) => t.groupId == groupId).toList();
+
+  /// Call on sign-out so the next account never sees cached trips.
+  void clear() {
+    tripsNotifier.value = const [];
+    manualItineraryItemsNotifier.value = [];
   }
 
-  /// Updates an existing trip (Edit Trip action).
-  final Map<String, Map<String, TripMemberModel>> _knownTripMembers = {};
-
-  /// Includes previously selected members so they can be added back.
-  List<TripMemberModel> knownTripMembers(TripModel trip) => [
-    ...?_knownTripMembers[trip.id]?.values,
-    ...trip.members,
-  ];
-
-  Future<void> updateTrip(TripModel updated) async {
-    final previous = getTripById(updated.id);
-    if (previous != null) {
-      final known = _knownTripMembers.putIfAbsent(updated.id, () => {});
-      for (final member in previous.members) {
-        known[member.name.trim().toLowerCase()] = member;
-      }
-    }
-    tripsNotifier.value = tripsNotifier.value
-        .map((t) => t.id == updated.id ? updated : t)
-        .toList();
-
+  Future<T> _run<T>(Future<T> Function() action) async {
     try {
-      final client = Supabase.instance.client;
-      await client.from('trips').update({
-        'name': updated.name,
-        'destination': updated.destination,
-        'start_date': updated.startDate,
-        'end_date': updated.endDate,
-        'meeting_place': updated.meetingPlace,
-        'description': updated.description,
-        'status': updated.status.name,
-      }).eq('id', updated.id);
+      return await action();
+    } on TripException {
+      rethrow;
+    } on PostgrestException catch (e) {
+      debugPrint('Trip request failed: ${e.code} ${e.message}');
+      // These codes carry the readable messages raised by the SQL functions.
+      const readable = {'22023', '28000', '42501', 'P0001'};
+      throw TripException(
+        readable.contains(e.code)
+            ? e.message
+            : 'Something went wrong. Please try again.',
+      );
     } catch (e) {
-      debugPrint('Supabase trips update fallback (updated locally): $e');
+      debugPrint('Trip request failed: $e');
+      throw const TripException('Something went wrong. Check your connection.');
     }
   }
 
-  /// Cancels a trip and keeps it in history with `TripStatus.cancelled`.
-  Future<void> cancelTrip(String tripId, {String? reason}) async {
-    final trimmedReason = reason?.trim();
-    tripsNotifier.value = tripsNotifier.value
-        .map(
-          (t) => t.id == tripId
-              ? t.copyWith(
-                  status: TripStatus.cancelled,
-                  cancellationReason:
-                      (trimmedReason != null && trimmedReason.isNotEmpty)
-                          ? trimmedReason
-                          : t.cancellationReason,
-                )
-              : t,
-        )
-        .toList();
+  // ---- Reading ------------------------------------------------------------
 
+  /// Moves due trips to ongoing/completed. Failure must not block loading.
+  Future<void> _syncStatuses() async {
     try {
-      final client = Supabase.instance.client;
-      await client
-          .from('trips')
-          .update({
-            'status': TripStatus.cancelled.name,
-            if (trimmedReason != null && trimmedReason.isNotEmpty)
-              'cancellation_reason': trimmedReason,
-          })
-          .eq('id', tripId);
+      await _db.rpc('anotara_refresh_trip_statuses');
     } catch (e) {
-      debugPrint('Supabase trips cancel fallback (cancelled locally): $e');
+      debugPrint('Trip status refresh failed: $e');
     }
   }
 
-  /// Permanently deletes a trip from the repository.
-  Future<void> deleteTrip(String tripId) async {
-    _knownTripMembers.remove(tripId);
+  /// Server-side filter and sort. Does not touch the cache.
+  /// [sort]: start_asc | start_desc | created_desc | name_asc | status.
+  /// [role]: null | organizer | participant.
+  Future<List<TripModel>> fetchTrips({
+    String? groupId,
+    String? tripId,
+    List<TripStatus>? statuses,
+    String? search,
+    String? role,
+    String sort = 'start_asc',
+  }) =>
+      _run(() async {
+        final rows = await _db.rpc('anotara_my_trips', params: {
+          'p_group_id': groupId,
+          'p_trip_id': tripId,
+          'p_statuses': statuses?.map((s) => s.name).toList(),
+          'p_search': search,
+          'p_role': role,
+          'p_sort': sort,
+        }) as List<dynamic>;
+        return [
+          for (final row in rows) tripFromRow(row as Map<String, dynamic>),
+        ];
+      });
+
+  /// Reloads the cache with every trip the user can see.
+  Future<void> refresh() async {
+    await _syncStatuses();
+    final fresh = await fetchTrips();
+    tripsNotifier.value = [
+      for (final trip in fresh) _keepDetails(trip),
+    ];
+  }
+
+  /// Keeps participants and itinerary already loaded for this trip.
+  TripModel _keepDetails(TripModel fresh) {
+    final old = getTripById(fresh.id);
+    if (old == null) return fresh;
+    return fresh.copyWith(
+      members: old.members,
+      itineraryItems: old.itineraryItems,
+    );
+  }
+
+  Future<List<TripMemberModel>> participants(String tripId) => _run(() async {
+        final rows = await _db.rpc(
+          'anotara_get_trip_participants',
+          params: {'p_trip_id': tripId},
+        ) as List<dynamic>;
+        return [
+          for (final row in rows)
+            tripMemberFromRow(row as Map<String, dynamic>),
+        ];
+      });
+
+  /// One trip with its participants. Call when opening the overview.
+  Future<TripModel> loadTrip(String tripId) async {
+    await _syncStatuses();
+    final rows = await fetchTrips(tripId: tripId);
+    if (rows.isEmpty) {
+      _forget(tripId);
+      throw const TripException('This trip is no longer available.');
+    }
+    final trip = _keepDetails(rows.first).copyWith(
+      members: await participants(tripId),
+    );
+    final exists = getTripById(tripId) != null;
+    tripsNotifier.value = exists
+        ? [for (final t in tripsNotifier.value) t.id == tripId ? trip : t]
+        : [trip, ...tripsNotifier.value];
+    return trip;
+  }
+
+  /// After a successful write: a failed reload must not look like a failed write.
+  Future<void> _reload(String tripId) async {
+    try {
+      await loadTrip(tripId);
+    } catch (e) {
+      debugPrint('Trip reload failed: $e');
+    }
+  }
+
+  void _forget(String tripId) {
     tripsNotifier.value =
         tripsNotifier.value.where((t) => t.id != tripId).toList();
-
-    try {
-      final client = Supabase.instance.client;
-      await client.from('trips').delete().eq('id', tripId);
-    } catch (e) {
-      debugPrint('Supabase trips delete fallback (deleted locally): $e');
-    }
   }
+
+  // ---- Create, edit, cancel, delete ----------------------------------------
+
+  Future<TripCreateResult> createTrip({
+    required String groupId,
+    required String name,
+    required DateTime startDay,
+    required DateTime endDay,
+    String? description,
+    String? destination,
+    double? destinationLatitude,
+    double? destinationLongitude,
+    String? meetingPlace,
+    String? meetingAddress,
+    double? meetingLatitude,
+    double? meetingLongitude,
+    double? budgetPerPerson,
+    List<String> inviteeIds = const [],
+  }) async {
+    final tripId = await _run(() async {
+      return await _db.rpc('anotara_create_trip', params: {
+        'p_group_id': groupId,
+        'p_name': name,
+        'p_description': description,
+        'p_starts_at': tripStartInstant(startDay),
+        'p_ends_at': tripEndInstant(endDay),
+        'p_destination_name': destination,
+        'p_destination_latitude': destinationLatitude,
+        'p_destination_longitude': destinationLongitude,
+        'p_meeting_location_name': meetingPlace,
+        'p_meeting_location_address': meetingAddress,
+        'p_meeting_latitude': meetingLatitude,
+        'p_meeting_longitude': meetingLongitude,
+        'p_budget_per_person': budgetPerPerson,
+      }) as String;
+    });
+
+    // The trip now exists. An invite problem is reported, not thrown.
+    var failures = <TripInviteFailure>[];
+    if (inviteeIds.isNotEmpty) {
+      try {
+        failures = await invite(tripId, inviteeIds);
+      } on TripException catch (e) {
+        failures = [for (final id in inviteeIds) TripInviteFailure(id, e.message)];
+      }
+    }
+    await _reload(tripId);
+    return TripCreateResult(tripId, failures);
+  }
+
+  /// The SQL function replaces every editable field, so anything not passed here
+  /// is sent back unchanged from the cached trip.
+  Future<void> updateTripDetails({
+    required String tripId,
+    required String name,
+    required DateTime startDay,
+    required DateTime endDay,
+    required String destination,
+    required String meetingPlace,
+    required String description,
+    double? destinationLatitude,
+    double? destinationLongitude,
+  }) async {
+    final old = getTripById(tripId) ?? await loadTrip(tripId);
+    final samePlace = destination.trim() == old.destination.trim();
+    final sameMeeting = meetingPlace.trim() == old.meetingPlace.trim();
+    await _run(() async {
+      await _db.rpc('anotara_update_trip', params: {
+        'p_trip_id': tripId,
+        'p_name': name,
+        'p_description': description,
+        'p_starts_at': tripStartInstant(startDay),
+        'p_ends_at': tripEndInstant(endDay),
+        'p_destination_name': destination,
+        'p_destination_latitude': destinationLatitude ??
+            (samePlace ? old.destinationLatitude : null),
+        'p_destination_longitude': destinationLongitude ??
+            (samePlace ? old.destinationLongitude : null),
+        'p_meeting_location_name': meetingPlace,
+        'p_meeting_location_address': sameMeeting ? old.meetingAddress : null,
+        'p_meeting_latitude': sameMeeting ? old.meetingLatitude : null,
+        'p_meeting_longitude': sameMeeting ? old.meetingLongitude : null,
+        'p_budget_per_person': old.budgetPerPerson,
+      });
+    });
+    await _reload(tripId);
+  }
+
+  /// The trip stays, with status cancelled, so its history is kept.
+  Future<void> cancelTrip(String tripId, {String? reason}) async {
+    final trimmed = reason?.trim();
+    await _run(() async {
+      await _db.rpc('anotara_change_trip_status', params: {
+        'p_trip_id': tripId,
+        'p_new_status': 'cancelled',
+        'p_cancellation_reason':
+            (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+      });
+    });
+    await _reload(tripId);
+  }
+
+  /// Permanent. The server refuses ongoing/completed trips and trips with expenses.
+  Future<void> deleteTrip(String tripId) async {
+    await _run(() async {
+      await _db.rpc('anotara_delete_trip', params: {'p_trip_id': tripId});
+    });
+    _forget(tripId);
+  }
+
+  // ---- Participants, invitations, RSVP --------------------------------------
+
+  /// Group members who can still be invited. Rows: user_id, username,
+  /// first_name, last_name, avatar_url.
+  Future<List<TripMemberModel>> invitableMembers(String tripId) =>
+      _run(() async {
+        final rows = await _db.rpc(
+          'anotara_trip_invitable_members',
+          params: {'p_trip_id': tripId},
+        ) as List<dynamic>;
+        return [
+          for (final row in rows)
+            tripMemberFromRow(row as Map<String, dynamic>),
+        ];
+      });
+
+  /// Returns only the people who could not be invited.
+  Future<List<TripInviteFailure>> invite(
+    String tripId,
+    List<String> userIds,
+  ) async {
+    final results = await _run(() async {
+      return await _db.rpc('anotara_invite_trip_participants', params: {
+        'p_trip_id': tripId,
+        'p_user_ids': userIds,
+      }) as List<dynamic>;
+    });
+    await _reload(tripId);
+    return inviteFailures(results)
+        .map((f) => TripInviteFailure(f.$1, f.$2))
+        .toList();
+  }
+
+  Future<void> removeParticipant(String tripId, String userId) async {
+    await _run(() async {
+      await _db.rpc('anotara_remove_trip_participant', params: {
+        'p_trip_id': tripId,
+        'p_user_id': userId,
+      });
+    });
+    await _reload(tripId);
+  }
+
+  Future<void> leaveTrip(String tripId) async {
+    await _run(() async {
+      await _db.rpc('anotara_leave_trip', params: {'p_trip_id': tripId});
+    });
+    _forget(tripId);
+  }
+
+  /// The Going / Not Going buttons on the trip overview.
+  Future<void> setRsvp(String tripId, {required bool going}) async {
+    await _run(() async {
+      await _db.rpc('anotara_set_trip_rsvp', params: {
+        'p_trip_id': tripId,
+        'p_response': going ? 'going' : 'not_going',
+      });
+    });
+    await _reload(tripId);
+  }
+
+  Future<List<Map<String, dynamic>>> myInvitations() => _run(() async {
+        final rows =
+            await _db.rpc('anotara_my_trip_invitations') as List<dynamic>;
+        return rows.cast<Map<String, dynamic>>();
+      });
+
+  /// Returns accepted | declined | expired | cancelled.
+  Future<String> respondToInvitation(
+    String tripId, {
+    required bool accept,
+  }) async {
+    final result = await _run(() async {
+      return await _db.rpc('anotara_respond_trip_invitation', params: {
+        'p_trip_id': tripId,
+        'p_accept': accept,
+      }) as String;
+    });
+    await _reload(tripId);
+    return result;
+  }
+
+  /// "X accepted your invitation" rows for the Activity tab.
+  Future<List<Map<String, dynamic>>> responseNotifications() => _run(() async {
+        final rows = await _db
+            .from('notifications')
+            .select('id, title, body, read_at, created_at')
+            .eq('type', 'trip_invitation_response')
+            .order('created_at', ascending: false)
+            .limit(50);
+        return List<Map<String, dynamic>>.from(rows);
+      });
+
+  // ---- Itinerary (unchanged from your file, not connected yet) -------------
 
   /// Saves a manually added itinerary item to `itinerary_items` in Supabase
   /// and appends it to the local state list.
@@ -818,152 +887,6 @@ class TripRepository {
           .inFilter('id', toDelete.toList());
     } catch (e) {
       debugPrint('Supabase itinerary_items delete fallback (local removed): $e');
-    }
-  }
-
-  /// Saves a newly planned trip to `trips`, its selected members to `trip_members`,
-  /// and its itinerary items to `itinerary_items`.
-  Future<TripModel> saveTrip({
-    required String groupName,
-    required String name,
-    required String destination,
-    required String startDate,
-    required String endDate,
-    required String meetingPlace,
-    required String description,
-    required bool isAiGenerated,
-    required List<TripMemberModel> members,
-    required List<ItineraryItemModel> itineraryItems,
-  }) async {
-    final resolvedName =
-        name.trim().isNotEmpty ? name.trim() : 'Bantayan Trip';
-    final resolvedDestination = destination.trim().isNotEmpty
-        ? destination.trim()
-        : 'Bantayan, Philippines';
-    final resolvedStart =
-        startDate.trim().isNotEmpty ? startDate.trim() : 'Nov 13';
-    final resolvedEnd = endDate.trim().isNotEmpty ? endDate.trim() : 'Nov 15';
-    final resolvedMeeting = meetingPlace.trim().isNotEmpty
-        ? meetingPlace.trim()
-        : 'North Bus Terminal';
-
-    String tripId = 'trip-${DateTime.now().millisecondsSinceEpoch}';
-
-    try {
-      final client = Supabase.instance.client;
-      final insertedTrip = await client
-          .from('trips')
-          .insert({
-            'group_name': groupName,
-            'name': resolvedName,
-            'destination': resolvedDestination,
-            'start_date': resolvedStart,
-            'end_date': resolvedEnd,
-            'meeting_place': resolvedMeeting,
-            'description': description.trim(),
-            'planning_mode': isAiGenerated ? 'ai' : 'manual',
-          })
-          .select('id')
-          .maybeSingle();
-
-      if (insertedTrip != null && insertedTrip['id'] != null) {
-        tripId = insertedTrip['id'].toString();
-      }
-
-      if (members.isNotEmpty) {
-        await client.from('trip_members').insert(
-              members
-                  .map((m) => m.toSupabaseMap(tripId: tripId))
-                  .toList(),
-            );
-      }
-
-      if (itineraryItems.isNotEmpty) {
-        await client.from('itinerary_items').insert(
-              itineraryItems
-                  .map((item) => item.toSupabaseMap(overrideTripId: tripId))
-                  .toList(),
-            );
-      }
-    } catch (e) {
-      debugPrint(
-        'Supabase trips/trip_members/itinerary_items sync notice (stored locally): $e',
-      );
-    }
-
-    final newTrip = TripModel(
-      id: tripId,
-      groupName: groupName,
-      name: resolvedName,
-      destination: resolvedDestination,
-      startDate: resolvedStart,
-      endDate: resolvedEnd,
-      fullDateRange: '$resolvedStart - $resolvedEnd',
-      sortDate: DateTime.now(),
-      meetingPlace: resolvedMeeting,
-      description: description.trim(),
-      isAiGenerated: isAiGenerated,
-      status: TripStatus.upcoming,
-      isOrganizer: true,
-      currentDay: 1,
-      days: [
-        TripDaySchedule(dayNumber: 1, dateLabel: resolvedStart),
-        TripDaySchedule(dayNumber: 2, dateLabel: resolvedEnd),
-      ],
-      members: members,
-      itineraryItems: itineraryItems,
-    );
-
-    tripsNotifier.value = [newTrip, ...tripsNotifier.value];
-    return newTrip;
-  }
-
-  /// Updates an existing trip's essentials in `trips` and the local list.
-  /// Kept locally even if the Supabase update fails.
-  Future<void> updateTripDetails({
-    required String tripId,
-    required String name,
-    required String destination,
-    required String startDate,
-    required String endDate,
-    required String meetingPlace,
-    required String description,
-    List<TripMemberModel>? members,
-  }) async {
-    tripsNotifier.value = [
-      for (final t in tripsNotifier.value)
-        t.id == tripId
-            ? TripModel(
-                id: t.id,
-                groupName: t.groupName,
-                name: name,
-                destination: destination,
-                startDate: startDate,
-                endDate: endDate,
-                meetingPlace: meetingPlace,
-                description: description,
-                isAiGenerated: t.isAiGenerated,
-                members: members ?? t.members,
-                itineraryItems: t.itineraryItems,
-              )
-            : t,
-    ];
-
-    try {
-      final client = Supabase.instance.client;
-      await client
-          .from('trips')
-          .update({
-            'name': name,
-            'destination': destination,
-            'start_date': startDate,
-            'end_date': endDate,
-            'meeting_place': meetingPlace,
-            'description': description,
-          })
-          .eq('id', tripId);
-    } catch (e) {
-      debugPrint('Supabase trips update fallback (local saved): $e');
     }
   }
 }
