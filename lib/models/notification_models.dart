@@ -89,13 +89,9 @@ class InvitationFilterState {
 
   static const InvitationFilterState defaults = InvitationFilterState();
 
-  bool get isDefault =>
-      status == defaults.status && type == defaults.type;
+  bool get isDefault => status == defaults.status && type == defaults.type;
 
-  InvitationFilterState copyWith({
-    String? status,
-    String? type,
-  }) {
+  InvitationFilterState copyWith({String? status, String? type}) {
     return InvitationFilterState(
       status: status ?? this.status,
       type: type ?? this.type,
@@ -145,6 +141,7 @@ class InvitationItem {
     this.groupName,
     this.estimatedBudget,
     this.memberNames = const [],
+    this.tripId,
   });
 
   final String id;
@@ -167,6 +164,9 @@ class InvitationItem {
   final String? dateRange;
   final String? groupName;
   final String? estimatedBudget;
+
+  /// Trip this invitation is for. Used by "View Trip" once accepted.
+  final String? tripId;
 
   String get displayHandle {
     if (inviterHandle != null && inviterHandle!.trim().isNotEmpty) {

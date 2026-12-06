@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -241,12 +242,9 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
       Navigator.of(context).pop(EntryFormResult.saved(saved));
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not save the entry. Check your trip access and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Could not save the entry. Check your trip access and connection.',
         );
       }
     } finally {
@@ -270,12 +268,9 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
       Navigator.of(context).pop(EntryFormResult.deleted(entry));
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not delete the entry. Check your trip access and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Could not delete the entry. Check your trip access and connection.',
         );
       }
     }

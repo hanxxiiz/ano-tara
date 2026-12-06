@@ -14,8 +14,18 @@ import '../../../itinerary/data/place_service.dart';
 import '../screens/select_destination_screen.dart';
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// "Dec 20, 2026"
@@ -28,14 +38,21 @@ DateTime? parseTripDate(String label, {required int fallbackYear}) {
   final isoDate = DateTime.tryParse(value);
   if (isoDate != null) return dateOnly(isoDate);
 
-  final match = RegExp(r'^([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$')
-      .firstMatch(value);
+  final match = RegExp(
+    r'^([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$',
+  ).firstMatch(value);
   if (match == null) return null;
-  final month = _months.indexWhere(
-    (name) => name.toLowerCase() == match[1]!.toLowerCase(),
-  ) + 1;
+  final month =
+      _months.indexWhere(
+        (name) => name.toLowerCase() == match[1]!.toLowerCase(),
+      ) +
+      1;
   final day = int.parse(match[2]!);
-  final date = DateTime(int.tryParse(match[3] ?? '') ?? fallbackYear, month, day);
+  final date = DateTime(
+    int.tryParse(match[3] ?? '') ?? fallbackYear,
+    month,
+    day,
+  );
   return date.month == month && date.day == day ? date : null;
 }
 
@@ -220,7 +237,8 @@ class TripEssentialsFields extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => SelectDestinationScreen(
           label: 'Meeting Place',
-          initial: controller.meetingPlaceResult ??
+          initial:
+              controller.meetingPlaceResult ??
               (current.isEmpty ? null : PlaceResult.custom(current)),
           placeService: placeService,
         ),
@@ -408,8 +426,7 @@ class TripParticipantsPicker extends StatefulWidget {
   ];
 
   @override
-  State<TripParticipantsPicker> createState() =>
-      _TripParticipantsPickerState();
+  State<TripParticipantsPicker> createState() => _TripParticipantsPickerState();
 }
 
 class _TripParticipantsPickerState extends State<TripParticipantsPicker> {
@@ -816,7 +833,7 @@ class _MemberAvailability extends StatefulWidget {
 }
 
 class _MemberAvailabilityState extends State<_MemberAvailability> {
-  late DateTime _month = widget.initialMonth;
+  late DateTime _month = clampToCurrentMonth(widget.initialMonth);
 
   bool _inTrip(DateTime day) =>
       widget.start != null &&

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -162,25 +163,19 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
     final index = _suggestions.indexOf(suggestion);
     setState(() => _suggestions.removeAt(index));
 
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Removed "${suggestion.title}"'),
-        behavior: SnackBarBehavior.floating,
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            if (!mounted) return;
-            setState(
-              () => _suggestions.insert(
-                index.clamp(0, _suggestions.length),
-                suggestion,
-              ),
-            );
-          },
-        ),
-      ),
+    showAppToast(
+      context,
+      'Removed "${suggestion.title}"',
+      actionLabel: 'Undo',
+      onAction: () {
+        if (!mounted) return;
+        setState(
+          () => _suggestions.insert(
+            index.clamp(0, _suggestions.length),
+            suggestion,
+          ),
+        );
+      },
     );
   }
 
@@ -220,7 +215,7 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
         }
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      hideAppToast();
       setState(() {
         if (widget.saveItems != null) _savedItems = saved;
         _isSaving = false;
@@ -229,13 +224,10 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Some suggestions may already have been saved. Please retry the remaining suggestions.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        'Some suggestions may already have been saved. Please retry the remaining suggestions.',
+        type: AppToastType.error,
       );
     }
   }

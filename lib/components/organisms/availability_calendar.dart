@@ -113,7 +113,23 @@ class AvailabilityHeatLegend extends StatelessWidget {
   }
 }
 
+/// First day of the current month. Availability calendars never show
+/// months before this one.
+DateTime currentMonthStart() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month);
+}
+
+/// [month] moved forward to the current month when it is in the past.
+DateTime clampToCurrentMonth(DateTime month) {
+  final first = currentMonthStart();
+  final start = DateTime(month.year, month.month);
+  return start.isBefore(first) ? first : start;
+}
+
 /// Navy month pill with previous / next arrows (05.04, 05.13).
+/// The previous arrow is disabled on the current month, so past months
+/// cannot be reached.
 class AvailabilityMonthNav extends StatelessWidget {
   final DateTime month;
   final VoidCallback onPrevious;
@@ -129,9 +145,12 @@ class AvailabilityMonthNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = _monthNames[month.month - 1];
-    final label = month.year == DateTime.now().year
-        ? name
-        : '$name ${month.year}';
+    // Short form, e.g. "Dec, 2026".
+    final label = '${name.substring(0, 3)}, ${month.year}';
+    final canGoBack = DateTime(
+      month.year,
+      month.month,
+    ).isAfter(currentMonthStart());
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -161,7 +180,7 @@ class AvailabilityMonthNav extends StatelessWidget {
         _ArrowButton(
           icon: Iconsax.arrow_left_2,
           label: 'Previous month',
-          onTap: onPrevious,
+          onTap: canGoBack ? onPrevious : null,
         ),
         _ArrowButton(
           icon: Iconsax.arrow_right_3,
@@ -176,7 +195,9 @@ class AvailabilityMonthNav extends StatelessWidget {
 class _ArrowButton extends StatelessWidget {
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+
+  /// Null disables the arrow.
+  final VoidCallback? onTap;
 
   const _ArrowButton({
     required this.icon,
@@ -186,8 +207,11 @@ class _ArrowButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled ? AppColors.shayne : AppColors.ann;
     return Semantics(
       button: true,
+      enabled: enabled,
       label: label,
       container: true,
       excludeSemantics: true,
@@ -205,9 +229,9 @@ class _ArrowButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.secondaryLight,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.shayne),
+                border: Border.all(color: color),
               ),
-              child: Icon(icon, size: 16, color: AppColors.shayne),
+              child: Icon(icon, size: 16, color: color),
             ),
           ),
         ),
@@ -330,7 +354,8 @@ class AvailabilityCalendar extends StatelessWidget {
             color: style.fill,
             borderRadius: BorderRadius.circular(5),
             border: style.outlined
-                ? Border.all(color: AppColors.secondaryDark, width: 2)
+                // Thin outline so picked days don't look heavy.
+                ? Border.all(color: AppColors.secondaryDark, width: 1.2)
                 : null,
           ),
           child: Text(

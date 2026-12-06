@@ -52,12 +52,10 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
         ? Future<void>.value()
         : Future<void>.delayed(widget.initialLoadingDuration);
     try {
-      await Future.wait<void>([
-        _store.loadThreads(),
-        loadingAnimation,
-      ]);
+      await Future.wait<void>([_store.loadThreads(), loadingAnimation]);
     } catch (_) {
-      _loadError = 'Could not load group messages. Check your connection and retry.';
+      _loadError =
+          'Could not load group messages. Check your connection and retry.';
     }
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -81,9 +79,7 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
   void _openThread(GroupMessageThread thread) {
     _store.markAsRead(thread.id);
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => GroupChatScreen(threadId: thread.id),
-      ),
+      MaterialPageRoute(builder: (_) => GroupChatScreen(threadId: thread.id)),
     );
   }
 
@@ -100,22 +96,9 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(61),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppMainTopBar(
-              onNotificationTap: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.notifications),
-            ),
-            const Divider(
-              height: 1,
-              thickness: 1.2,
-              color: AppColors.secondaryDark,
-            ),
-          ],
-        ),
+      appBar: AppMainTopBar(
+        onNotificationTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.notifications),
       ),
       body: SafeArea(
         top: false,
@@ -155,52 +138,52 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                             const MessageThreadTileSkeleton(),
                       )
                     : _loadError != null
-                        ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  _loadError!,
-                                  textAlign: TextAlign.center,
-                                  style: AppTypography.bodyMedium.copyWith(
-                                    color: AppColors.carla,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                TextButton(
-                                  onPressed: _loadThreads,
-                                  child: const Text('Try again'),
-                                ),
-                              ],
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _loadError!,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: AppColors.carla,
+                              ),
                             ),
-                          )
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: _loadThreads,
+                              child: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      )
                     : threads.isEmpty
-                        ? _MessagesEmptyState(
-                            isSearching: _query.trim().isNotEmpty,
-                            query: _query.trim(),
-                            onClearSearch: () {
-                              _searchController.clear();
-                              setState(() => _query = '');
-                            },
-                          )
-                        : RefreshIndicator(
-                            color: AppColors.primaryNavy,
-                            onRefresh: _loadThreads,
-                            child: ListView.separated(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.only(bottom: 20),
-                              itemCount: threads.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final thread = threads[index];
-                                return MessageThreadTile(
-                                  thread: thread,
-                                  onTap: () => _openThread(thread),
-                                );
-                              },
-                            ),
-                          ),
+                    ? _MessagesEmptyState(
+                        isSearching: _query.trim().isNotEmpty,
+                        query: _query.trim(),
+                        onClearSearch: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : RefreshIndicator(
+                        color: AppColors.primaryNavy,
+                        onRefresh: _loadThreads,
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(bottom: 20),
+                          itemCount: threads.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final thread = threads[index];
+                            return MessageThreadTile(
+                              thread: thread,
+                              onTap: () => _openThread(thread),
+                            );
+                          },
+                        ),
+                      ),
               ),
             ],
           ),
@@ -231,15 +214,12 @@ class _MessagesEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 112,
+              height: 112,
               decoration: BoxDecoration(
                 color: AppColors.primaryNavyLight,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
                 boxShadow: const [
                   BoxShadow(
                     color: AppColors.secondaryDark,
@@ -251,7 +231,7 @@ class _MessagesEmptyState extends StatelessWidget {
               child: Icon(
                 isSearching ? Iconsax.search_normal : Iconsax.sms,
                 color: AppColors.secondaryDark,
-                size: 30,
+                size: 54,
               ),
             ),
             const SizedBox(height: 16),

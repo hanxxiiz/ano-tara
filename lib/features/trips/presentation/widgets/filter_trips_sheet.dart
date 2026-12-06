@@ -1,21 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_bottom_sheet.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../data/trip_repository.dart';
 
-enum TripRoleFilter {
-  allRoles,
-  organizedByMe,
-  joinedTrips,
-}
+enum TripRoleFilter { allRoles, organizedByMe, joinedTrips }
 
-enum TripSortOption {
-  dateNewestFirst,
-  dateOldestFirst,
-  nameAZ,
-  nameZA,
-}
+enum TripSortOption { dateNewestFirst, dateOldestFirst, nameAZ, nameZA }
 
 class TripFilterState {
   final TripStatus? status; // null = All Trips
@@ -51,10 +43,7 @@ class TripFilterState {
 class FilterTripsSheet extends StatefulWidget {
   final TripFilterState initialFilter;
 
-  const FilterTripsSheet({
-    super.key,
-    required this.initialFilter,
-  });
+  const FilterTripsSheet({super.key, required this.initialFilter});
 
   static Future<TripFilterState?> show(
     BuildContext context, {
@@ -62,6 +51,7 @@ class FilterTripsSheet extends StatefulWidget {
   }) {
     return showModalBottomSheet<TripFilterState>(
       context: context,
+      sheetAnimationStyle: kFilterSheetAnimation,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => FilterTripsSheet(initialFilter: initialFilter),
@@ -152,9 +142,7 @@ class _FilterTripsSheetState extends State<FilterTripsSheet> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  _SheetCloseButton(
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
+                  _SheetCloseButton(onTap: () => Navigator.of(context).pop()),
                 ],
               ),
             ),
@@ -189,13 +177,15 @@ class _FilterTripsSheetState extends State<FilterTripsSheet> {
                       label: 'Completed',
                       isSelected: _selectedStatus == TripStatus.completed,
                       onTap: () => setState(
-                          () => _selectedStatus = TripStatus.completed),
+                        () => _selectedStatus = TripStatus.completed,
+                      ),
                     ),
                     _RadioOptionTile(
                       label: 'Cancelled',
                       isSelected: _selectedStatus == TripStatus.cancelled,
                       onTap: () => setState(
-                          () => _selectedStatus = TripStatus.cancelled),
+                        () => _selectedStatus = TripStatus.cancelled,
+                      ),
                     ),
 
                     const Padding(
@@ -210,20 +200,22 @@ class _FilterTripsSheetState extends State<FilterTripsSheet> {
                       label: 'All Roles',
                       isSelected: _selectedRole == TripRoleFilter.allRoles,
                       onTap: () => setState(
-                          () => _selectedRole = TripRoleFilter.allRoles),
+                        () => _selectedRole = TripRoleFilter.allRoles,
+                      ),
                     ),
                     _RadioOptionTile(
                       label: 'Organized by Me',
-                      isSelected:
-                          _selectedRole == TripRoleFilter.organizedByMe,
+                      isSelected: _selectedRole == TripRoleFilter.organizedByMe,
                       onTap: () => setState(
-                          () => _selectedRole = TripRoleFilter.organizedByMe),
+                        () => _selectedRole = TripRoleFilter.organizedByMe,
+                      ),
                     ),
                     _RadioOptionTile(
                       label: 'Joined Trips',
                       isSelected: _selectedRole == TripRoleFilter.joinedTrips,
                       onTap: () => setState(
-                          () => _selectedRole = TripRoleFilter.joinedTrips),
+                        () => _selectedRole = TripRoleFilter.joinedTrips,
+                      ),
                     ),
 
                     const Padding(
@@ -238,15 +230,17 @@ class _FilterTripsSheetState extends State<FilterTripsSheet> {
                       label: 'Trip Date (Newest First)',
                       isSelected:
                           _selectedSort == TripSortOption.dateNewestFirst,
-                      onTap: () => setState(() =>
-                          _selectedSort = TripSortOption.dateNewestFirst),
+                      onTap: () => setState(
+                        () => _selectedSort = TripSortOption.dateNewestFirst,
+                      ),
                     ),
                     _RadioOptionTile(
                       label: 'Trip Date (Oldest First)',
                       isSelected:
                           _selectedSort == TripSortOption.dateOldestFirst,
-                      onTap: () => setState(() =>
-                          _selectedSort = TripSortOption.dateOldestFirst),
+                      onTap: () => setState(
+                        () => _selectedSort = TripSortOption.dateOldestFirst,
+                      ),
                     ),
                     _RadioOptionTile(
                       label: 'Trip Name (A–Z)',
@@ -381,10 +375,7 @@ class _RadioOptionTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.white,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.8,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.8),
               ),
               child: isSelected
                   ? Center(

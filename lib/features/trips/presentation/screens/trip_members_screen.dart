@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../components/molecules/app_empty_state.dart';
+import '../../../../components/atoms/app_filter_button.dart';
+import 'package:anotara/components/molecules/app_bottom_sheet.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_avatar.dart';
 import '../../../../components/atoms/app_icon.dart';
@@ -14,10 +17,7 @@ import '../widgets/trip_card_widgets.dart';
 class TripMembersScreen extends StatefulWidget {
   final TripDetailData trip;
 
-  const TripMembersScreen({
-    super.key,
-    required this.trip,
-  });
+  const TripMembersScreen({super.key, required this.trip});
 
   @override
   State<TripMembersScreen> createState() => _TripMembersScreenState();
@@ -29,6 +29,7 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
   void _openFilterSheet() {
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: kFilterSheetAnimation,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return Container(
@@ -98,8 +99,8 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
     final filteredMembers = _activeFilter == null
         ? widget.trip.memberResponses
         : widget.trip.memberResponses
-            .where((m) => m.status == _activeFilter)
-            .toList();
+              .where((m) => m.status == _activeFilter)
+              .toList();
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -115,10 +116,7 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
               decoration: BoxDecoration(
                 color: AppColors.primaryNavy,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
                 boxShadow: kTripHardShadow,
               ),
               child: Column(
@@ -261,7 +259,7 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
-                          Iconsax.setting_4,
+                          kFilterIcon,
                           color: AppColors.secondaryDark,
                           size: 15,
                         ),
@@ -285,22 +283,10 @@ class _TripMembersScreenState extends State<TripMembersScreen> {
 
             // Member Response Cards
             if (filteredMembers.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.secondaryDark,
-                    width: 1.6,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    'No members match this filter.',
-                    style: AppTypography.bodyMedium,
-                  ),
-                ),
+              const AppEmptyState(
+                icon: Iconsax.user_search5,
+                title: 'Nobody in this lane',
+                message: 'No members match this filter.',
               )
             else
               ...filteredMembers.map(
@@ -376,10 +362,7 @@ class _MemberResponseCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.secondaryDark,
-          width: 2.0,
-        ),
+        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
         boxShadow: kTripHardShadow,
       ),
       child: Row(

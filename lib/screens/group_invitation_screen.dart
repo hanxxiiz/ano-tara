@@ -7,6 +7,7 @@ import '../components/invitation_tile.dart';
 import '../components/organisms/app_top_bar.dart';
 import '../models/notification_models.dart';
 import '../theme/app_theme.dart';
+import '../core/theme/slide_page_route.dart';
 import 'invitation_result_screen.dart';
 
 /// Group Invitation detail screen matching the Figma design.
@@ -40,8 +41,8 @@ class GroupInvitationScreen extends StatelessWidget {
   void _handleRespond(BuildContext context, InvitationStatus decision) {
     onRespond?.call(decision);
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => InvitationResultScreen(
+      SlidePageRoute(
+        page: InvitationResultScreen(
           invitationType: InvitationType.group,
           accepted: decision == InvitationStatus.accepted,
           targetName: invitation.title,
@@ -61,7 +62,6 @@ class GroupInvitationScreen extends StatelessWidget {
         top: false,
         child: Column(
           children: [
-            Container(height: 1, color: darkNavy),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -249,36 +249,44 @@ class GroupInvitationScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
-
-                    // Action Buttons
-                    if (isPending) ...[
-                      AppButton(
-                        text: 'Accept Invitation',
-                        variant: AppButtonVariant.primaryNavy,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () =>
-                            _handleRespond(context, InvitationStatus.accepted),
-                      ),
-                      const SizedBox(height: 10),
-                      AppButton(
-                        text: 'Decline',
-                        variant: AppButtonVariant.secondary,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () =>
-                            _handleRespond(context, InvitationStatus.declined),
-                      ),
-                    ] else
-                      AppButton(
-                        text: 'Back to Invitations',
-                        variant: AppButtonVariant.primaryNavy,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
                   ],
                 ),
+              ),
+            ),
+            // Buttons sit at the bottom edge, outside the scrolling content.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isPending) ...[
+                    AppButton(
+                      text: 'Accept Invitation',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () =>
+                          _handleRespond(context, InvitationStatus.accepted),
+                    ),
+                    const SizedBox(height: 10),
+                    AppButton(
+                      text: 'Decline',
+                      variant: AppButtonVariant.secondary,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () =>
+                          _handleRespond(context, InvitationStatus.declined),
+                    ),
+                  ] else
+                    AppButton(
+                      text: 'Back to Invitations',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                ],
               ),
             ),
           ],
@@ -289,10 +297,7 @@ class GroupInvitationScreen extends StatelessWidget {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-  });
+  const _DetailRow({required this.label, required this.value});
 
   final String label;
   final String value;
