@@ -56,6 +56,8 @@ before(async () => {
   await db.exec('GRANT SELECT ON public.location_shares TO authenticated');
   await db.exec(await readFile(new URL('migrations/20261205000000_live_trip_map_api.sql', root), 'utf8'));
   await db.exec(await readFile(new URL('migrations/20261206000000_member_meeting_routes.sql', root), 'utf8'));
+  await db.exec(await readFile(new URL('migrations/20261206020000_route_to_member.sql', root), 'utf8'));
+  await db.exec(await readFile(new URL('migrations/20261206030000_current_place_directions.sql', root), 'utf8'));
 });
 
 beforeEach(async () => {
@@ -275,4 +277,47 @@ test('nonmembers cannot request member route contexts or access budget rows', as
   await assert.rejects(() => sql('SELECT * FROM public.trip_member_route_requests'), { code: '42501' });
   await asUser(outsider);
   await assert.rejects(() => call('anotara_get_member_meeting_route_context', [trip, member]), { code: '42501' });
+});
+
+test('route-to-member uses only consented locations and shares the viewer cooldown', async () => {
+  await asUser(member);
+  await call('anotara_set_location_consent', [trip, true]);
+  await call('anotara_publish_live_location', [trip, 11.2, 123.9, 10]);
+  await asUser();
+  const result = await call('anotara_claim_member_destination_route', [trip, member, 11.3, 123.95]);
+  assert.equal(result.member.user_id, member);
+  assert.equal(result.member.latitude, 11.2);
+  await assert.rejects(() => call('anotara_claim_member_destination_route', [trip, member, 11.3, 123.95]), { code: 'P0001' });
+  await asUser(member);
+  await call('anotara_set_location_consent', [trip, false]);
+  await asUser();
+  assert.equal((await call('anotara_get_member_destination_context', [trip, member])).member, null);
+  await asUser(outsider);
+  await assert.rejects(() => call('anotara_get_member_destination_context', [trip, member]), { code: '42501' });
+});
+
+test('member destinations reject self and invalid coordinates and disappear after expiry or trip completion', async () => {
+  await assert.rejects(() => call('anotara_get_member_destination_context', [trip, organizer]), { code: '22023' });
+  await assert.rejects(() => call('anotara_claim_member_destination_route', [trip, member, 91, 123]), { code: '22023' });
+  await asUser(member);
+  await call('anotara_set_location_consent', [trip, true]);
+  await call('anotara_publish_live_location', [trip, 11.2, 123.9, 10]);
+  await asUser();
+  await admin(`UPDATE public.location_shares SET expires_at=now()-interval '1 second' WHERE user_id='${member}'`);
+  assert.equal((await call('anotara_get_member_destination_context', [trip, member])).member, null);
+  await admin(`UPDATE public.trips SET status='completed' WHERE id='${trip}'`);
+  assert.equal((await call('anotara_get_member_destination_context', [trip, member])).member, null);
+});
+
+test('self directions resolve the meetup then the current scheduled place', async () => {
+  assert.equal((await call('anotara_get_place_route_context')).member.id, meeting);
+  await admin(`UPDATE public.itinerary_items SET ends_at=now()-interval '1 second' WHERE id='${meeting}';
+    UPDATE public.itinerary_items SET starts_at=now()-interval '1 second' WHERE id='${activity}';`);
+  const context = await call('anotara_claim_place_route', [trip, 11.3, 123.95, 10]);
+  assert.equal(context.map.phase, 'itinerary');
+  assert.equal(context.member.id, activity);
+  assert.equal(context.member.latitude, 11.2);
+  await assert.rejects(() => call('anotara_claim_place_route', [trip, 11.3, 123.95, 10]), { code: 'P0001' });
+  await admin(`UPDATE public.trips SET status='completed' WHERE id='${trip}'`);
+  assert.equal((await call('anotara_get_place_route_context')).member, null);
 });
