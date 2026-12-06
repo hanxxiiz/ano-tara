@@ -58,7 +58,16 @@ export function buildResearchPlan(context, dayPlans, overrides = {}, { round = 0
   const mealCount = days.reduce((sum, day) => sum + day.meals.filter((meal) => meal.needsCandidates).length, 0);
   const restaurantTarget = Math.min(limits.maxCandidates, limits.maxRestaurants, Math.max(0, ...days.map((day) => day.meals.filter((meal) => meal.needsCandidates).length)) * limits.alternativesMultiplier);
   const activityTarget = Math.min(limits.maxCandidates, limits.maxActivities, activityCount * limits.alternativesMultiplier);
-  const budget = { planningTarget: group.budget.planningTarget, participantMinimum: group.budget.participantMinimum, source: group.budget.source, scope: group.budget.scope };
+  // Project only group bounds; keep individual range counts server-side.
+  const preferredMinimum = group.budget.participantRanges.length
+    ? Math.max(...group.budget.participantRanges.map((range) => range.min)) : null;
+  const budget = {
+    planningTarget: group.budget.planningTarget,
+    participantMinimum: group.budget.participantMinimum,
+    preferredMinimum,
+    preferredRangesOverlap: preferredMinimum === null ? null : preferredMinimum <= group.budget.participantMinimum,
+    source: group.budget.source, scope: group.budget.scope,
+  };
   const affordability = budget.planningTarget === null ? 'prices fees and affordability' : 'budget friendly prices fees';
   const pace = ['relaxed', 'balanced', 'packed'].includes(group.pace.chosen) ? group.pace.chosen : 'balanced';
   // Reserve a query for minority interests, rather than spending every query on

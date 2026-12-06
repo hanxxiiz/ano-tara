@@ -56,9 +56,9 @@ function fixture() {
     group_members: ['one', 'empty', 'missing', 'declined', 'inactive-trip'].map((user_id) => ({ group_id: 'group', user_id, status: 'active' }))
       .concat([{ group_id: 'group', user_id: 'inactive-group', status: 'left' }]),
     member_preferences: [
-      { user_id: 'one', preferred_activities: [' hiking ', 'HIKING'], dietary_preferences: ['vegan'], allergies: ['peanuts'], budget_preference: 2000, travel_pace: 'relaxed', email: 'private@example.test' },
-      { user_id: 'empty', preferred_activities: [], dietary_preferences: null, allergies: [], budget_preference: null, travel_pace: null },
-      ...['declined', 'inactive-trip', 'inactive-group', 'unrelated'].map((user_id) => ({ user_id, preferred_activities: ['Must not appear'], budget_preference: 0, travel_pace: 'packed' })),
+      { user_id: 'one', preferred_activities: [' hiking ', 'HIKING'], dietary_preferences: ['vegan'], allergies: ['peanuts'], budget_min: 500, budget_max: 2000, travel_pace: 'relaxed', email: 'private@example.test' },
+      { user_id: 'empty', preferred_activities: [], dietary_preferences: null, allergies: [], budget_min: null, budget_max: null, travel_pace: null },
+      ...['declined', 'inactive-trip', 'inactive-group', 'unrelated'].map((user_id) => ({ user_id, preferred_activities: ['Must not appear'], budget_min: 0, budget_max: 0, travel_pace: 'packed' })),
     ],
     itinerary_items: [],
   };
@@ -74,9 +74,10 @@ test('only eligible Going group members contribute; missing rows differ from emp
   assert.equal(result.groupProfile.pace.chosen, 'relaxed');
   assert.equal(result.groupProfile.budget.planningTarget, 8000);
   assert.equal(result.groupProfile.budget.participantMinimum, 2000);
+  assert.deepEqual(result.groupProfile.budget.participantRanges, [{ min: 500, max: 2000, count: 1 }]);
   assert.equal(result.missingPreferences, 1);
   assert.deepEqual(queries.find((query) => query.table === 'member_preferences').filters, [['user_id', ['one', 'empty', 'missing'], 'in']]);
-  assert.equal(queries.find((query) => query.table === 'member_preferences').columns, 'preferred_activities,dietary_preferences,allergies,budget_preference,travel_pace');
+  assert.equal(queries.find((query) => query.table === 'member_preferences').columns, 'preferred_activities,dietary_preferences,allergies,budget_min,budget_max,travel_pace');
   // The legacy context shape remains compatible; the active pipeline does not send it.
   assert.deepEqual(result.preferences, { activities: [' hiking ', 'HIKING'], dietaryPreferences: ['vegan'], allergies: ['peanuts'], travelPaces: ['relaxed'], lowestBudget: 2000 });
   assert.ok(!JSON.stringify(result.groupProfile).includes('private@example.test'));
