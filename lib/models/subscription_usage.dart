@@ -16,7 +16,8 @@ class QuotaUsage {
     return (used / limit!).clamp(0, 1).toDouble();
   }
 
-  String get label => limit == null ? '$used used' : '$used of $limit';
+  /// "1 / 1" style count. Unlimited shows as "4 / ∞".
+  String get label => '$used / ${limit ?? '∞'}';
 
   factory QuotaUsage.fromMap(Map<String, dynamic>? map) => QuotaUsage(
     used: _toInt(map?['used']) ?? 0,
@@ -62,6 +63,11 @@ class SubscriptionUsage {
   final List<GroupMemberUsage> groupMembers;
 
   bool get isFree => planId == 'free';
+
+  /// Only organizers see billing (upgrade card, Choose a Plan, payments).
+  /// A group's creator is its organizer, and [groupMembers] lists the
+  /// groups this user created, so any entry means "organizer".
+  bool get canManageBilling => groupMembers.isNotEmpty;
 
   factory SubscriptionUsage.fromMap(Map<String, dynamic> map) {
     final ai = _asMap(map['ai_generations']);

@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/subscription_plan.dart';
 import '../models/subscription_usage.dart';
 
 /// Thrown when the database refuses an action because a plan limit is reached.
@@ -45,5 +46,19 @@ class SubscriptionService {
   Future<SubscriptionUsage> fetchUsage() async {
     final result = await _client.rpc('anotara_get_subscription_usage');
     return SubscriptionUsage.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
+  /// The active plans (Free, Trip Pass, Plus) with prices and limits.
+  Future<List<SubscriptionPlan>> fetchPlans() async {
+    final rows = await _client
+        .from('subscription_plans')
+        .select(
+          'id,name,monthly_price,trip_pass_price,max_groups,'
+          'max_members_per_group,max_active_trips,ai_generations_per_month',
+        )
+        .eq('is_active', true);
+    return SubscriptionPlan.sorted([
+      for (final row in rows) SubscriptionPlan.fromMap(row),
+    ]);
   }
 }

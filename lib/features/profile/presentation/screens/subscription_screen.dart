@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../../../models/subscription_plan.dart';
 import '../../../../models/subscription_usage.dart';
 import '../../../../services/subscription_service.dart';
-import '../../data/profile_repository.dart';
-import '../widgets/profile_widgets.dart';
+import '../../../subscription/presentation/screens/choose_plan_screen.dart';
+import '../../../subscription/presentation/widgets/subscription_widgets.dart';
 
-/// Manage Subscription: current plan plus how much of each plan limit is used.
+/// Figma 01 - Manage Subscription.
 ///
-/// Usage comes from the `anotara_get_subscription_usage` database function.
-/// The limits themselves are enforced by the database, so this screen only
-/// displays them. Billing / plan changes are not implemented yet.
+/// Shows the current plan, its expiry date (paid plans), how much of each
+/// limit is used ("1 / 1"), and, for organizers only, the upgrade card.
+/// The limits themselves are enforced by the database.
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({super.key, this.service});
 
@@ -22,12 +24,30 @@ class SubscriptionScreen extends StatefulWidget {
   State<SubscriptionScreen> createState() => _SubscriptionScreenState();
 }
 
-class _SubscriptionScreenState extends State<SubscriptionScreen> {
-  late Future<SubscriptionUsage?> _usage = _load();
+class _SubscriptionData {
+  const _SubscriptionData(this.usage, this.plans);
 
-  Future<SubscriptionUsage?> _load() async {
+  final SubscriptionUsage usage;
+  final List<SubscriptionPlan> plans;
+}
+
+class _SubscriptionScreenState extends State<SubscriptionScreen> {
+  late final SubscriptionService _service =
+      widget.service ?? SubscriptionService();
+  late Future<_SubscriptionData?> _data = _load();
+
+  Future<_SubscriptionData?> _load() async {
     try {
-      return await (widget.service ?? SubscriptionService()).fetchUsage();
+      final usage = await _service.fetchUsage();
+      List<SubscriptionPlan> plans;
+      try {
+        plans = await _service.fetchPlans();
+        if (plans.isEmpty) plans = SubscriptionPlan.fallbackCatalog;
+      } catch (e) {
+        debugPrint('Plan list unavailable, using built-in catalog: $e');
+        plans = SubscriptionPlan.fallbackCatalog;
+      }
+      return _SubscriptionData(usage, plans);
     } catch (e) {
       debugPrint('Subscription usage unavailable: $e');
       return null;
@@ -36,48 +56,57 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Future<void> _refresh() async {
     final next = _load();
-    setState(() => _usage = next);
+    setState(() {
+      _data = next;
+    });
     await next;
+  }
+
+  Future<void> _openPlans(_SubscriptionData data) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChoosePlanScreen(
+          plans: data.plans,
+          currentPlanId: data.usage.planId,
+        ),
+      ),
+    );
+    // The plan may have changed after a payment.
+    if (mounted) await _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    final summary = ProfileRepository.instance.summary;
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: const AppTopBar(title: 'Manage Subscription'),
-      body: FutureBuilder<SubscriptionUsage?>(
-        future: _usage,
+      body: FutureBuilder<_SubscriptionData?>(
+        future: _data,
         builder: (context, snapshot) {
-          final usage = snapshot.data;
           final loading = snapshot.connectionState != ConnectionState.done;
+          final data = snapshot.data;
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(15, 16, 15, 32),
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
               children: [
-                const ProfileSectionTitle('Current Plan'),
-                const SizedBox(height: 14),
-                CurrentPlanCard(
-                  summary: usage == null ? summary : _withPlan(summary, usage),
-                ),
-                const SizedBox(height: 24),
                 if (loading)
-                  const Center(child: CircularProgressIndicator())
-                else if (usage == null)
-                  Text(
-                    'Usage is unavailable right now. Pull down to try again.',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.bodyMedium,
+                  const Padding(
+                    padding: EdgeInsets.only(top: 80),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (data == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 80),
+                    child: Text(
+                      'Usage is unavailable right now. Pull down to try again.',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyMedium,
+                    ),
                   )
                 else
-                  _UsageSection(usage: usage),
-                const SizedBox(height: 24),
-                Text(
-                  'Plan changes and billing will be available here soon.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodyMedium,
-                ),
+                  ..._content(data),
               ],
             ),
           );
@@ -86,147 +115,55 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
   }
 
-  ProfileSummary _withPlan(ProfileSummary s, SubscriptionUsage usage) {
-    return ProfileSummary(
-      fullName: s.fullName,
-      username: s.username,
-      avatarUrl: s.avatarUrl,
-      trips: s.trips,
-      groups: s.groups,
-      activeTrips: s.activeTrips,
-      planName: '${usage.planName} Plan',
-      planExpires: usage.periodEnd == null ? 'Never' : _date(usage.periodEnd!),
-    );
-  }
-}
+  List<Widget> _content(_SubscriptionData data) {
+    final usage = data.usage;
+    final plan = SubscriptionPlan.find(data.plans, usage.planId);
+    final aiSubtitle = plan.isTripPass
+        ? 'AI-generated itineraries this pass'
+        : 'AI-generated itineraries this month';
 
-class _UsageSection extends StatelessWidget {
-  const _UsageSection({required this.usage});
-
-  final SubscriptionUsage usage;
-
-  @override
-  Widget build(BuildContext context) {
-    final memberLimit = usage.membersPerGroupLimit;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const ProfileSectionTitle('Plan Usage'),
-        const SizedBox(height: 14),
-        _UsageMeter(
-          key: const ValueKey('usage-groups'),
-          title: 'Active groups',
-          quota: usage.groups,
-        ),
-        _UsageMeter(
-          key: const ValueKey('usage-trips'),
-          title: 'Active trips',
-          quota: usage.activeTrips,
-        ),
-        _UsageMeter(
-          key: const ValueKey('usage-ai'),
-          title: 'AI itinerary generations',
-          quota: usage.aiGenerations,
-          footnote: usage.aiResetsAt == null
-              ? null
-              : 'Resets on ${_date(usage.aiResetsAt!)}',
-        ),
-        const SizedBox(height: 8),
-        Text(
-          memberLimit == null
-              ? 'Members per group: unlimited'
-              : 'Members per group: up to $memberLimit',
-          style: AppTypography.titleMedium.copyWith(color: AppColors.black),
-        ),
-        const SizedBox(height: 10),
-        if (usage.groupMembers.isEmpty)
-          Text(
-            'You do not own any groups yet.',
-            style: AppTypography.bodySmall.copyWith(color: AppColors.carla),
-          )
-        else
-          for (final g in usage.groupMembers)
-            _UsageMeter(title: g.groupName, quota: g.members, compact: true),
+    return [
+      const SubscriptionSectionLabel('Your current plan'),
+      PlanCard(plan: plan, badge: 'Active'),
+      if (plan.isPaid && usage.periodEnd != null) ...[
+        const SizedBox(height: 22),
+        const SubscriptionSectionLabel('Plan expiration'),
+        AccessUntilCard(planName: plan.name, until: usage.periodEnd!),
       ],
-    );
-  }
-}
-
-class _UsageMeter extends StatelessWidget {
-  const _UsageMeter({
-    super.key,
-    required this.title,
-    required this.quota,
-    this.footnote,
-    this.compact = false,
-  });
-
-  final String title;
-  final QuotaUsage quota;
-  final String? footnote;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = quota.isAtLimit ? AppColors.primaryOrange : AppColors.primaryNavy;
-    return Padding(
-      padding: EdgeInsets.only(bottom: compact ? 10 : 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: (compact
-                          ? AppTypography.bodyMedium
-                          : AppTypography.titleMedium)
-                      .copyWith(color: AppColors.black),
-                ),
-              ),
-              Text(
-                quota.label,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: quota.fraction,
-              minHeight: compact ? 6 : 8,
-              backgroundColor: AppColors.surfaceMuted,
-              valueColor: AlwaysStoppedAnimation(color),
-            ),
-          ),
-          if (quota.isAtLimit) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Limit reached. Upgrade to add more.',
-              style: AppTypography.caption.copyWith(color: AppColors.primaryOrange),
-            ),
-          ],
-          if (footnote != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              footnote!,
-              style: AppTypography.caption.copyWith(color: AppColors.carla),
-            ),
-          ],
-        ],
+      const SizedBox(height: 22),
+      const SubscriptionSectionLabel('Your usage'),
+      UsageTile(
+        key: const ValueKey('usage-groups'),
+        icon: Iconsax.people5,
+        iconBackground: AppColors.primaryOrange,
+        title: 'Active groups',
+        subtitle: "Groups you've created",
+        quota: usage.groups,
       ),
-    );
+      const SizedBox(height: 12),
+      UsageTile(
+        key: const ValueKey('usage-trips'),
+        icon: Iconsax.routing5,
+        iconBackground: AppColors.semanticYellow,
+        iconColor: AppColors.secondaryDark,
+        title: 'Active Trips',
+        subtitle: "Trips you're currently planning",
+        quota: usage.activeTrips,
+      ),
+      const SizedBox(height: 12),
+      UsageTile(
+        key: const ValueKey('usage-ai'),
+        icon: Iconsax.magicpen5,
+        iconBackground: AppColors.primaryNavy,
+        title: 'AI Itineraries',
+        subtitle: aiSubtitle,
+        quota: usage.aiGenerations,
+      ),
+      // Members (users who organize no group) never see billing.
+      if (usage.canManageBilling) ...[
+        const SizedBox(height: 24),
+        UpgradeCard(onPressed: () => _openPlans(data)),
+      ],
+    ];
   }
 }
-
-const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-String _date(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
