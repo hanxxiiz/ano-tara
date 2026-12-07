@@ -326,8 +326,10 @@ class ItineraryEntryCard extends StatelessWidget {
               children: [
                 Container(
                   constraints: const BoxConstraints(minWidth: 86),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: kItineraryMutedBlue,
                     borderRadius: BorderRadius.circular(8.5),

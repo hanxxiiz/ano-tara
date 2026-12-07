@@ -249,6 +249,9 @@ class UserProfile {
   ];
 }
 
+/// Longest group description allowed when creating or editing a group.
+const int kGroupDescriptionMaxLength = 200;
+
 class GroupDetails {
   final String id;
   final String name;
@@ -598,6 +601,9 @@ class GroupSummary {
   final DateTime createdAt;
   final String? avatarUrl;
 
+  /// Group photo, if one was uploaded.
+  final String? photoUrl;
+
   const GroupSummary({
     required this.id,
     required this.name,
@@ -608,6 +614,7 @@ class GroupSummary {
     required this.createdAt,
     this.nextTripTitle,
     this.avatarUrl,
+    this.photoUrl,
   });
 
   factory GroupSummary.fromDetails(

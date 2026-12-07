@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../components/atoms/app_filter_button.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../components/molecules/trip_participant_card.dart';
 import '../components/organisms/nudge_members_sheet.dart';
@@ -6,6 +8,7 @@ import '../components/organisms/remove_participant_sheet.dart';
 import '../components/organisms/response_filter_sheet.dart';
 import '../components/organisms/trip_members_summary_card.dart';
 import '../core/constants/app_colors.dart';
+import '../core/constants/app_typography.dart';
 import '../models/trip_participant.dart';
 import '../theme/app_theme.dart' show AppFonts;
 
@@ -44,17 +47,15 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
     );
   }
 
-  int get _goingCount => _participants
-      .where((p) => p.status == TripResponseStatus.going)
-      .length;
+  int get _goingCount =>
+      _participants.where((p) => p.status == TripResponseStatus.going).length;
 
   int get _notGoingCount => _participants
       .where((p) => p.status == TripResponseStatus.notGoing)
       .length;
 
-  int get _pendingCount => _participants
-      .where((p) => p.status == TripResponseStatus.pending)
-      .length;
+  int get _pendingCount =>
+      _participants.where((p) => p.status == TripResponseStatus.pending).length;
 
   int get _respondedCount => _goingCount + _notGoingCount;
 
@@ -62,9 +63,8 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
       .where((p) => p.status == TripResponseStatus.pending)
       .toList();
 
-  List<TripParticipant> get _filteredParticipants => _participants
-      .where((p) => _activeFilter.matches(p.status))
-      .toList();
+  List<TripParticipant> get _filteredParticipants =>
+      _participants.where((p) => _activeFilter.matches(p.status)).toList();
 
   Future<void> _openFilterSheet() async {
     final selected = await showResponseFilterSheet(
@@ -111,12 +111,7 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
       _participants.removeWhere((p) => p.id == participant.id);
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${participant.name} removed from the trip'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showAppToast(context, '${participant.name} removed from the trip');
   }
 
   @override
@@ -126,7 +121,7 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(57),
+        preferredSize: const Size.fromHeight(57.5),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -146,20 +141,15 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
                   size: 24,
                 ),
               ),
-              title: const Text(
+              title: Text(
                 'View Trip Members',
-                style: TextStyle(
-                  fontFamily: AppFonts.urbanist,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.secondaryDark,
-                ),
+                style: AppTypography.topBarTitle,
               ),
             ),
             const Divider(
-              height: 1,
-              thickness: 1.2,
-              color: AppColors.secondaryDark,
+              height: AppTypography.topBarDividerThickness,
+              thickness: AppTypography.topBarDividerThickness,
+              color: AppTypography.topBarDividerColor,
             ),
           ],
         ),
@@ -207,9 +197,8 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
               _EmptyResponsesCard(
                 filter: _activeFilter,
                 onResetFilter: _activeFilter != TripResponseFilter.all
-                    ? () => setState(
-                          () => _activeFilter = TripResponseFilter.all,
-                        )
+                    ? () =>
+                          setState(() => _activeFilter = TripResponseFilter.all)
                     : null,
               )
             else
@@ -251,16 +240,13 @@ class _FilterTriggerButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.secondaryLight,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: AppColors.secondaryDark,
-            width: 1.6,
-          ),
+          border: Border.all(color: AppColors.secondaryDark, width: 1.6),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
-              Icons.tune_rounded,
+              kFilterIcon,
               size: 16,
               color: AppColors.secondaryDark,
             ),
@@ -296,10 +282,7 @@ class _EmptyResponsesCard extends StatelessWidget {
   final TripResponseFilter filter;
   final VoidCallback? onResetFilter;
 
-  const _EmptyResponsesCard({
-    required this.filter,
-    this.onResetFilter,
-  });
+  const _EmptyResponsesCard({required this.filter, this.onResetFilter});
 
   @override
   Widget build(BuildContext context) {

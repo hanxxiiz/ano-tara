@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/organisms/app_top_bar.dart';
@@ -8,15 +9,6 @@ import '../../data/profile_repository.dart';
 import '../widgets/preference_category.dart';
 
 const preferencePagePadding = EdgeInsets.fromLTRB(26, 24, 26, 32);
-
-/// Divider under the top bar, as in the Figma screens.
-class PreferenceBarDivider extends StatelessWidget {
-  const PreferenceBarDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const Divider(height: 1, thickness: 1, color: AppColors.secondaryDark);
-}
 
 /// Save Changes + Cancel pair at the bottom of every edit screen.
 class PreferenceEditActions extends StatelessWidget {
@@ -89,7 +81,6 @@ class PreferenceViewScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
-          const PreferenceBarDivider(),
           Expanded(
             child: ValueListenableBuilder<MemberPreferences>(
               valueListenable: _repo.preferences,
@@ -166,14 +157,11 @@ class _PreferenceEditScreenState extends State<PreferenceEditScreen> {
       _category.write(_repo.preferences.value, values),
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          synced
-              ? '${_category.title} updated.'
-              : '${_category.title} saved on this device.',
-        ),
-      ),
+    showAppToast(
+      context,
+      synced
+          ? '${_category.title} updated.'
+          : '${_category.title} saved on this device.',
     );
     Navigator.of(context).pop(true);
   }
@@ -186,7 +174,6 @@ class _PreferenceEditScreenState extends State<PreferenceEditScreen> {
       appBar: AppTopBar(title: _category.editTitle),
       body: Column(
         children: [
-          const PreferenceBarDivider(),
           Expanded(
             child: ListView(
               padding: preferencePagePadding,

@@ -184,10 +184,6 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                 title: done ? 'Trip Created' : 'Plan a Trip',
                 onBackPressed: _back,
               ),
-              const ColoredBox(
-                color: AppColors.secondaryDark,
-                child: SizedBox(height: 1, width: double.infinity),
-              ),
             ],
           ),
         ),
@@ -207,7 +203,8 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   List<Widget> _buildEssentials() => [
     const _StepHeading(
       title: 'Set up your trip essentials',
-      subtitle: 'Give your trip a name and fill in a few details. '
+      subtitle:
+          'Give your trip a name and fill in a few details. '
           'You can change them later.',
     ),
     const SizedBox(height: 26),

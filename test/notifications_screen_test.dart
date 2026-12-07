@@ -1,6 +1,5 @@
 import 'package:anotara/components/invitation_filter.dart';
 import 'package:anotara/components/invitation_tile.dart';
-import 'package:anotara/components/mark_all_as_read.dart';
 import 'package:anotara/components/notification_tile.dart';
 import 'package:anotara/components/organisms/app_top_bar.dart';
 import 'package:anotara/screens/group_invitation_screen.dart';
@@ -28,7 +27,7 @@ void main() {
 
   group('NotificationsScreen Activity Tab tests', () {
     testWidgets(
-      'Renders TopBar, SegmentedTabs, Mark all as read, Filter, and unread dot',
+      'Renders TopBar, SegmentedTabs, Filter, and unread dot',
       (WidgetTester tester) async {
         setPhoneViewport(tester);
 
@@ -40,8 +39,7 @@ void main() {
         expect(find.text('Activity'), findsOneWidget);
         expect(find.text('Invitations'), findsOneWidget);
 
-        expect(find.byType(MarkAllAsRead), findsOneWidget);
-        expect(find.text('Mark all as read'), findsOneWidget);
+        expect(find.text('Mark all as read'), findsNothing);
         expect(find.byKey(const Key('activity_filter')), findsOneWidget);
         expect(find.text('Filter'), findsOneWidget);
 
@@ -95,8 +93,11 @@ void main() {
 
         expect(find.byType(NotificationTile), findsNWidgets(2));
 
-        // Tap Mark all as read -> unread dot disappears
-        await tester.tap(find.byType(MarkAllAsRead));
+        // Opening an unread notification marks it read for good.
+        await tester.tap(find.text('New expense added'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('unread_dot')), findsNothing);
+        await tester.tap(find.text('New expense added'));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('unread_dot')), findsNothing);
       },
@@ -257,7 +258,7 @@ void main() {
 
         expect(find.byType(InvitationResultScreen), findsOneWidget);
         expect(find.text('Trip Invitation Accepted'), findsOneWidget);
-        expect(find.text('View Group'), findsOneWidget);
+        expect(find.text('View Trip'), findsOneWidget);
       },
     );
 
@@ -289,34 +290,6 @@ void main() {
   });
 
   group('Component Unit & Widget Tests', () {
-    testWidgets('MarkAllAsRead responds to tap and displays checkmark', (
-      WidgetTester tester,
-    ) async {
-      bool checkedVal = false;
-      await tester.pumpWidget(
-        buildTestableScreen(
-          Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) => MarkAllAsRead(
-                checked: checkedVal,
-                onChanged: (val) => setState(() => checkedVal = val),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Mark all as read'), findsOneWidget);
-      expect(find.byIcon(Icons.check_rounded), findsNothing);
-
-      await tester.tap(find.byType(MarkAllAsRead));
-      await tester.pumpAndSettle();
-
-      expect(checkedVal, isTrue);
-      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    });
-
     testWidgets('InvitationFilter displays Filter label and triggers onTap', (
       WidgetTester tester,
     ) async {

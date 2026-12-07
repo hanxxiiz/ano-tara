@@ -1,0 +1,10 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Ano Tara (local TomTom key)",
+      "request": "launch",
+      "type": "dart"
+    }
+  ]
+}

@@ -7,6 +7,9 @@ import '../components/invitation_tile.dart';
 import '../components/organisms/app_top_bar.dart';
 import '../models/notification_models.dart';
 import '../theme/app_theme.dart';
+import '../components/molecules/app_toast.dart';
+import '../core/theme/slide_page_route.dart';
+import '../features/trips/presentation/screens/trip_overview_screen.dart';
 import 'invitation_result_screen.dart';
 
 /// Trip Invitation detail screen matching the Figma design.
@@ -40,14 +43,35 @@ class TripInvitationScreen extends StatelessWidget {
   void _handleRespond(BuildContext context, InvitationStatus decision) {
     onRespond?.call(decision);
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => InvitationResultScreen(
+      SlidePageRoute(
+        page: InvitationResultScreen(
           invitationType: InvitationType.trip,
           accepted: decision == InvitationStatus.accepted,
           targetName: invitation.title,
+          onPrimaryAction: decision == InvitationStatus.accepted
+              ? () => _openTrip(context, replace: true)
+              : null,
         ),
       ),
     );
+  }
+
+  /// Opens the trip this invitation is for.
+  void _openTrip(BuildContext context, {bool replace = false}) {
+    final tripId = invitation.tripId;
+    if (tripId == null) {
+      showAppToast(
+        context,
+        "This trip isn't available yet.",
+        type: AppToastType.error,
+      );
+      return;
+    }
+    final route = SlidePageRoute<void>(
+      page: TripOverviewScreen(tripId: tripId),
+    );
+    final navigator = Navigator.of(context);
+    replace ? navigator.pushReplacement(route) : navigator.push(route);
   }
 
   @override
@@ -61,7 +85,6 @@ class TripInvitationScreen extends StatelessWidget {
         top: false,
         child: Column(
           children: [
-            Container(height: 1, color: darkNavy),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -253,37 +276,61 @@ class TripInvitationScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
-
-                    // Action Buttons
-                    if (isPending) ...[
-                      AppButton(
-                        text: 'Accept Invitation',
-                        variant: AppButtonVariant.primaryNavy,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () =>
-                            _handleRespond(context, InvitationStatus.accepted),
-                      ),
-                      const SizedBox(height: 10),
-                      AppButton(
-                        text: 'Decline',
-                        variant: AppButtonVariant.secondary,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () =>
-                            _handleRespond(context, InvitationStatus.declined),
-                      ),
-                    ] else
-                      AppButton(
-                        text: 'Back to Invitations',
-                        variant: AppButtonVariant.primaryNavy,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
                   ],
                 ),
+              ),
+            ),
+            // Buttons sit at the bottom edge, outside the scrolling content.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isPending) ...[
+                    AppButton(
+                      text: 'Accept Invitation',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () =>
+                          _handleRespond(context, InvitationStatus.accepted),
+                    ),
+                    const SizedBox(height: 10),
+                    AppButton(
+                      text: 'Decline',
+                      variant: AppButtonVariant.secondary,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () =>
+                          _handleRespond(context, InvitationStatus.declined),
+                    ),
+                  ] else if (invitation.status ==
+                      InvitationStatus.accepted) ...[
+                    AppButton(
+                      text: 'View Trip',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () => _openTrip(context),
+                    ),
+                    const SizedBox(height: 10),
+                    AppButton(
+                      text: 'Back to Invitations',
+                      variant: AppButtonVariant.secondary,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ] else
+                    AppButton(
+                      text: 'Back to Invitations',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                ],
               ),
             ),
           ],
@@ -294,10 +341,7 @@ class TripInvitationScreen extends StatelessWidget {
 }
 
 class _TripDetailRow extends StatelessWidget {
-  const _TripDetailRow({
-    required this.label,
-    required this.value,
-  });
+  const _TripDetailRow({required this.label, required this.value});
 
   final String label;
   final String value;

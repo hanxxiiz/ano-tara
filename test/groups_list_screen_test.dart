@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax/iconsax.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:anotara/app_routes.dart';
 import 'package:anotara/components/organisms/app_bottom_navigation.dart';
@@ -15,6 +19,29 @@ import 'package:anotara/features/group_chat/presentation/screens/messages_list_s
 import 'package:anotara/theme/app_theme.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'https://example.test',
+      publishableKey: 'test-key',
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+      ),
+      httpClient: MockClient(
+        (request) async => http.Response(
+          '[]',
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
+    );
+  });
+  tearDownAll(() => Supabase.instance.dispose());
+
   final navigationSources = <String, Widget>{
     'Groups': const GroupsListScreen(),
     'Group details': GroupDetailsScreen(
@@ -209,9 +236,14 @@ void main() {
     await enterCode(tester, 'tr!p');
 
     // Lowercase is upper-cased and symbols are dropped.
-    expect(find.text('T'), findsOneWidget);
-    expect(find.text('R'), findsOneWidget);
-    expect(find.text('P'), findsOneWidget);
+    // Group cards also show initials, so only look inside the code sheet.
+    Finder inSheet(String text) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(text),
+    );
+    expect(inSheet('T'), findsOneWidget);
+    expect(inSheet('R'), findsOneWidget);
+    expect(inSheet('P'), findsOneWidget);
     await tester.tap(find.text('Join Group'));
     await tester.pumpAndSettle();
     expect(find.text('Join a Group'), findsOneWidget);
@@ -295,7 +327,7 @@ void main() {
   testWidgets('tapping a group card opens its details', (tester) async {
     await pumpList(tester);
 
-    await tapVisible(tester, find.bySemanticsLabel('Blackpink, Member'));
+    await tapVisible(tester, find.bySemanticsLabel('Blackpink'));
     expect(find.byType(GroupDetailsScreen), findsOneWidget);
     expect(find.text('Blackpink'), findsWidgets);
   });
@@ -323,21 +355,23 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    // Step 2: pick people from the Invite Members sheet.
+    // Step 2: search results show on the screen, no modal.
     expect(find.text("Who's in your travel crew?"), findsOneWidget);
     expect(find.text('2/3'), findsOneWidget);
     expect(find.text('0 people selected'), findsOneWidget);
+    expect(find.text('Your crew is waiting'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Search people to invite'));
-    await tester.pumpAndSettle();
-    expect(find.text('Invite Members'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Select Jane Doe'));
-    await tester.pump();
-    await tester.tap(find.text('Add'));
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search username or email...'),
+      'jane',
+    );
     await tester.pumpAndSettle();
     expect(find.text('Invite Members'), findsNothing);
+    expect(find.text('1 result'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Select Jane Doe'));
+    await tester.pumpAndSettle();
     expect(find.text('1 person selected'), findsOneWidget);
-    expect(find.text('Jane Doe'), findsOneWidget);
+    expect(find.bySemanticsLabel('Deselect Jane Doe'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();

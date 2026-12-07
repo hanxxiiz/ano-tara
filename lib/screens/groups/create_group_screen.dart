@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/atoms/app_input_field.dart';
+import '../../components/molecules/app_empty_state.dart';
 import '../../components/organisms/app_top_bar.dart';
 import '../../components/organisms/group_member_card.dart';
 import '../../core/constants/app_colors.dart';
@@ -12,10 +16,11 @@ import '../../models/group_models.dart';
 import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../../features/groups/presentation/widgets/data/group_avatar_picker.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import 'group_sheets.dart';
 
 /// 3-step Create Group flow: details, invite members, review, then the
-/// "Your group is ready!" screen. Pops with the new [GroupDetails] from
+/// "Your group is ready!" screen. Pops with the new group ID from
 /// View Group, or null if the user backs out before creating it.
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key, this.repository});
@@ -32,6 +37,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   int _step = 0;
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _searchController = TextEditingController();
+  String _query = '';
+  Timer? _searchDebounce;
+  int _searchGeneration = 0;
+  bool _searching = false;
+  String? _searchError;
+  List<UserProfile> _searchResults = [];
   String? _nameError;
   List<UserProfile> _invited = [];
   AvatarImage? _avatar;
@@ -66,13 +78,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
+    _searchController.dispose();
+    _searchDebounce?.cancel();
     super.dispose();
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppToast(context, message);
   }
 
   void _back() {
@@ -98,14 +110,45 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     _goTo(1);
   }
 
-  Future<void> _searchPeople() async {
-    final people = await showInviteMembersSheet(
-      context,
-      excludeIds: {GroupMember.me.id, for (final p in _invited) p.id},
-      repository: _repo,
-    );
-    if (!mounted || people == null || people.isEmpty) return;
-    setState(() => _invited = [..._invited, ...people]);
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    final query = value.trim();
+    final generation = ++_searchGeneration;
+    setState(() {
+      _query = query;
+      _searching = query.isNotEmpty;
+      _searchError = null;
+      _searchResults = [];
+    });
+    if (query.isEmpty) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final rows = await _repo.findInvitableUsers(null, query);
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() {
+          _searchResults = rows.map(userProfileFromRow).toList();
+          _searching = false;
+        });
+      } on GroupException catch (error) {
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() {
+          _searchError = error.message;
+          _searching = false;
+        });
+      }
+    });
+  }
+
+  /// Adds [person] to the crew, or removes them if already added.
+  void _toggleInvite(UserProfile person) {
+    setState(() {
+      _invited = _invited.any((p) => p.id == person.id)
+          ? [
+              for (final p in _invited)
+                if (p.id != person.id) p,
+            ]
+          : [..._invited, person];
+    });
   }
 
   Future<void> _create() async {
@@ -163,10 +206,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                 title: 'Create Group',
                 showBackButton: !done,
                 onBackPressed: _back,
-              ),
-              const ColoredBox(
-                color: AppColors.secondaryDark,
-                child: SizedBox(height: 1, width: double.infinity),
               ),
             ],
           ),
@@ -312,7 +351,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         controller: _descriptionController,
         borderRadius: 15,
         minLines: 3,
-        maxLines: 4,
+        // Grows with the text instead of scrolling inside the box.
+        maxLines: null,
+        maxLength: kGroupDescriptionMaxLength,
         keyboardType: TextInputType.multiline,
       ),
     ];
@@ -323,6 +364,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   // ---------------------------------------------------------------------------
 
   List<Widget> _buildInviteStep() {
+    final searching = _query.trim().isNotEmpty;
     return [
       const _StepHeading(
         title: "Who's in your travel crew?",
@@ -331,25 +373,20 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             'invite.',
       ),
       const SizedBox(height: 24),
-      Semantics(
-        button: true,
-        container: true,
-        label: 'Search people to invite',
-        excludeSemantics: true,
-        onTap: _searchPeople,
-        child: AppInputField(
-          hint: 'Search username or email...',
-          borderRadius: 15,
-          isReadOnly: true,
-          onTap: _searchPeople,
-          prefixIcon: const Icon(
-            Iconsax.search_normal,
-            size: 20,
-            color: AppColors.secondaryDark,
-          ),
+      AppInputField(
+        hint: 'Search username or email...',
+        controller: _searchController,
+        borderRadius: 15,
+        onChanged: _onSearchChanged,
+        prefixIcon: const Icon(
+          Iconsax.search_normal,
+          size: 20,
+          color: AppColors.secondaryDark,
         ),
       ),
       const SizedBox(height: 16),
+      // Results show right here while the user types.
+      if (searching) ..._buildSearchResults(),
       Align(
         alignment: Alignment.centerLeft,
         child: _CountPill(
@@ -359,6 +396,15 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         ),
       ),
       const SizedBox(height: 16),
+      // Friendly prompt until the first person is added.
+      if (_invited.isEmpty && !searching)
+        const AppEmptyState(
+          icon: Iconsax.profile_2user5,
+          title: 'Your crew is waiting',
+          message:
+              'Search a name above to bring your favorite travel buddies along.',
+          padding: EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+        ),
       for (final person in _invited)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
@@ -372,6 +418,42 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             ),
           ),
         ),
+    ];
+  }
+
+  List<Widget> _buildSearchResults() {
+    if (_searching) return [const Center(child: CircularProgressIndicator())];
+    if (_searchError case final error?) return [Text(error)];
+    final results = _searchResults;
+    final invitedIds = {for (final p in _invited) p.id};
+
+    return [
+      Align(
+        alignment: Alignment.centerLeft,
+        child: _CountPill(
+          text:
+              '${results.length} '
+              '${results.length == 1 ? 'result' : 'results'}',
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (results.isEmpty)
+        const AppEmptyState(
+          icon: Iconsax.user_search5,
+          title: 'No one by that name',
+          message: 'Check the spelling or try their username instead.',
+          padding: EdgeInsets.symmetric(vertical: 20, horizontal: 12),
+        ),
+      for (final person in results)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 9),
+          child: InviteResultTile(
+            person: person,
+            isSelected: invitedIds.contains(person.id),
+            onTap: () => _toggleInvite(person),
+          ),
+        ),
+      const SizedBox(height: 14),
     ];
   }
 

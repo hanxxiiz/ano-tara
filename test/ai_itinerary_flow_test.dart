@@ -39,6 +39,17 @@ const _request = AiItineraryRequest(
 );
 
 void main() {
+  test('verified coordinates survive conversion to a manual itinerary item', () {
+    final suggestion = AiItinerarySuggestion.fromJson({
+      'id': 'p', 'day_number': 1, 'title': 'Place', 'category': 'Activity',
+      'location': 'Cebu', 'start_time': '9:00 AM', 'end_time': '10:00 AM',
+      'latitude': 10.3, 'longitude': 123.9,
+    }, warnings: ['Check opening hours']);
+    final item = suggestion.toItineraryItem(tripId: 'trip');
+    expect(item.latitude, 10.3);
+    expect(item.longitude, 123.9);
+    expect(suggestion.warnings, ['Check opening hours']);
+  });
   /// Lets real font loading finish, then handles the relayout it schedules,
   /// so it does not fire after the widget tree is disposed.
   Future<void> settleFonts(WidgetTester tester) async {

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../components/molecules/app_empty_state.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../app_routes.dart';
 import '../../components/atoms/app_button.dart';
+import '../../components/atoms/app_skeleton.dart';
 import '../../components/molecules/app_search_filter_bar.dart';
 import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/organisms/app_main_top_bar.dart';
@@ -10,6 +13,7 @@ import '../../components/organisms/group_list_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/theme/smooth_page_route.dart';
+import '../../core/theme/slide_page_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../models/group_models.dart';
@@ -110,9 +114,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppToast(context, message);
   }
 
   Future<void> _openFilter() async {
@@ -207,9 +209,9 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   }
 
   Future<void> _createGroup() async {
-    final groupId = await Navigator.of(
-      context,
-    ).push<String>(SmoothPageRoute(page: const CreateGroupScreen()));
+    final groupId = await Navigator.of(context).push<String>(
+      SlideUpPageRoute(page: CreateGroupScreen(repository: _repo)),
+    );
     if (!mounted || groupId == null) return;
     await _openGroupById(groupId);
   }
@@ -266,7 +268,23 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: widget.selectGroupForTrip
-          ? AppBar(title: const Text('Choose a group'))
+          ? AppBar(
+              backgroundColor: AppColors.white,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              titleSpacing: 0,
+              iconTheme: const IconThemeData(color: AppColors.secondaryDark),
+              shape: const Border(
+                bottom: BorderSide(
+                  color: AppTypography.topBarDividerColor,
+                  width: AppTypography.topBarDividerThickness,
+                ),
+              ),
+              title: const Text(
+                'Choose a group',
+                style: AppTypography.topBarTitle,
+              ),
+            )
           : AppMainTopBar(
               onNotificationTap: () =>
                   Navigator.of(context).pushNamed(AppRoutes.notifications),
@@ -319,8 +337,18 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             const SizedBox(height: 22),
             if (_loading)
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: AppSkeleton(
+                  label: 'Loading groups',
+                  child: Column(
+                    spacing: 16,
+                    children: [
+                      AppSkeletonListCard(),
+                      AppSkeletonListCard(),
+                      AppSkeletonListCard(),
+                    ],
+                  ),
+                ),
               )
             else if (_error != null)
               Padding(
@@ -347,17 +375,12 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
                 ),
               )
             else if (groups.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Text(
-                  _groups.isEmpty
-                      ? 'You are not in any groups yet.'
-                      : 'No groups match your search or filters.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.carla,
-                  ),
-                ),
+              AppEmptyState(
+                icon: Iconsax.people,
+                title: _groups.isEmpty ? 'No groups yet' : 'No groups found',
+                message: _groups.isEmpty
+                    ? 'Create a group or join one with a code.'
+                    : 'Try a different search or filter.',
               )
             else
               for (final group in groups)

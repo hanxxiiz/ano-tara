@@ -8,7 +8,6 @@
 //  - the old photo file is removed when a new one replaces it
 //  - myGroups() uses two plain queries (the version you already pasted)
 
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -100,7 +99,7 @@ class GroupRepository {
       final signed = await bucket.createSignedUrls(paths.toList(), 3600);
       for (final s in signed) {
         final p = s.path;
-        if (p != null && s.signedUrl.isNotEmpty) links[p] = s.signedUrl;
+        if (s.signedUrl.isNotEmpty) links[p] = s.signedUrl;
       }
     } catch (e) {
       debugPrint('Signed avatar links failed, using public links: $e');

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -11,6 +12,7 @@ import '../../components/molecules/app_bottom_sheet.dart';
 import '../../components/molecules/app_filter_sort_sheet.dart';
 import '../../components/molecules/app_radio_option.dart';
 import '../../components/organisms/availability_calendar.dart';
+import '../../components/organisms/availability_member_filter.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
@@ -29,6 +31,7 @@ Future<TripFilter?> showFilterTripsSheet(
 }) async {
   final result = await showAppBottomSheet<(TripStatus?, TripSort)>(
     context,
+    isFilter: true,
     builder: (_) => AppFilterSortSheet<TripStatus?, TripSort>(
       title: 'Filter Trips',
       filterTitle: 'Trip Status',
@@ -56,6 +59,7 @@ Future<MemberFilter?> showFilterMembersSheet(
 }) async {
   final result = await showAppBottomSheet<(MemberStatus?, MemberSort)>(
     context,
+    isFilter: true,
     builder: (_) => AppFilterSortSheet<MemberStatus?, MemberSort>(
       title: 'Filter Members',
       filterTitle: 'Membership Status',
@@ -75,6 +79,112 @@ Future<MemberFilter?> showFilterMembersSheet(
 }
 
 // =============================================================================
+// Filter Availability (multiple choice)
+// =============================================================================
+
+/// Lets the user tick which members feed the availability heat map.
+/// Returns the ticked member ids, or null if the sheet was dismissed.
+Future<Set<String>?> showAvailabilityFilterSheet(
+  BuildContext context, {
+  required List<GroupMember> members,
+  required Set<String> selectedIds,
+}) {
+  return showAppBottomSheet<Set<String>>(
+    context,
+    isFilter: true,
+    builder: (_) =>
+        _AvailabilityFilterSheet(members: members, initial: selectedIds),
+  );
+}
+
+class _AvailabilityFilterSheet extends StatefulWidget {
+  final List<GroupMember> members;
+  final Set<String> initial;
+
+  const _AvailabilityFilterSheet({
+    required this.members,
+    required this.initial,
+  });
+
+  @override
+  State<_AvailabilityFilterSheet> createState() =>
+      _AvailabilityFilterSheetState();
+}
+
+class _AvailabilityFilterSheetState extends State<_AvailabilityFilterSheet> {
+  late final Set<String> _selected = {...widget.initial};
+
+  void _toggle(GroupMember member) => setState(() {
+    if (!_selected.remove(member.id)) _selected.add(member.id);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBottomSheet(
+      title: 'Filter Availability',
+      showTitleMarker: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.only(top: 14, bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const AppSheetSectionTitle('Show Members'),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pick everyone whose dates should count.',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.slate,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  AvailabilityMemberFilterPanel(
+                    members: widget.members,
+                    selectedIds: _selected,
+                    onToggle: _toggle,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const _SheetDivider(),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: 'Reset',
+                  variant: AppButtonVariant.secondary,
+                  borderRadius: 16,
+                  customHeight: 50,
+                  onPressed: () => setState(
+                    () => _selected
+                      ..clear()
+                      ..addAll({for (final m in widget.members) m.id}),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppButton(
+                  text: 'Apply Filters',
+                  borderRadius: 16,
+                  customHeight: 50,
+                  onPressed: () => Navigator.of(context).pop({..._selected}),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
 // 05.18 Filter Groups
 // =============================================================================
 
@@ -85,6 +195,7 @@ Future<GroupFilter?> showFilterGroupsSheet(
 }) {
   return showAppBottomSheet<GroupFilter>(
     context,
+    isFilter: true,
     builder: (_) => _FilterGroupsSheet(initial: current),
   );
 }
@@ -357,7 +468,7 @@ class _MyAvailabilitySheet extends StatefulWidget {
 }
 
 class _MyAvailabilitySheetState extends State<_MyAvailabilitySheet> {
-  late DateTime _month = widget.initialMonth;
+  late DateTime _month = clampToCurrentMonth(widget.initialMonth);
   late final Set<DateTime> _selected = {...widget.initialSelected};
 
   void _toggle(DateTime day) {
@@ -564,7 +675,7 @@ class _InviteMembersSheetState extends State<_InviteMembersSheet> {
       separatorBuilder: (_, _) => const SizedBox(height: 9),
       itemBuilder: (_, index) {
         final person = _results[index];
-        return _InviteResultTile(
+        return InviteResultTile(
           person: person,
           isSelected: _selected.containsKey(person.id),
           onTap: () => _toggle(person),
@@ -665,12 +776,14 @@ class _ResultCountPill extends StatelessWidget {
   }
 }
 
-class _InviteResultTile extends StatelessWidget {
+/// One person in an invite search result. Tapping toggles the selection.
+class InviteResultTile extends StatelessWidget {
   final UserProfile person;
   final bool isSelected;
   final VoidCallback onTap;
 
-  const _InviteResultTile({
+  const InviteResultTile({
+    super.key,
     required this.person,
     required this.isSelected,
     required this.onTap,
@@ -832,9 +945,7 @@ class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
     if (code == null) return;
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('Group code $code copied')));
+    showAppToast(context, 'Group code $code copied');
   }
 
   String get _expiryText {

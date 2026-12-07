@@ -8,7 +8,8 @@ import 'package:iconsax/iconsax.dart';
 
 import '../components/invitation_filter.dart';
 import '../components/invitation_tile.dart';
-import '../components/mark_all_as_read.dart';
+import '../components/atoms/app_skeleton.dart';
+import '../components/molecules/app_empty_state.dart';
 import '../components/molecules/app_segmented_tabs.dart';
 import '../components/notification_filter_modals.dart';
 import '../components/notification_tile.dart';
@@ -18,7 +19,8 @@ import '../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../features/groups/presentation/widgets/data/group_repository.dart';
 import '../models/notification_models.dart';
-import '../theme/app_theme.dart';
+import '../core/constants/app_colors.dart';
+import '../core/theme/slide_page_route.dart';
 import 'group_invitation_screen.dart';
 import 'groups/group_details_screen.dart';
 import 'trip_invitation_screen.dart';
@@ -41,7 +43,7 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  static const Color _darkNavy = Color(0xFF10052F);
+  bool _refreshing = false;
 
   late int _activeTabIndex = widget.initialTabIndex;
   ActivityFilterState _activityFilter = ActivityFilterState.defaults;
@@ -100,6 +102,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       dateRange: 'June 8 - June 10',
       groupName: 'Weekend Wanderers (8 going)',
       estimatedBudget: '₱4,500 / person',
+      tripId: 'bantayan-trip',
     ),
     InvitationItem(
       id: 'inv_3',
@@ -116,6 +119,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       dateRange: 'June 8 - June 10',
       groupName: 'Weekend Wanderers (8 going)',
       estimatedBudget: '₱4,500 / person',
+      tripId: 'bantayan-trip',
     ),
     InvitationItem(
       id: 'inv_4',
@@ -144,8 +148,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ..._groupInvitations,
     ..._invitations,
   ];
-
-  bool get _isAllRead => _allNotifications.every((n) => !n.isUnread);
 
   @override
   void initState() {
@@ -196,15 +198,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  void _onToggleMarkAllAsRead(bool checked) {
-    setState(() {
-      for (final n in _allNotifications) {
-        n.isUnread = !checked;
-      }
-    });
-    if (checked) _groupRepo.markAllNotificationsRead().catchError((_) {});
-  }
-
   void _onTapNotification(String id) {
     late ActivityNotificationItem notif;
     setState(() {
@@ -215,6 +208,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (isServer && !notif.isUnread) {
       _groupRepo.markNotificationRead(id).catchError((_) {});
     }
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    await Future.wait([_loadGroupInvitations(), _loadActivity()]);
+    if (mounted) setState(() => _refreshing = false);
   }
 
   Future<void> _openActivityFilterModal() async {
@@ -294,7 +293,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             },
           );
 
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => destination));
+    Navigator.of(context).push(SlidePageRoute(page: destination));
   }
 
   @override
@@ -306,30 +305,47 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         top: false,
         child: Column(
           children: [
-            Container(height: 1, color: _darkNavy),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 16,
-                ),
-                children: [
-                  // Segmented Tabs (Activity | Invitations)
-                  AppSegmentedTabs<int>(
-                    tabs: const [0, 1],
-                    selectedTab: _activeTabIndex,
-                    labelBuilder: (tab) =>
-                        tab == 0 ? 'Activity' : 'Invitations',
-                    onTabChanged: (tab) =>
-                        setState(() => _activeTabIndex = tab),
+              child: RefreshIndicator(
+                color: AppColors.primaryNavy,
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 16,
                   ),
-                  const SizedBox(height: 16),
+                  children: [
+                    // Segmented Tabs (Activity | Invitations)
+                    AppSegmentedTabs<int>(
+                      tabs: const [0, 1],
+                      selectedTab: _activeTabIndex,
+                      labelBuilder: (tab) =>
+                          tab == 0 ? 'Activity' : 'Invitations',
+                      onTabChanged: (tab) =>
+                          setState(() => _activeTabIndex = tab),
+                    ),
+                    const SizedBox(height: 16),
 
-                  if (_activeTabIndex == 0)
-                    _buildActivityTabContent()
-                  else
-                    _buildInvitationsTabContent(),
-                ],
+                    if (_refreshing)
+                      const AppSkeleton(
+                        label: 'Loading notifications',
+                        child: Column(
+                          children: [
+                            AppSkeletonListCard(),
+                            SizedBox(height: 14),
+                            AppSkeletonListCard(),
+                            SizedBox(height: 14),
+                            AppSkeletonListCard(),
+                          ],
+                        ),
+                      )
+                    else if (_activeTabIndex == 0)
+                      _buildActivityTabContent()
+                    else
+                      _buildInvitationsTabContent(),
+                  ],
+                ),
               ),
             ),
           ],
@@ -373,21 +389,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Mark all as read (left) + Filter (right) matching Figma 04.01
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: MarkAllAsRead(
-                  checked: _isAllRead,
-                  onChanged: _onToggleMarkAllAsRead,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
             InvitationFilter(
               key: const Key('activity_filter'),
               hasActiveFilters: !_activityFilter.isDefault,
@@ -398,20 +402,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         const SizedBox(height: 16),
 
         if (filteredNotifications.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                _activityFilter.isDefault
-                    ? 'No activity notifications.'
-                    : 'No matching activity notifications.',
-                style: const TextStyle(
-                  fontFamily: AppFonts.openSans,
-                  color: Color(0xFF0F0331),
-                  fontSize: 14,
-                ),
-              ),
-            ),
+          AppEmptyState(
+            icon: Iconsax.notification_bing5,
+            title: _activityFilter.isDefault
+                ? 'All quiet on the road'
+                : 'Nothing matches those filters',
+            message: _activityFilter.isDefault
+                ? 'Trip updates and new expenses will land here once your crew gets moving.'
+                : 'Try loosening the filters to see more of your trip updates.',
           )
         else
           ...filteredNotifications.map((notif) {
@@ -480,20 +478,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             child: Center(child: Text(_invitationsError!)),
           )
         else if (filteredInvitations.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                _invitationFilter.isDefault
-                    ? 'No invitations.'
-                    : 'No matching invitations.',
-                style: const TextStyle(
-                  fontFamily: AppFonts.openSans,
-                  color: Color(0xFF0F0331),
-                  fontSize: 14,
-                ),
-              ),
-            ),
+          AppEmptyState(
+            icon: Iconsax.sms_tracking5,
+            title: _invitationFilter.isDefault
+                ? 'No invites in your bag yet'
+                : 'No invites match those filters',
+            message: _invitationFilter.isDefault
+                ? 'When a friend asks you to join a group or trip, it will show up here.'
+                : 'Try a different status or type to find your invites.',
           )
         else
           ...filteredInvitations.map((inv) {

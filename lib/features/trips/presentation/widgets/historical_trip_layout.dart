@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_icon.dart';
@@ -110,18 +111,16 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                   onPressed: () async {
                     final navigator = Navigator.of(context);
                     final route = ModalRoute.of(context);
-                    final messenger = ScaffoldMessenger.of(context);
                     Navigator.of(ctx).pop();
                     final deleted = await (widget.onDelete?.call() ?? Future.value(true));
                     if (!deleted || !navigator.mounted || route?.isCurrent != true) return;
 
                     navigator.maybePop();
-                    if (!messenger.mounted) return;
-                    messenger.showSnackBar(
-                      SnackBar(
-                        content: Text('${trip.title} deleted.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    if (!navigator.mounted) return;
+                    showAppToast(
+                      navigator.context,
+                      '${trip.title} deleted.',
+                      type: AppToastType.success,
                     );
                   },
                 ),
@@ -146,20 +145,10 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(61),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.white,
-            border: Border(
-              bottom: BorderSide(color: AppColors.secondaryDark, width: 1.5),
-            ),
-          ),
-          child: AppMainTopBar(
-            showBackButton: false,
-            onProfileTap: () => Navigator.of(context).maybePop(),
-          ),
-        ),
+      // AppMainTopBar already draws the shared light gray underline.
+      appBar: AppMainTopBar(
+        showBackButton: false,
+        onProfileTap: () => Navigator.of(context).maybePop(),
       ),
       body: SafeArea(
         top: false,

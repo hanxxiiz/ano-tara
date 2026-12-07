@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_avatar.dart';
-import '../atoms/app_icon.dart';
 
 /// Compact group entry with the same press feedback as AppButton.
 class GroupTile extends StatefulWidget {
@@ -18,6 +16,11 @@ class GroupTile extends StatefulWidget {
 
 class _GroupTileState extends State<GroupTile> {
   bool _isPressed = false;
+
+  String get _initial {
+    final name = widget.name.trim();
+    return name.isEmpty ? '' : name.characters.first.toUpperCase();
+  }
 
   Future<void> _handleTapUp(TapUpDetails details) async {
     setState(() => _isPressed = true);
@@ -78,11 +81,13 @@ class _GroupTileState extends State<GroupTile> {
                   child: AppGroupPhoto(
                     url: widget.avatarUrl,
                     borderRadius: BorderRadius.circular(14),
-                    fallback: const Center(
-                      child: AppIcon(
-                        Iconsax.profile_2user5,
-                        size: 30,
-                        color: Color(0xFFF4773D),
+                    fallback: Center(
+                      child: Text(
+                        _initial,
+                        style: AppTypography.h2.copyWith(
+                          color: const Color(0xFFF4773D),
+                          fontSize: 40,
+                        ),
                       ),
                     ),
                   ),

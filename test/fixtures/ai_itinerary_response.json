@@ -1,0 +1,198 @@
+{
+  "schema_version": 2,
+  "suggestions": [
+    {
+      "id": "scheduled:day-1:breakfast",
+      "day_number": 1,
+      "category": "Food",
+      "title": "Good Taste Restaurant",
+      "location": "Good Taste Restaurant, Baguio, Philippines",
+      "start_time": "7:00 AM",
+      "end_time": "8:00 AM",
+      "latitude": 16.41012,
+      "longitude": 120.6,
+      "provider_place_id": "restaurant-1",
+      "meal_type": "breakfast",
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Selected for the breakfast window; current meal service requires confirmation.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting.",
+        "Dietary suitability is unconfirmed. Confirm suitable meal options directly with the restaurant.",
+        "Allergen handling is unknown. This restaurant is not confirmed allergy-safe; contact it directly before eating.",
+        "Confirm the current menu and meal service directly with the restaurant."
+      ],
+      "source_urls": []
+    },
+    {
+      "id": "scheduled:day-1:activity-1",
+      "day_number": 1,
+      "category": "Activity",
+      "title": "Burnham Park",
+      "location": "Burnham Park, Baguio, Philippines",
+      "start_time": "8:10 AM",
+      "end_time": "9:10 AM",
+      "latitude": 16.4101,
+      "longitude": 120.6,
+      "provider_place_id": "activity-1",
+      "meal_type": null,
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Matches group interests: Nature Trips.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting."
+      ],
+      "source_urls": []
+    },
+    {
+      "id": "scheduled:day-1:activity-2",
+      "day_number": 1,
+      "category": "Activity",
+      "title": "Mines View Park",
+      "location": "Mines View Park, Baguio, Philippines",
+      "start_time": "9:20 AM",
+      "end_time": "10:20 AM",
+      "latitude": 16.4101,
+      "longitude": 120.6,
+      "provider_place_id": "activity-4",
+      "meal_type": null,
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Matches group interests: Sightseeing.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting."
+      ],
+      "source_urls": []
+    },
+    {
+      "id": "scheduled:day-1:lunch",
+      "day_number": 1,
+      "category": "Food",
+      "title": "Oh My Gulay",
+      "location": "Oh My Gulay, Baguio, Philippines",
+      "start_time": "11:30 AM",
+      "end_time": "12:30 PM",
+      "latitude": 16.41012,
+      "longitude": 120.6,
+      "provider_place_id": "restaurant-2",
+      "meal_type": "lunch",
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Selected for the lunch window; current meal service requires confirmation.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting.",
+        "Dietary suitability is unconfirmed. Confirm suitable meal options directly with the restaurant.",
+        "Allergen handling is unknown. This restaurant is not confirmed allergy-safe; contact it directly before eating.",
+        "Confirm the current menu and meal service directly with the restaurant."
+      ],
+      "source_urls": []
+    },
+    {
+      "id": "scheduled:day-1:activity-3",
+      "day_number": 1,
+      "category": "Activity",
+      "title": "Baguio Museum",
+      "location": "Baguio Museum, Baguio, Philippines",
+      "start_time": "2:15 PM",
+      "end_time": "3:15 PM",
+      "latitude": 16.4101,
+      "longitude": 120.6,
+      "provider_place_id": "activity-7",
+      "meal_type": null,
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Matches group interests: Museums.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting."
+      ],
+      "source_urls": []
+    },
+    {
+      "id": "scheduled:day-1:activity-4",
+      "day_number": 1,
+      "category": "Activity",
+      "title": "Wright Park",
+      "location": "Wright Park, Baguio, Philippines",
+      "start_time": "3:25 PM",
+      "end_time": "4:25 PM",
+      "latitude": 16.4101,
+      "longitude": 120.6,
+      "provider_place_id": "activity-2",
+      "meal_type": null,
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Matches group interests: Nature Trips.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting."
+      ],
+      "source_urls": []
+    },
+    {
+      "id": "scheduled:day-1:dinner",
+      "day_number": 1,
+      "category": "Food",
+      "title": "Hill Station",
+      "location": "Hill Station, Baguio, Philippines",
+      "start_time": "5:30 PM",
+      "end_time": "6:30 PM",
+      "latitude": 16.41012,
+      "longitude": 120.6,
+      "provider_place_id": "restaurant-3",
+      "meal_type": "dinner",
+      "provisional": true,
+      "opening_hours_status": "unknown",
+      "reason": "TomTom identifies this venue near the trip destination. Selected for the dinner window; current meal service requires confirmation.",
+      "warnings": [
+        "Opening hours for this date are unconfirmed. Confirm before visiting.",
+        "Dietary suitability is unconfirmed. Confirm suitable meal options directly with the restaurant.",
+        "Allergen handling is unknown. This restaurant is not confirmed allergy-safe; contact it directly before eating.",
+        "Confirm the current menu and meal service directly with the restaurant."
+      ],
+      "source_urls": []
+    }
+  ],
+  "days": [
+    {
+      "day_number": 1,
+      "date": "2027-01-15",
+      "warnings": [],
+      "unresolved_requirements": [],
+      "activity_target": {
+        "range": [
+          3,
+          5
+        ],
+        "adjusted": 4,
+        "existing": 0
+      },
+      "meals": [
+        {
+          "type": "breakfast",
+          "status": "scheduled"
+        },
+        {
+          "type": "lunch",
+          "status": "scheduled"
+        },
+        {
+          "type": "dinner",
+          "status": "scheduled"
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "partial": false,
+  "research_mode": "web",
+  "usage": {
+    "tavilyActivity": 2,
+    "tavilyRestaurant": 2,
+    "tavilySupport": 2,
+    "tomtomActivity": 3,
+    "tomtomRestaurant": 1,
+    "tomtomIdentity": 0,
+    "groq": 1,
+    "tomtomRouting": 4
+  },
+  "replacement_rounds": 0
+}
