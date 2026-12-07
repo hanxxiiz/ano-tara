@@ -41,7 +41,7 @@ class GroupListCard extends StatelessWidget {
             children: [
               GroupPhotoSquare(
                 name: group.name,
-                photoUrl: group.photoUrl,
+                photoUrl: group.avatarUrl ?? group.photoUrl,
                 width: 105,
                 height: 100,
               ),

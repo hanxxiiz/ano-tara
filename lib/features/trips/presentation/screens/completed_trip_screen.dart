@@ -17,7 +17,7 @@ class CompletedTripScreen extends StatefulWidget {
 
   final TripDetailData trip;
   final bool canManage;
-  final Future<void> Function()? onDelete;
+  final Future<bool> Function()? onDelete;
 
   @override
   State<CompletedTripScreen> createState() => _CompletedTripScreenState();

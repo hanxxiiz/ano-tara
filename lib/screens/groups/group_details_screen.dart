@@ -24,6 +24,9 @@ import '../../features/profile/presentation/screens/member_profile_screen.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../features/trips/presentation/screens/edit_trip_screen.dart';
+import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
 import '../../models/group_models.dart';
 import 'edit_group_screen.dart';
 import 'group_sheets.dart';
@@ -39,11 +42,14 @@ class GroupDetailsScreen extends StatefulWidget {
   /// Trip shown in the header, e.g. the trip tapped on Home.
   final String? focusedTripId;
 
+  final GroupRepository? repository;
+
   const GroupDetailsScreen({
     super.key,
     required this.group,
     this.initialTab = GroupTab.trips,
     this.focusedTripId,
+    this.repository,
   });
 
   @override
@@ -54,6 +60,26 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   late GroupDetails _group = widget.group;
   late GroupTab _tab = widget.initialTab;
   late String? _focusedTripId = widget.focusedTripId;
+  late final GroupRepository _repo = widget.repository ?? GroupRepository();
+
+  /// Re-reads name, description and members from the database.
+  Future<void> _reloadGroup() async {
+    try {
+      final bundle = await _repo.loadGroup(_group.id);
+      if (!mounted) return;
+      final fresh = groupDetailsFrom(bundle);
+      setState(() {
+        _group = _group.copyWith(
+          name: fresh.name,
+          description: fresh.description,
+          members: fresh.members,
+          avatarUrl: fresh.avatarUrl,
+        );
+      });
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
 
   /// Trip shown in the header, chosen on Home or by tapping a trip card.
   GroupTrip? get _focusedTrip {
@@ -131,15 +157,15 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       memberName: member.name,
     );
     if (!mounted || !confirmed) return;
-    setState(() {
-      _group = _group.copyWith(
-        members: [
-          for (final m in _group.members)
-            if (m.id != member.id) m,
-        ],
-      );
-    });
-    _showMessage('${member.name} was removed from the group');
+    try {
+      await _repo.removeMember(_group.id, member.id);
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+      return;
+    }
+    if (!mounted) return;
+    await _reloadGroup();
+    if (mounted) _showMessage('${member.name} was removed from the group');
   }
 
   Future<void> _openGroupActions() async {
@@ -150,29 +176,46 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     switch (action) {
       case GroupAction.editGroup:
         final updated = await Navigator.of(context).push<GroupDetails>(
-          SmoothPageRoute(page: EditGroupScreen(group: _group)),
+          SmoothPageRoute(
+            page: EditGroupScreen(group: _group, repository: _repo),
+          ),
         );
         if (!mounted || updated == null) return;
         setState(() => _group = updated);
+        await _reloadGroup();
         _showMessage('Group details updated');
       case GroupAction.inviteMembers:
         final people = await showInviteMembersSheet(
           context,
           excludeIds: {for (final m in _group.members) m.id},
+          groupId: _group.id,
+          repository: _repo,
         );
         if (!mounted || people == null || people.isEmpty) return;
-        setState(() => _group = _group.withInvited(people));
+        final sent = <UserProfile>[];
+        final failed = <String>[];
+        for (final person in people) {
+          try {
+            await _repo.sendInvitation(_group.id, person.id);
+            sent.add(person);
+          } on GroupException {
+            failed.add(person.name);
+          }
+        }
+        if (!mounted) return;
+        if (sent.isNotEmpty) setState(() => _group = _group.withInvited(sent));
         _showMessage(
-          people.length == 1
-              ? 'Invitation sent to ${people.single.name}'
-              : 'Invitations sent to ${people.length} people',
+          failed.isNotEmpty
+              ? 'Couldn\'t invite: ${failed.join(', ')}'
+              : sent.length == 1
+              ? 'Invitation sent to ${sent.single.name}'
+              : 'Invitations sent to ${sent.length} people',
         );
       case GroupAction.inviteCode:
         await showShareGroupCodeSheet(
           context,
-          code: _group.inviteCode,
-          onCodeChanged: (code) =>
-              setState(() => _group = _group.copyWith(inviteCode: code)),
+          groupId: _group.id,
+          repository: _repo,
         );
       case GroupAction.deleteGroup:
         final confirmed = await showDeleteGroupSheet(
@@ -180,8 +223,14 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           groupName: _group.name,
         );
         if (!mounted || !confirmed) return;
-        _showMessage('"${_group.name}" was deleted');
-        Navigator.of(context).pop();
+        try {
+          await _repo.deleteGroup(_group.id);
+        } on GroupException catch (e) {
+          if (mounted) _showMessage(e.message);
+          return;
+        }
+        if (!mounted) return;
+        Navigator.of(context).pop(); // the list reloads when it regains focus
     }
   }
 
@@ -241,6 +290,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
             GroupHeaderOrganism(
               // The selected trip takes over the header; otherwise the group.
               groupName: _focusedTrip?.title ?? _group.name,
+              avatarUrl: _group.avatarUrl,
               isOrganizer: _group.isOrganizer,
               memberNames: _focusedTrip?.memberNames ?? _group.memberNames,
               onPlanTripTap: _planTrip,

@@ -9,6 +9,7 @@ import '../../../../core/constants/app_typography.dart';
 import '../../../../models/group_models.dart';
 import '../../../itinerary/data/place_service.dart';
 import '../../data/trip_repository.dart';
+import '../widgets/trip_attempt.dart';
 import '../widgets/trip_form_widgets.dart';
 
 /// What the user chose on "Your trip is ready!".
@@ -23,18 +24,36 @@ class CreateTripResult {
   const CreateTripResult(this.trip, this.action);
 }
 
+typedef CreateTripSubmit = Future<TripCreateResult> Function({
+  required String groupId,
+  required String name,
+  required DateTime startDay,
+  required DateTime endDay,
+  String? description,
+  String? destination,
+  double? destinationLatitude,
+  double? destinationLongitude,
+  String? meetingPlace,
+  String? meetingAddress,
+  double? meetingLatitude,
+  double? meetingLongitude,
+  List<String> inviteeIds,
+});
+
 /// Create Trip: 08.01 trip essentials → 08.02 Who's coming → "Your trip is
 /// ready!" (Plan Itinerary / View Trip).
 class CreateTripScreen extends StatefulWidget {
   final GroupDetails group;
   final PlaceService? placeService;
   final TripRepository? repository;
+  final CreateTripSubmit? onCreateTrip;
 
   const CreateTripScreen({
     super.key,
     required this.group,
     this.placeService,
     this.repository,
+    this.onCreateTrip,
   });
 
   @override
@@ -90,28 +109,50 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
         if (_selectedIds.contains(m.id)) m,
     ];
     final destination = e.destination!.name.trim();
+    final createFn = widget.onCreateTrip ?? _repo.createTrip;
 
-    final saved = await _repo.saveTrip(
-      groupName: widget.group.name,
-      name: e.name.text.trim(),
-      destination: destination,
-      startDate: formatTripDate(start),
-      endDate: formatTripDate(end),
-      meetingPlace: e.meetingPlace.text.trim(),
-      description: e.description.text.trim(),
-      isAiGenerated: false,
-      members: [
-        TripMemberModel(name: me.name, role: 'Organizer'),
-        for (final m in going) TripMemberModel(name: m.name, role: 'Member'),
-      ],
-      itineraryItems: const [],
-    );
+    TripCreateResult? result;
+    final ok = await attemptTripAction(context, () async {
+      result = await createFn(
+        groupId: widget.group.id,
+        name: e.name.text.trim(),
+        startDay: start,
+        endDay: end,
+        description: e.description.text.trim(),
+        destination: destination,
+        destinationLatitude: e.destination?.latitude,
+        destinationLongitude: e.destination?.longitude,
+        meetingPlace: e.meetingPlace.text.trim(),
+        meetingAddress: e.meetingPlaceResult?.address,
+        meetingLatitude: e.meetingPlaceResult?.latitude,
+        meetingLongitude: e.meetingPlaceResult?.longitude,
+        inviteeIds: [for (final m in going) m.id],
+      );
+    });
     if (!mounted) return;
+    if (!ok || result == null) {
+      setState(() => _saving = false);
+      return;
+    }
+
+    if (result!.failures.isNotEmpty) {
+      final count = result!.failures.length;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Trip created, but $count ${count == 1 ? 'person' : 'people'} '
+              'could not be invited.',
+            ),
+          ),
+        );
+    }
 
     setState(() {
       _saving = false;
       _created = GroupTrip(
-        id: saved.id,
+        id: result!.tripId,
         title: e.name.text.trim(),
         location: destination,
         startDate: start,
@@ -140,8 +181,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
           child: Column(
             children: [
               AppTopBar(
-                title: 'Create Trip',
-                showBackButton: !done,
+                title: done ? 'Trip Created' : 'Plan a Trip',
                 onBackPressed: _back,
               ),
             ],

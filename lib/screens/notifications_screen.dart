@@ -1,3 +1,8 @@
+// lib/screens/notifications_screen.dart  (replace the whole file)
+// The group imports below use the folder your edit_group_screen already
+// resolves: lib/features/groups/presentation/widgets/data/. If yours differs,
+// change those three import lines.
+
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -9,19 +14,29 @@ import '../components/molecules/app_segmented_tabs.dart';
 import '../components/notification_filter_modals.dart';
 import '../components/notification_tile.dart';
 import '../components/organisms/app_top_bar.dart';
+import '../core/theme/smooth_page_route.dart';
+import '../features/groups/presentation/widgets/data/group_exceptions.dart';
+import '../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../features/groups/presentation/widgets/data/group_repository.dart';
 import '../models/notification_models.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/slide_page_route.dart';
 import 'group_invitation_screen.dart';
+import 'groups/group_details_screen.dart';
 import 'trip_invitation_screen.dart';
 
 /// Notifications Screen matching Figma `04.01 · Notifications — all activity`
 /// and `04.02 · Notifications — invitation list`.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, this.initialTabIndex = 0});
+  const NotificationsScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.groupRepository,
+  });
 
   /// 0 = Activity, 1 = Invitations
   final int initialTabIndex;
+  final GroupRepository? groupRepository;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -34,6 +49,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   ActivityFilterState _activityFilter = ActivityFilterState.defaults;
   InvitationFilterState _invitationFilter = InvitationFilterState.defaults;
 
+  late final GroupRepository _groupRepo =
+      widget.groupRepository ?? GroupRepository();
+
+  // ---- Real data (from Supabase) ----
+  List<InvitationItem> _groupInvitations = [];
+  Map<String, String> _groupIdByInvitation = {}; // invitation id -> group id
+  bool _loadingInvitations = true;
+  String? _invitationsError;
+  List<ActivityNotificationItem> _serverNotifications = [];
+
+  // ---- Sample data (expense / trip features are not connected yet) ----
   late final List<ActivityNotificationItem> _notifications = [
     ActivityNotificationItem(
       id: '1',
@@ -59,29 +85,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ),
   ];
 
+  /// Sample TRIP invitations. Group invitations now come from Supabase.
   late final List<InvitationItem> _invitations = [
-    InvitationItem(
-      id: 'inv_1',
-      title: 'Weekend Wanderers',
-      inviterName: 'Louielyn Abella',
-      inviterHandle: '@louielyn.abella',
-      organizerName: 'Louielyn Abella',
-      timestamp: '5 minutes ago',
-      type: InvitationType.group,
-      status: InvitationStatus.pending,
-      summary:
-          'A crew of weekend explorers planning spontaneous getaways, beach hops, and food crawls around Cebu and nearby islands.',
-      memberCount: 8,
-      plannedTripsCount: 2,
-      memberNames: const [
-        'Louielyn Abella',
-        'Hannah S. Labandero',
-        'Mika Santos',
-        'Rico Tan',
-        'Carla Reyes',
-        'Jude Lim',
-      ],
-    ),
     InvitationItem(
       id: 'inv_2',
       title: 'Bantayan Trip',
@@ -134,18 +139,80 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ),
   ];
 
-  /// Opening a notification marks it read. It never goes back to unread.
-  void _onTapNotification(String id) {
-    final notif = _notifications.firstWhere((n) => n.id == id);
-    if (!notif.isUnread) return;
-    setState(() => notif.isUnread = false);
+  List<ActivityNotificationItem> get _allNotifications => [
+    ..._serverNotifications,
+    ..._notifications,
+  ];
+
+  List<InvitationItem> get _allInvitations => [
+    ..._groupInvitations,
+    ..._invitations,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGroupInvitations();
+    _loadActivity();
   }
 
-  // Notifications are sample data for now; this only shows the refresh and
-  // skeleton states until a real fetch replaces it.
+  Future<void> _loadGroupInvitations() async {
+    setState(() {
+      _loadingInvitations = true;
+      _invitationsError = null;
+    });
+    try {
+      final rows = await _groupRepo.myPendingInvitations();
+      if (!mounted) return;
+      setState(() {
+        _groupInvitations = [for (final r in rows) groupInvitationFromRow(r)];
+        _groupIdByInvitation = {
+          for (final r in rows)
+            r['invitation_id'] as String: r['group_id'] as String,
+        };
+        _loadingInvitations = false;
+      });
+    } catch (e) {
+      debugPrint('Loading invitations failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _invitationsError = e is GroupException
+            ? e.message
+            : 'Couldn\'t load invitations.';
+        _loadingInvitations = false;
+      });
+    }
+  }
+
+  Future<void> _loadActivity() async {
+    try {
+      final rows = await _groupRepo.myGroupResponseNotifications();
+      if (!mounted) return;
+      setState(() {
+        _serverNotifications = [
+          for (final r in rows) groupResponseNotificationFromRow(r),
+        ];
+      });
+    } catch (e) {
+      debugPrint('Loading activity notifications failed: $e');
+    }
+  }
+
+  void _onTapNotification(String id) {
+    late ActivityNotificationItem notif;
+    setState(() {
+      notif = _allNotifications.firstWhere((n) => n.id == id);
+      notif.isUnread = !notif.isUnread;
+    });
+    final isServer = _serverNotifications.any((n) => n.id == id);
+    if (isServer && !notif.isUnread) {
+      _groupRepo.markNotificationRead(id).catchError((_) {});
+    }
+  }
+
   Future<void> _refresh() async {
     setState(() => _refreshing = true);
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await Future.wait([_loadGroupInvitations(), _loadActivity()]);
     if (mounted) setState(() => _refreshing = false);
   }
 
@@ -170,13 +237,51 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   void _openInvitation(InvitationItem invitation) {
+    final groupId = _groupIdByInvitation[invitation.id];
     final Widget destination = invitation.type == InvitationType.group
         ? GroupInvitationScreen(
             invitation: invitation,
+            submit: (decision) async {
+              final accept = decision == InvitationStatus.accepted;
+              final result = await _groupRepo.respondToInvitation(
+                invitation.id,
+                accept: accept,
+              );
+              if (result != (accept ? 'accepted' : 'declined')) {
+                throw GroupException(
+                  'This invitation is no longer available ($result).',
+                );
+              }
+            },
+            onViewGroup: groupId == null
+                ? null
+                : (resultContext) async {
+                    try {
+                      final details = groupDetailsFrom(
+                        await _groupRepo.loadGroup(groupId),
+                      );
+                      if (!resultContext.mounted) return;
+                      Navigator.of(resultContext).pushReplacement(
+                        SmoothPageRoute(
+                          page: GroupDetailsScreen(group: details),
+                        ),
+                      );
+                    } catch (_) {
+                      if (!resultContext.mounted) return;
+                      ScaffoldMessenger.of(resultContext).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Couldn\'t open the group. Try the Groups tab.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
             onRespond: (newStatus) {
               setState(() {
                 invitation.status = newStatus;
               });
+              _loadGroupInvitations();
             },
           )
         : TripInvitationScreen(
@@ -250,7 +355,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _buildActivityTabContent() {
-    final filteredNotifications = _notifications.where((notif) {
+    final filteredNotifications = _allNotifications.where((notif) {
       // Read Status filter
       switch (_activityFilter.readStatus) {
         case 'Unread':
@@ -325,7 +430,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _buildInvitationsTabContent() {
-    final filteredInvitations = _invitations.where((inv) {
+    final filteredInvitations = _allInvitations.where((inv) {
       // Invitation Status filter
       if (_invitationFilter.status != 'All Statuses' &&
           inv.status.label.toLowerCase() !=
@@ -362,7 +467,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
         const SizedBox(height: 16),
 
-        if (filteredInvitations.isEmpty)
+        if (_loadingInvitations)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_invitationsError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(child: Text(_invitationsError!)),
+          )
+        else if (filteredInvitations.isEmpty)
           AppEmptyState(
             icon: Iconsax.sms_tracking5,
             title: _invitationFilter.isDefault

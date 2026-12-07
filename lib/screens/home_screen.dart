@@ -14,8 +14,12 @@ import '../components/organisms/trip_summary_card.dart';
 import '../components/molecules/group_tile.dart';
 import '../components/molecules/action_needed_tile.dart';
 import '../core/theme/smooth_page_route.dart';
-import '../models/group_models.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../features/trips/presentation/screens/trip_overview_screen.dart';
 import 'groups/group_details_screen.dart';
+import '../models/group_models.dart' show GroupSummary;
+import 'groups/groups_list_screen.dart';
 import 'home_quick_actions_screens.dart';
 import 'notifications_screen.dart';
 import '../components/molecules/floating_messages_button.dart';
@@ -26,10 +30,12 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.repository = const HomeRepository(),
     this.showActionPreviews = true,
+    this.groupRepository,
   });
 
   final HomeRepository repository;
   final bool showActionPreviews;
+  final GroupRepository? groupRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -39,7 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final PageController _tripsPageController = PageController();
   int _currentTripIndex = 0;
 
-  late Future<List<String>> _groups;
+  late Future<List<GroupSummary>> _groups;
   late Future<List<HomeTrip>> _trips;
   late Future<HomeActions> _actions;
 
@@ -47,10 +53,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadSections();
+    GroupRepository.changes.addListener(_onGroupsChanged);
+  }
+
+  void _onGroupsChanged() {
+    if (mounted) setState(_loadSections);
+  }
+
+  Future<List<GroupSummary>> _loadGroupSummaries() async {
+    final rows = await (widget.groupRepository ?? GroupRepository())
+        .myGroupsDetailed();
+    return [for (final row in rows) groupSummaryFromRow(row)];
   }
 
   void _loadSections() {
-    _groups = widget.repository.loadGroups();
+    _groups = _loadGroupSummaries();
     _trips = widget.repository.loadUpcomingTrips();
     _actions = widget.repository.loadActions();
   }
@@ -67,6 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    GroupRepository.changes.removeListener(_onGroupsChanged);
     _tripsPageController.dispose();
     super.dispose();
   }
@@ -215,11 +233,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 // ---------------------------------------------------------------
                 _buildSectionHeading('Groups'),
                 const SizedBox(height: 12),
-                HomeSection<List<String>>(
+                HomeSection<List<GroupSummary>>(
                   title: 'Groups',
                   future: _groups,
                   onRetry: () => setState(() {
-                    _groups = widget.repository.loadGroups()..ignore();
+                    _groups = _loadGroupSummaries()..ignore();
                   }),
                   skeleton: const _GroupsSkeleton(),
                   empty: const HomeSectionStatus(
@@ -290,21 +308,53 @@ class _HomeScreenState extends State<HomeScreen> {
       // =======================================================================
       // G. BOTTOM NAVBAR
       // =======================================================================
-      bottomNavigationBar: const AppBottomNavigation(currentIndex: 0),
+      bottomNavigationBar: AppBottomNavigation(
+        currentIndex: 0,
+        onCreateTrip: _pickTripGroup,
+      ),
     );
   }
 
-  Widget _buildGroups(List<String> groups) {
+  Widget _buildGroups(List<GroupSummary> groups) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       physics: const BouncingScrollPhysics(),
       child: Row(
         spacing: 12,
         children: [
-          for (final name in groups)
-            GroupTile(name: name, onTap: () => _onGroupTap(name)),
+          for (final group in groups)
+            GroupTile(
+              name: group.name,
+              avatarUrl: group.avatarUrl,
+              onTap: () => _openGroupSummary(group),
+            ),
         ],
       ),
+    );
+  }
+
+  Future<void> _openGroupSummary(GroupSummary group) async {
+    try {
+      final repo = widget.groupRepository ?? GroupRepository();
+      final details = groupDetailsFrom(await repo.loadGroup(group.id));
+      if (!mounted) return;
+      await Navigator.of(
+        context,
+      ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Couldn\'t open that group.')),
+        );
+    }
+  }
+
+  /// The plus icon: choose a real group, then plan a trip for it.
+  void _pickTripGroup() {
+    Navigator.of(context).push(
+      SmoothPageRoute(page: const GroupsListScreen(selectGroupForTrip: true)),
     );
   }
 
@@ -313,7 +363,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         SizedBox(
-          height: 310,
+          height: 276,
           child: PageView.builder(
             controller: _tripsPageController,
             itemCount: trips.length,
@@ -329,13 +379,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ];
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: TripSummaryCard(
-                  title: trip.name,
-                  location: trip.destination,
-                  groupLabel: trip.groupName,
-                  dateRange: dates.join(' – '),
-                  imageUrl: '',
-                  onTap: () => _onGroupTap(trip.groupName),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: TripSummaryCard(
+                    title: trip.name,
+                    location: trip.destination,
+                    groupLabel: trip.goingCount > 0
+                        ? '${trip.groupName} (${trip.goingCount} going)'
+                        : trip.groupName,
+                    dateRange: dates.join(' - '),
+                    imageUrl: '',
+                    onTap: () => _openTripOverview(trip),
+                  ),
                 ),
               );
             },
@@ -419,20 +474,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Opens the group's details; [tripId] puts that trip first in Trips.
-  void _onGroupTap(String groupName, {String? tripId}) {
-    Navigator.of(context).push(
-      SmoothPageRoute(
-        page: GroupDetailsScreen(
-          group: GroupDetails.sample(groupName),
-          focusedTripId: tripId,
-        ),
-      ),
-    );
-  }
-
   void _openAction(Widget page) =>
       Navigator.of(context).push(SmoothPageRoute<void>(page: page));
+
+  void _openTripOverview(HomeTrip trip) {
+    Navigator.of(
+      context,
+    ).push(SmoothPageRoute<void>(page: TripOverviewScreen(tripId: trip.id)));
+  }
 }
 
 class _GroupsSkeleton extends StatelessWidget {

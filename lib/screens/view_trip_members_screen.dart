@@ -18,13 +18,17 @@ import '../theme/app_theme.dart' show AppFonts;
 ///
 /// Matches Figma screens 07.07, 07.08, 07.09, and 07.10.
 class ViewTripMembersScreen extends StatefulWidget {
+  final String? tripId;
   final List<TripParticipant>? initialParticipants;
   final bool isOrganizer;
+  final bool canInvite;
 
   const ViewTripMembersScreen({
     super.key,
+    this.tripId,
     this.initialParticipants,
     this.isOrganizer = true,
+    this.canInvite = false,
   });
 
   @override
