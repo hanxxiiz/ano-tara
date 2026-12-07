@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../components/atoms/app_button.dart';
@@ -11,7 +12,7 @@ class PasswordUpdatedScreen extends StatelessWidget {
 
   void _backToLogin(BuildContext context) {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      SlidePageRoute(page: const LoginScreen()),
       (route) => route.isFirst,
     );
   }
@@ -30,7 +31,10 @@ class PasswordUpdatedScreen extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: IconButton(
                   onPressed: () => _backToLogin(context),
-                  icon: const Icon(Iconsax.arrow_left, color: AppColors.secondaryDark),
+                  icon: const Icon(
+                    Iconsax.arrow_left,
+                    color: AppColors.secondaryDark,
+                  ),
                 ),
               ),
               const SizedBox(height: 120),
@@ -53,13 +57,17 @@ class PasswordUpdatedScreen extends StatelessWidget {
               Text(
                 'Password Updated',
                 textAlign: TextAlign.center,
-                style: AppTypography.h2.copyWith(color: AppColors.secondaryDark),
+                style: AppTypography.h2.copyWith(
+                  color: AppColors.secondaryDark,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 'Your password has been changed successfully.',
                 textAlign: TextAlign.center,
-                style: AppTypography.bodyMedium.copyWith(color: AppColors.secondaryDark),
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppColors.secondaryDark,
+                ),
               ),
               const SizedBox(height: 40),
               AppButton(

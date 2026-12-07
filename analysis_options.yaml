@@ -8,6 +8,11 @@
 # The following line activates a set of recommended lints for Flutter apps,
 # packages, and plugins designed to encourage good coding practices.
 analyzer:
+  errors:
+    # Flutter 3.50 deprecates package:flutter/material.dart in favor of
+    # package:material_ui, which this project does not depend on. The hint
+    # (and its auto-fix) would break every import, so keep it quiet.
+    deprecated_member_use: ignore
   exclude:
     - build/**
     - android/**

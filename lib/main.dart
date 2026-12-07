@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
+import 'core/theme/slide_page_route.dart';
+import 'features/itinerary/data/tomtom_service.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';
@@ -17,6 +19,8 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await TomTomService.loadLocalConfiguration();
 
   await Supabase.initialize(
     url: 'https://mfeoezkjndigezqrcehh.supabase.co',
@@ -38,16 +42,24 @@ class AnoTaraApp extends StatelessWidget {
       title: 'Ano Tara',
       theme: buildAppTheme(),
       home: const AuthGate(),
+      // The four main tabs switch with no page transition.
+      onGenerateRoute: (settings) {
+        final WidgetBuilder? builder = switch (settings.name) {
+          AppRoutes.home => (_) => const HomeScreen(),
+          AppRoutes.trips => (_) => const TripsListScreen(),
+          AppRoutes.groups => (_) => const GroupsListScreen(),
+          AppRoutes.profile => (_) => const ProfileScreen(),
+          _ => null,
+        };
+        if (builder == null) return null;
+        return InstantPageRoute<void>(settings: settings, builder: builder);
+      },
       routes: {
-        AppRoutes.home: (_) => const HomeScreen(),
         AppRoutes.createTrip: (_) =>
             const GroupsListScreen(selectGroupForTrip: true),
-        AppRoutes.groups: (_) => const GroupsListScreen(),
         AppRoutes.onboarding: (_) => const OnboardingFlow(),
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
-        AppRoutes.trips: (_) => const TripsListScreen(),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
-        AppRoutes.profile: (_) => const ProfileScreen(),
         AppRoutes.subscription: (_) => const SubscriptionScreen(),
         AppRoutes.messages: (_) => const MessagesListScreen(),
         AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),

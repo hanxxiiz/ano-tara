@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -54,9 +55,21 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
   @override
   void initState() {
     super.initState();
-    _service.popularDestinations().then((list) {
+    _loadPopular();
+  }
+
+  Future<void> _loadPopular() async {
+    try {
+      final list = await _service.popularDestinations();
       if (mounted) setState(() => _popular = list);
-    });
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          'Could not load destinations. Check your TomTom key and connection.',
+        );
+      }
+    }
   }
 
   @override
@@ -67,10 +80,25 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
 
   Future<void> _onQueryChanged(String text) async {
     final token = ++_token;
-    setState(() => _showResults = text.trim().isNotEmpty);
-    final results = await _service.search('', text);
+    setState(() {
+      _showResults = text.trim().isNotEmpty;
+      _results = [];
+    });
+    if (text.trim().isEmpty) return;
+    await Future<void>.delayed(const Duration(milliseconds: 350));
     if (!mounted || token != _token) return;
-    setState(() => _results = results);
+    try {
+      final results = await _service.search('', text);
+      if (!mounted || token != _token) return;
+      setState(() => _results = results);
+    } catch (_) {
+      if (mounted && token == _token) {
+        showAppToast(
+          context,
+          'Place search failed. Check your TomTom key and connection.',
+        );
+      }
+    }
   }
 
   void _select(PlaceResult place) {
@@ -101,15 +129,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       backgroundColor: AppColors.white,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(57),
-        child: Column(
-          children: [
-            AppTopBar(title: 'Select ${widget.label}'),
-            const ColoredBox(
-              color: AppColors.secondaryDark,
-              child: SizedBox(height: 1, width: double.infinity),
-            ),
-          ],
-        ),
+        child: Column(children: [AppTopBar(title: 'Select ${widget.label}')]),
       ),
       body: Column(
         children: [

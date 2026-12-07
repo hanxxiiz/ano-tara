@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -29,6 +30,7 @@ class ItineraryEntryFormScreen extends StatefulWidget {
   final String? tripId;
   final String destination;
   final int dayNumber;
+  final DateTime? date;
   final ItineraryItemModel? entry;
   final PlaceService? placeService;
   final TripRepository? repository;
@@ -38,6 +40,7 @@ class ItineraryEntryFormScreen extends StatefulWidget {
     this.tripId,
     required this.destination,
     required this.dayNumber,
+    this.date,
     this.entry,
     this.placeService,
     this.repository,
@@ -60,6 +63,7 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
   double? _lat;
   double? _lng;
   double? _rating;
+  List<String> _openingHours = const [];
   TimeOfDay? _start;
   TimeOfDay? _end;
   final _title = TextEditingController();
@@ -125,6 +129,8 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
       latitude: _lat,
       longitude: _lng,
       rating: _rating,
+      estimatedCost: base?.estimatedCost,
+      sortOrder: base?.sortOrder ?? 0,
     );
     return item;
   }
@@ -133,16 +139,16 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
   late final String _initialSignature;
 
   String _signature() => [
-        _type?.name,
-        _placeName,
-        _address,
-        _lat,
-        _lng,
-        _title.text.trim(),
-        _start == null ? '' : ItineraryTime.format(_start!),
-        _end == null ? '' : ItineraryTime.format(_end!),
-        _notes.text.trim(),
-      ].join('|');
+    _type?.name,
+    _placeName,
+    _address,
+    _lat,
+    _lng,
+    _title.text.trim(),
+    _start == null ? '' : ItineraryTime.format(_start!),
+    _end == null ? '' : ItineraryTime.format(_end!),
+    _notes.text.trim(),
+  ].join('|');
 
   bool get _hasChanges =>
       !widget.isEditing || _signature() != _initialSignature;
@@ -155,6 +161,7 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
         builder: (_) => LocationSearchScreen(
           destination: widget.destination,
           placeService: widget.placeService,
+          entryType: _type,
         ),
       ),
     );
@@ -165,6 +172,7 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
       _lat = place.latitude;
       _lng = place.longitude;
       _rating = place.rating;
+      _openingHours = place.openingHours;
     });
   }
 
@@ -177,9 +185,10 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
           latitude: _lat!,
           longitude: _lng!,
           rating: _rating,
-          entrySummary: _title.text.trim().isEmpty
-              ? null
-              : _title.text.trim(),
+          openingHours: _openingHours,
+          placeService: widget.placeService,
+          entryType: _type,
+          entrySummary: _title.text.trim().isEmpty ? null : _title.text.trim(),
         ),
       ),
     );
@@ -189,12 +198,12 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
     final initial = start
         ? (_start ?? const TimeOfDay(hour: 9, minute: 0))
         : (_end ??
-            (_start == null
-                ? const TimeOfDay(hour: 10, minute: 0)
-                : TimeOfDay(
-                    hour: (_start!.hour + 1).clamp(0, 23),
-                    minute: _start!.minute,
-                  )));
+              (_start == null
+                  ? const TimeOfDay(hour: 10, minute: 0)
+                  : TimeOfDay(
+                      hour: (_start!.hour + 1).clamp(0, 23),
+                      minute: _start!.minute,
+                    )));
     final picked = await showTimePicker(
       context: context,
       initialTime: initial,
@@ -208,27 +217,39 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
     if (!_canSave) return;
     setState(() => _saving = true);
     final item = _buildItem();
-    final ItineraryItemModel saved;
-    if (widget.isEditing) {
-      saved = await _repo.updateItineraryItem(item);
-    } else {
-      saved = await _repo.saveManualItineraryItem(
-        tripId: item.tripId,
-        category: item.category,
-        placeName: item.placeName,
-        location: item.location,
-        title: item.title,
-        startTime: item.startTime,
-        endTime: item.endTime,
-        notes: item.notes,
-        dayNumber: item.dayNumber,
-        latitude: item.latitude,
-        longitude: item.longitude,
-        rating: item.rating,
-      );
+    try {
+      final ItineraryItemModel saved;
+      if (widget.isEditing) {
+        saved = await _repo.updateItineraryItem(item, date: widget.date);
+      } else {
+        saved = await _repo.saveManualItineraryItem(
+          tripId: item.tripId,
+          category: item.category,
+          placeName: item.placeName,
+          location: item.location,
+          title: item.title,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          notes: item.notes,
+          dayNumber: item.dayNumber,
+          latitude: item.latitude,
+          longitude: item.longitude,
+          rating: item.rating,
+          date: widget.date,
+        );
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(EntryFormResult.saved(saved));
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          'Could not save the entry. Check your trip access and connection.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    if (!mounted) return;
-    Navigator.of(context).pop(EntryFormResult.saved(saved));
   }
 
   Future<void> _delete() async {
@@ -236,13 +257,23 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
     final confirmed = await showDeleteEntriesSheet(
       context: context,
       title: 'Delete Entry',
-      message: '${entry.title} will be permanently removed from '
+      message:
+          '${entry.title} will be permanently removed from '
           'Day ${entry.dayNumber}\'s itinerary. This can\'t be undone.',
     );
     if (!confirmed || !mounted) return;
-    await _repo.deleteItineraryItems([entry.id]);
-    if (!mounted) return;
-    Navigator.of(context).pop(EntryFormResult.deleted(entry));
+    try {
+      await _repo.deleteItineraryItems([entry.id]);
+      if (!mounted) return;
+      Navigator.of(context).pop(EntryFormResult.deleted(entry));
+    } catch (_) {
+      if (mounted) {
+        showAppToast(
+          context,
+          'Could not delete the entry. Check your trip access and connection.',
+        );
+      }
+    }
   }
 
   @override
@@ -256,10 +287,7 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
           if (widget.isEditing)
             IconButton(
               tooltip: 'Delete entry',
-              icon: const Icon(
-                Iconsax.trash,
-                color: AppColors.primaryOrange,
-              ),
+              icon: const Icon(Iconsax.trash, color: AppColors.primaryOrange),
               onPressed: _delete,
             ),
         ],
@@ -373,7 +401,8 @@ class _TimeField extends StatelessWidget {
         ItineraryFieldLabel(label, required: true),
         Semantics(
           button: true,
-          label: '$label${value == null ? '' : ', ${ItineraryTime.format(value!)}'}',
+          label:
+              '$label${value == null ? '' : ', ${ItineraryTime.format(value!)}'}',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
@@ -394,13 +423,14 @@ class _TimeField extends StatelessWidget {
                           : ItineraryTime.format(value!),
                       style: AppTypography.inputText.copyWith(
                         fontSize: 15,
-                        fontWeight:
-                            value == null ? FontWeight.w500 : FontWeight.w600,
+                        fontWeight: value == null
+                            ? FontWeight.w500
+                            : FontWeight.w600,
                         color: value == null
                             ? AppColors.shayne
                             : (hasError
-                                ? AppColors.primaryOrange
-                                : AppColors.secondaryDark),
+                                  ? AppColors.primaryOrange
+                                  : AppColors.secondaryDark),
                       ),
                     ),
                   ),

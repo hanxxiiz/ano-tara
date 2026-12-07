@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../app_routes.dart';
+import '../../components/molecules/app_empty_state.dart';
 import '../../components/molecules/app_segmented_tabs.dart';
 import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/atoms/app_button.dart';
+import '../../components/atoms/app_avatar.dart';
+import '../../components/atoms/app_filter_button.dart';
+import '../../components/atoms/app_tap_bounce.dart';
 import '../../components/organisms/app_main_top_bar.dart';
 import '../../components/organisms/availability_calendar.dart';
-import '../../components/organisms/availability_member_filter.dart';
 import '../../components/organisms/group_header_organism.dart';
 import '../../components/organisms/group_trip_card.dart';
 import '../../components/molecules/app_search_filter_bar.dart';
 import '../../components/organisms/group_member_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/theme/slide_page_route.dart';
 import '../../core/theme/smooth_page_route.dart';
+import '../../features/profile/presentation/screens/member_profile_screen.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../features/trips/presentation/screens/edit_trip_screen.dart';
@@ -68,15 +74,18 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
 
   /// Members whose dates feed the heat map. Null means everyone ("All").
   Set<String>? _availabilityMemberIds;
-  bool _availabilityFilterOpen = false;
 
-  void _toggleAvailabilityMember(GroupMember member) {
+  Future<void> _openAvailabilityFilter() async {
     final everyone = {for (final m in _group.availabilityMembers) m.id};
-    final selected = {...(_availabilityMemberIds ?? everyone)};
-    if (!selected.remove(member.id)) selected.add(member.id);
+    final picked = await showAvailabilityFilterSheet(
+      context,
+      members: _group.availabilityMembers,
+      selectedIds: _availabilityMemberIds ?? everyone,
+    );
+    if (picked == null || !mounted) return;
     setState(() {
-      // Collapse back to "All" once every member is ticked again.
-      _availabilityMemberIds = selected.containsAll(everyone) ? null : selected;
+      // Collapse back to "All" when every member is ticked.
+      _availabilityMemberIds = picked.containsAll(everyone) ? null : picked;
     });
   }
 
@@ -87,9 +96,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppToast(context, message);
   }
 
   Future<void> _openTripFilter() async {
@@ -238,6 +245,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
               memberNames: _focusedTrip?.memberNames ?? _group.memberNames,
               onPlanTripTap: _planTrip,
               onMenuTap: _openGroupActions,
+              avatarName: _group.name,
             ),
             if (_focusedTrip != null) ...[
               const SizedBox(height: 14),
@@ -326,6 +334,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         const SizedBox(height: 24),
         if (members.isEmpty)
           _EmptyState(
+            icon: Iconsax.profile_2user5,
+            title: 'No travel buddies here',
             message: _group.members.isEmpty
                 ? 'No members in this group yet.'
                 : 'No members match your search or filters.',
@@ -340,6 +350,11 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
                 onRemove: _group.isOrganizer && !member.isCurrentUser
                     ? () => _confirmRemoveMember(member)
                     : null,
+                onTap: () => Navigator.of(context).push(
+                  SlidePageRoute<void>(
+                    page: MemberProfileScreen(member: member),
+                  ),
+                ),
               ),
             ),
       ],
@@ -381,31 +396,26 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
                 ),
               ),
             ),
-            const Spacer(),
-            AvailabilityFilterChip(
-              selected: selected,
-              isAll: ids == null,
-              isOpen: _availabilityFilterOpen,
-              onTap: () => setState(
-                () => _availabilityFilterOpen = !_availabilityFilterOpen,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: ids == null || selected.isEmpty
+                    ? AppFilterButton(
+                        label: ids == null ? 'All members' : 'No members',
+                        hasActiveFilters: ids != null,
+                        semanticLabel: ids == null
+                            ? 'Filter availability, showing all members'
+                            : 'Filter availability, showing no members',
+                        onTap: _openAvailabilityFilter,
+                      )
+                    : _SelectedMembersFilterButton(
+                        names: [for (final m in selected) m.name],
+                        onTap: _openAvailabilityFilter,
+                      ),
               ),
             ),
           ],
-        ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          alignment: Alignment.topCenter,
-          child: _availabilityFilterOpen
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 8),
-                  child: AvailabilityMemberFilterPanel(
-                    members: candidates,
-                    selectedIds: {for (final m in selected) m.id},
-                    onToggle: _toggleAvailabilityMember,
-                  ),
-                )
-              : const SizedBox(width: double.infinity),
         ),
         const SizedBox(height: 10),
         AvailabilityCalendar(
@@ -434,6 +444,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         const SizedBox(height: 14),
         if (bestDates.isEmpty)
           _EmptyState(
+            icon: Iconsax.calendar_search5,
+            title: 'No dates lined up yet',
             message: total == 0
                 ? 'Select at least one member to see their availability.'
                 : ids == null
@@ -474,6 +486,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         const SizedBox(height: 14),
         if (trips.isEmpty)
           _EmptyState(
+            icon: Iconsax.airplane5,
+            title: 'Your next adventure awaits',
             message: _group.trips.isEmpty
                 ? 'No trips planned for this group yet.'
                 : 'No trips match these filters.',
@@ -494,26 +508,23 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
 }
 
 class _EmptyState extends StatelessWidget {
+  final IconData icon;
+  final String title;
   final String message;
 
-  const _EmptyState({required this.message});
+  const _EmptyState({
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-      ),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: AppTypography.bodySmall.copyWith(color: AppColors.carla),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppEmptyState(
+    icon: icon,
+    title: title,
+    message: message,
+    padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
+  );
 }
 
 class _FilterChipButton extends StatelessWidget {
@@ -550,7 +561,7 @@ class _FilterChipButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const Icon(
-                  Iconsax.setting_4,
+                  kFilterIcon,
                   size: 15,
                   color: AppColors.secondaryDark,
                 ),
@@ -577,6 +588,98 @@ class _FilterChipButton extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Availability filter when only some members are picked: the filter icon
+/// followed by the picked members' initials, overlapping.
+class _SelectedMembersFilterButton extends StatelessWidget {
+  const _SelectedMembersFilterButton({
+    required this.names,
+    required this.onTap,
+  });
+
+  final List<String> names;
+  final VoidCallback onTap;
+
+  static const int _maxVisible = 4;
+  static const double _tokenSize = 26;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = names.take(_maxVisible).toList();
+    final extra = names.length - visible.length;
+    const step = _tokenSize * 0.78;
+
+    return AppTapBounce(
+      onTap: onTap,
+      semanticLabel:
+          'Filter availability, showing ${names.length} members: '
+          '${names.join(', ')}',
+      builder: (context, pressed) => Container(
+        padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE9E7E7),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.secondaryDark, width: 1.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(kFilterIcon, size: 18, color: AppColors.secondaryDark),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: _tokenSize + (visible.length - 1) * step,
+              height: _tokenSize,
+              child: Stack(
+                children: [
+                  for (int i = 0; i < visible.length; i++)
+                    Positioned(
+                      left: i * step,
+                      child: Container(
+                        width: _tokenSize,
+                        height: _tokenSize,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.semanticYellow,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.secondaryDark,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Text(
+                          AppInitialsTokenRow.initialsOf(visible[i]),
+                          style: const TextStyle(
+                            fontFamily: 'Urbanist',
+                            color: AppColors.secondaryDark,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (extra > 0) ...[
+              const SizedBox(width: 4),
+              Text(
+                '+$extra',
+                style: const TextStyle(
+                  fontFamily: 'Urbanist',
+                  color: AppColors.secondaryDark,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+            const SizedBox(width: 2),
+          ],
         ),
       ),
     );

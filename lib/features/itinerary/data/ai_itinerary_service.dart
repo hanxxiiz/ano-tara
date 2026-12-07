@@ -36,21 +36,10 @@ class AiItineraryRequest {
       : List<int>.generate(dayCount, (i) => i + 1);
 
   Map<String, dynamic> toJson() => {
-        if (tripId != null) 'trip_id': tripId,
-        'destination': destination,
-        'day_count': dayCount,
-        'selected_day': selectedDay,
-        'scope': scope == AiPlanScope.thisDay ? 'day' : 'trip',
-        'target_days': targetDays,
-        'existing_items': existingItems
-            .map((i) => {
-                  'day_number': i.dayNumber,
-                  'title': i.title,
-                  'start_time': i.startTime,
-                  'end_time': i.endTime,
-                })
-            .toList(),
-      };
+    if (tripId != null) 'trip_id': tripId,
+    'selected_day': selectedDay,
+    'scope': scope == AiPlanScope.thisDay ? 'day' : 'trip',
+  };
 }
 
 /// One AI-proposed itinerary entry shown on the review screen (08.06).
@@ -64,6 +53,12 @@ class AiItinerarySuggestion {
   final String location;
   final String startTime;
   final String endTime;
+  final double? latitude;
+  final double? longitude;
+  final List<String> warnings;
+  final String reason;
+  final String? mealType;
+  final bool provisional;
 
   const AiItinerarySuggestion({
     required this.id,
@@ -73,11 +68,20 @@ class AiItinerarySuggestion {
     required this.location,
     required this.startTime,
     required this.endTime,
+    this.latitude,
+    this.longitude,
+    this.warnings = const [],
+    this.reason = '',
+    this.mealType,
+    this.provisional = false,
   });
 
   String get timeRange => '$startTime - $endTime';
 
-  factory AiItinerarySuggestion.fromJson(Map<String, dynamic> json) {
+  factory AiItinerarySuggestion.fromJson(
+    Map<String, dynamic> json, {
+    List<String> warnings = const [],
+  }) {
     String str(String key, [String fallback = '']) =>
         (json[key] ?? fallback).toString();
     return AiItinerarySuggestion(
@@ -88,20 +92,108 @@ class AiItinerarySuggestion {
       location: str('location'),
       startTime: str('start_time'),
       endTime: str('end_time'),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      warnings: {...warnings, ..._strings(json['warnings'])}.toList(),
+      reason: str('reason'),
+      mealType: json['meal_type'] as String?,
+      provisional: json['provisional'] == true,
     );
   }
 
   ItineraryItemModel toItineraryItem({String? tripId}) => ItineraryItemModel(
-        id: id,
-        tripId: tripId,
-        category: category,
-        placeName: title,
-        location: location,
-        title: title,
-        startTime: startTime,
-        endTime: endTime,
-        dayNumber: dayNumber,
+    id: id,
+    tripId: tripId,
+    category: category,
+    placeName: title,
+    location: location,
+    title: title,
+    startTime: startTime,
+    endTime: endTime,
+    dayNumber: dayNumber,
+    latitude: latitude,
+    longitude: longitude,
+  );
+}
+
+List<String> _strings(Object? value) =>
+    value is List ? value.whereType<String>().toList() : const [];
+
+class AiItineraryDayReview {
+  final int dayNumber;
+  final List<String> warnings;
+  final List<String> unresolvedRequirements;
+
+  const AiItineraryDayReview({
+    required this.dayNumber,
+    this.warnings = const [],
+    this.unresolvedRequirements = const [],
+  });
+}
+
+/// Review metadata survives empty days and removal of individual suggestions.
+class AiItineraryDraft {
+  final List<AiItinerarySuggestion> suggestions;
+  final List<AiItineraryDayReview> days;
+  final List<String> warnings;
+  final bool partial;
+
+  const AiItineraryDraft({
+    required this.suggestions,
+    this.days = const [],
+    this.warnings = const [],
+    this.partial = false,
+  });
+
+  factory AiItineraryDraft.fromJson(
+    Map<String, dynamic> json, {
+    List<int>? targetDays,
+  }) {
+    if (json['suggestions'] is! List) {
+      throw const AiItineraryException(
+        'We got an unexpected response from the AI. Please try again.',
       );
+    }
+    final suggestions = (json['suggestions'] as List)
+        .whereType<Map>()
+        .map(
+          (item) =>
+              AiItinerarySuggestion.fromJson(Map<String, dynamic>.from(item)),
+        )
+        .where(
+          (item) => targetDays == null || targetDays.contains(item.dayNumber),
+        )
+        .toList();
+    final days = <AiItineraryDayReview>[];
+    if (json['days'] is List) {
+      for (final day in (json['days'] as List).whereType<Map>()) {
+        final number = int.tryParse('${day['day_number']}');
+        if (number == null ||
+            (targetDays != null && !targetDays.contains(number))) {
+          continue;
+        }
+        days.add(
+          AiItineraryDayReview(
+            dayNumber: number,
+            warnings: _strings(day['warnings']),
+            unresolvedRequirements: day['unresolved_requirements'] is List
+                ? (day['unresolved_requirements'] as List)
+                      .whereType<Map>()
+                      .map((item) => item['message'])
+                      .whereType<String>()
+                      .toList()
+                : const [],
+          ),
+        );
+      }
+    }
+    return AiItineraryDraft(
+      suggestions: suggestions,
+      days: days,
+      warnings: _strings(json['warnings']),
+      partial: json['partial'] == true,
+    );
+  }
 }
 
 /// Thrown when itinerary generation fails. [message] is shown to the user.
@@ -119,44 +211,69 @@ abstract class AiItineraryService {
   Future<List<AiItinerarySuggestion>> generate(AiItineraryRequest request);
 }
 
+/// Optional richer contract keeps existing injected/local services compatible.
+abstract class AiItineraryDraftService implements AiItineraryService {
+  Future<AiItineraryDraft> generateDraft(AiItineraryRequest request);
+}
+
 /// Calls the Supabase Edge Function `generate-itinerary`.
 ///
 /// Expected response body: `{ "suggestions": [ { day_number, category, title,
 /// location, start_time, end_time }, ... ] }`.
-class SupabaseAiItineraryService implements AiItineraryService {
+class SupabaseAiItineraryService implements AiItineraryDraftService {
   final String functionName;
   const SupabaseAiItineraryService({this.functionName = 'generate-itinerary'});
 
   @override
   Future<List<AiItinerarySuggestion>> generate(
     AiItineraryRequest request,
-  ) async {
+  ) async => (await generateDraft(request)).suggestions;
+
+  @override
+  Future<AiItineraryDraft> generateDraft(AiItineraryRequest request) async {
     try {
-      final response = await Supabase.instance.client.functions
-          .invoke(functionName, body: request.toJson());
+      final response = await Supabase.instance.client.functions.invoke(
+        functionName,
+        body: request.toJson(),
+      );
       final data = response.data;
-      final raw = data is Map ? data['suggestions'] : null;
-      if (raw is! List) {
+      if (data is! Map) {
         throw const AiItineraryException(
           'We got an unexpected response from the AI. Please try again.',
         );
       }
-      final suggestions = raw
-          .whereType<Map>()
-          .map((e) => AiItinerarySuggestion.fromJson(
-                Map<String, dynamic>.from(e),
-              ))
-          .where((s) => request.targetDays.contains(s.dayNumber))
-          .toList();
-      if (suggestions.isEmpty) {
-        throw const AiItineraryException(
-          'The AI couldn\'t find anything to add for these days. '
-          'Try again or add entries manually.',
-        );
-      }
-      return suggestions;
+      return AiItineraryDraft.fromJson(
+        Map<String, dynamic>.from(data),
+        targetDays: request.targetDays,
+      );
     } on AiItineraryException {
       rethrow;
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final message = details is Map ? details['error'] : null;
+      const safeMessages = {
+        'Authentication required',
+        'Organizer permission required',
+        'Invalid trip ID',
+        'No participating members',
+        'Trip destination and valid dates are required',
+        'Trips must be between 1 and 14 days',
+        'Invalid selected day',
+        'Invalid generation scope',
+        'Trip dates are required for day planning',
+        'Unable to start generation; check permissions and your AI quota.',
+        'Service is not configured',
+        'The map service is temporarily rate limited. Please try again later.',
+        'Unable to generate a verified draft. Please try again.',
+      };
+      if (message is String && safeMessages.contains(message)) {
+        throw AiItineraryException(message);
+      }
+      throw AiItineraryException(
+        error.status == 0
+            ? 'Could not reach the itinerary service. Check your connection.'
+            : 'Itinerary service error (HTTP ${error.status}). Please try again.',
+      );
     } catch (_) {
       throw const AiItineraryException(
         'Something went wrong while creating your itinerary. '
@@ -209,15 +326,17 @@ class MockAiItineraryService implements AiItineraryService {
       var index = 0;
       for (final t in _templates) {
         if (taken.contains(t.$3)) continue;
-        suggestions.add(AiItinerarySuggestion(
-          id: 'ai-$day-${index++}-${DateTime.now().microsecondsSinceEpoch}',
-          dayNumber: day,
-          category: t.$1,
-          title: t.$2,
-          location: request.destination,
-          startTime: t.$3,
-          endTime: t.$4,
-        ));
+        suggestions.add(
+          AiItinerarySuggestion(
+            id: 'ai-$day-${index++}-${DateTime.now().microsecondsSinceEpoch}',
+            dayNumber: day,
+            category: t.$1,
+            title: t.$2,
+            location: request.destination,
+            startTime: t.$3,
+            endTime: t.$4,
+          ),
+        );
       }
     }
     return suggestions;
@@ -225,6 +344,5 @@ class MockAiItineraryService implements AiItineraryService {
 }
 
 /// Service the AI flow uses when none is injected.
-/// TODO: switch to `SupabaseAiItineraryService()` once the
-/// `generate-itinerary` Edge Function is deployed.
-AiItineraryService defaultAiItineraryService = MockAiItineraryService();
+AiItineraryService defaultAiItineraryService =
+    const SupabaseAiItineraryService();

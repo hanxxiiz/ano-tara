@@ -6,8 +6,9 @@ import '../atoms/app_avatar.dart';
 import '../atoms/app_button.dart';
 
 /// O02 Group header organism matching Figma "05.03 Group details":
-/// Recipe: Yellow band + group avatar + name + role badge + member tokens
-/// + Plan a Trip CTA + organizer-only actions menu.
+/// Recipe: Yellow band with the role badge in its top-right corner, a large
+/// group avatar overlapping the band, the name and member tokens beside it,
+/// then the Plan a Trip CTA + organizer-only actions menu.
 class GroupHeaderOrganism extends StatelessWidget {
   final String groupName;
   final bool isOrganizer;
@@ -17,6 +18,11 @@ class GroupHeaderOrganism extends StatelessWidget {
   /// Opens Group Actions. Only rendered for organizers.
   final VoidCallback? onMenuTap;
 
+  /// Name whose first letter fills the avatar when there is no photo.
+  /// Defaults to [groupName].
+  final String? avatarName;
+  final String? photoUrl;
+
   const GroupHeaderOrganism({
     super.key,
     required this.groupName,
@@ -24,10 +30,14 @@ class GroupHeaderOrganism extends StatelessWidget {
     this.memberNames = const [],
     this.onPlanTripTap,
     this.onMenuTap,
+    this.avatarName,
+    this.photoUrl,
   });
 
-  static const double _bandHeight = 46;
-  static const double _avatarSize = 86;
+  static const double _bandHeight = 48;
+  static const double _avatarSize = 88;
+  static const double _sidePadding = 21;
+  static const double _buttonHeight = 40;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +74,12 @@ class GroupHeaderOrganism extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(117, 12, 14, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  _sidePadding + _avatarSize + 16,
+                  12,
+                  14,
+                  0,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -72,33 +87,32 @@ class GroupHeaderOrganism extends StatelessWidget {
                       groupName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.h3.copyWith(
+                      style: AppTypography.h2.copyWith(
                         fontWeight: FontWeight.w800,
                         color: AppColors.secondaryDark,
+                        height: 1.25,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        _RoleBadge(isOrganizer: isOrganizer),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: AppInitialsTokenRow(
-                              names: memberNames,
-                              maxVisible: 4,
-                            ),
-                          ),
-                        ),
-                      ],
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: AppInitialsTokenRow(
+                        names: memberNames,
+                        maxVisible: 4,
+                        size: 26,
+                      ),
                     ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(21, 18, 21, 23),
+                padding: const EdgeInsets.fromLTRB(
+                  _sidePadding,
+                  20,
+                  _sidePadding,
+                  22,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -106,7 +120,7 @@ class GroupHeaderOrganism extends StatelessWidget {
                         text: 'Plan a Trip',
                         variant: AppButtonVariant.secondary,
                         size: AppButtonSize.small,
-                        customHeight: 36,
+                        customHeight: _buttonHeight,
                         borderRadius: 12,
                         iconLeading: const Icon(
                           Icons.add_rounded,
@@ -117,7 +131,7 @@ class GroupHeaderOrganism extends StatelessWidget {
                       ),
                     ),
                     if (isOrganizer) ...[
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       _MenuButton(onTap: onMenuTap),
                     ],
                   ],
@@ -126,9 +140,18 @@ class GroupHeaderOrganism extends StatelessWidget {
             ],
           ),
           Positioned(
-            left: 21,
-            top: _bandHeight - 19,
-            child: AppAvatar.group(size: _avatarSize),
+            top: 10,
+            right: 12,
+            child: _RoleBadge(isOrganizer: isOrganizer),
+          ),
+          Positioned(
+            left: _sidePadding,
+            top: _bandHeight - 20,
+            child: _GroupAvatar(
+              name: avatarName ?? groupName,
+              photoUrl: photoUrl,
+              size: _avatarSize,
+            ),
           ),
         ],
       ),
@@ -144,20 +167,19 @@ class _RoleBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isOrganizer
-            ? AppColors.primaryOrange.withValues(alpha: 0.75)
-            : AppColors.primaryNavy,
-        borderRadius: BorderRadius.circular(10),
+        color: isOrganizer ? AppColors.primaryOrange : AppColors.primaryNavy,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         isOrganizer ? 'Organizer' : 'Member',
         style: AppTypography.badge.copyWith(
           color: AppColors.white,
-          fontSize: 11,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
           letterSpacing: 0,
         ),
       ),
@@ -165,6 +187,7 @@ class _RoleBadge extends StatelessWidget {
   }
 }
 
+/// Same size, color and press animation as the "Plan a Trip" button.
 class _MenuButton extends StatelessWidget {
   final VoidCallback? onTap;
 
@@ -175,36 +198,75 @@ class _MenuButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Group actions',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          width: 44,
-          height: 44,
-          alignment: Alignment.center,
-          child: Container(
-            width: 40,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.secondaryDark, width: 2),
-              boxShadow: const [
-                BoxShadow(
-                  color: AppColors.secondaryDark,
-                  offset: Offset(0, 2),
-                  blurRadius: 0,
-                ),
-              ],
-            ),
-            child: const Icon(
-              Iconsax.more,
-              size: 22,
-              color: AppColors.secondaryDark,
-            ),
-          ),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AppButton(
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.small,
+        customHeight: GroupHeaderOrganism._buttonHeight,
+        borderRadius: 12,
+        width: 48,
+        isFullWidth: false,
+        iconLeading: const Icon(
+          Iconsax.more,
+          size: 20,
+          color: AppColors.secondaryDark,
+        ),
+        onPressed: onTap ?? () {},
+      ),
+    );
+  }
+}
+
+/// Round group avatar: the photo when there is one, otherwise the group
+/// name's capitalized first letter.
+class _GroupAvatar extends StatelessWidget {
+  const _GroupAvatar({required this.name, required this.size, this.photoUrl});
+
+  final String name;
+  final String? photoUrl;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? ''
+        : trimmed.characters.first.toUpperCase();
+    final letter = Center(
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontFamily: 'Urbanist',
+          color: AppColors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: size * 0.44,
+          height: 1,
         ),
       ),
+    );
+    final url = photoUrl;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
+        color: AppColors.primaryOrange,
+        shape: BoxShape.circle,
+        border: Border.fromBorderSide(
+          BorderSide(color: AppColors.secondaryDark, width: 2),
+        ),
+        boxShadow: [
+          BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 3)),
+        ],
+      ),
+      child: url == null || url.isEmpty
+          ? letter
+          : Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => letter,
+            ),
     );
   }
 }

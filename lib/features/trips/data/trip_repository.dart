@@ -1,12 +1,8 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../itinerary/data/manual_itinerary_repository.dart';
 
-enum TripStatus {
-  upcoming,
-  ongoing,
-  completed,
-  cancelled,
-}
+enum TripStatus { upcoming, ongoing, completed, cancelled }
 
 extension TripStatusX on TripStatus {
   String get label {
@@ -27,10 +23,7 @@ class TripDaySchedule {
   final int dayNumber;
   final String dateLabel;
 
-  const TripDaySchedule({
-    required this.dayNumber,
-    required this.dateLabel,
-  });
+  const TripDaySchedule({required this.dayNumber, required this.dateLabel});
 }
 
 class ItineraryItemModel {
@@ -53,6 +46,10 @@ class ItineraryItemModel {
   /// Place rating out of 5, when known.
   final double? rating;
 
+  /// Preserved when editing entries originally created outside this screen.
+  final double? estimatedCost;
+  final int sortOrder;
+
   const ItineraryItemModel({
     required this.id,
     this.tripId,
@@ -67,6 +64,8 @@ class ItineraryItemModel {
     this.latitude,
     this.longitude,
     this.rating,
+    this.estimatedCost,
+    this.sortOrder = 0,
   });
 
   String get timeRange => '$startTime - $endTime';
@@ -86,6 +85,8 @@ class ItineraryItemModel {
     double? latitude,
     double? longitude,
     double? rating,
+    double? estimatedCost,
+    int? sortOrder,
     bool clearCoordinates = false,
   }) {
     return ItineraryItemModel(
@@ -102,6 +103,8 @@ class ItineraryItemModel {
       latitude: clearCoordinates ? null : (latitude ?? this.latitude),
       longitude: clearCoordinates ? null : (longitude ?? this.longitude),
       rating: clearCoordinates ? null : (rating ?? this.rating),
+      estimatedCost: estimatedCost ?? this.estimatedCost,
+      sortOrder: sortOrder ?? this.sortOrder,
     );
   }
 
@@ -136,7 +139,9 @@ class TripMemberModel {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return 'MR';
     if (parts.length == 1) {
-      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
     }
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
@@ -190,8 +195,8 @@ class TripModel {
     this.days = const [],
     required this.members,
     required this.itineraryItems,
-  })  : fullDateRange = fullDateRange ?? '$startDate - $endDate',
-        sortDate = sortDate ?? const _DefaultDateTime();
+  }) : fullDateRange = fullDateRange ?? '$startDate - $endDate',
+       sortDate = sortDate ?? const _DefaultDateTime();
 
   String get dateRangeLabel {
     if (startDate.trim().isEmpty && endDate.trim().isEmpty) {
@@ -203,8 +208,8 @@ class TripModel {
   }
 
   String get groupGoingLabel {
-    final count = members.isNotEmpty ? members.length : 6;
-    return 'The Group ($count going)';
+    if (members.isEmpty) return groupName;
+    return '$groupName (${members.length} going)';
   }
 
   int get totalDays => days.isNotEmpty ? days.length : 3;
@@ -309,7 +314,36 @@ class _DefaultDateTime implements DateTime {
 /// Repository handling Trips persistence and reactive state across
 /// Trips List, Trip Overview, and Plan a Trip flows.
 class TripRepository {
-  TripRepository._();
+  TripRepository._() : _itineraryBackend = null, _localOnly = false;
+
+  @visibleForTesting
+  TripRepository.forTesting({
+    ManualItineraryRepository? itineraryBackend,
+    bool localOnly = false,
+  }) : _itineraryBackend = itineraryBackend,
+       _localOnly = localOnly;
+
+  final ManualItineraryRepository? _itineraryBackend;
+  final bool _localOnly;
+  ManualItineraryRepository get _itinerary =>
+      _itineraryBackend ?? ManualItineraryRepository(Supabase.instance.client);
+  final Set<String> _loadedItineraries = {};
+  String? _activeUserId;
+  int _tripLoadGeneration = 0;
+
+  void _syncAccount(String? userId) {
+    if (_activeUserId == userId) return;
+    _activeUserId = userId;
+    _loadedItineraries.clear();
+    manualItineraryItemsNotifier.value = [];
+    tripsNotifier.value = [];
+  }
+
+  void _requireSameAccount(ManualItineraryRepository backend, String? userId) {
+    if (backend.client.auth.currentUser?.id != userId) {
+      throw StateError('Account changed while updating the itinerary');
+    }
+  }
 
   static final TripRepository instance = TripRepository._();
 
@@ -578,6 +612,133 @@ class TripRepository {
     return null;
   }
 
+  /// Loads the current user's actual trip memberships. Existing sample trips
+  /// are never used as a fallback for a signed-in user's failed request.
+  Future<int> loadPersistedTrips() async {
+    if (_localOnly) return 0;
+    SupabaseClient client;
+    try {
+      client = _itineraryBackend?.client ?? Supabase.instance.client;
+    } catch (_) {
+      return 0; // Screen previews and widget tests have no initialized client.
+    }
+    final user = client.auth.currentUser;
+    final request = ++_tripLoadGeneration;
+    _syncAccount(user?.id);
+    if (user == null) return 0;
+    final userId = user.id;
+    tripsNotifier.value = [];
+    final memberships = await client
+        .from('trip_members')
+        .select('trip_id')
+        .eq('user_id', userId)
+        .eq('membership_status', 'active');
+    final tripIds = memberships.map((row) => row['trip_id'] as String).toList();
+    if (tripIds.isEmpty) return 0;
+    final groups = await client
+        .from('group_members')
+        .select('group_id,role')
+        .eq('user_id', userId)
+        .eq('status', 'active');
+    final roles = {
+      for (final row in groups)
+        row['group_id'] as String: row['role'] as String,
+    };
+    final rows = await client
+        .from('trips')
+        .select(
+          'id,group_id,name,description,status,starts_at,ends_at,destination_name,meeting_location_name,groups(name)',
+        )
+        .inFilter('id', tripIds)
+        .order('starts_at');
+    if (client.auth.currentUser?.id != userId || request != _tripLoadGeneration) {
+      return 0;
+    }
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    String label(DateTime date) =>
+        '${months[date.month - 1]} ${date.day}, ${date.year}';
+    var skipped = 0;
+    final trips = <TripModel>[];
+    for (final row in rows) {
+      final start = DateTime.tryParse(
+        row['starts_at'] as String? ?? '',
+      )?.toLocal();
+      final end = DateTime.tryParse(row['ends_at'] as String? ?? '')?.toLocal();
+      final status = TripStatus.values
+          .where((value) => value.name == row['status'])
+          .firstOrNull;
+      if (start == null || status == null) {
+        skipped++;
+        continue;
+      }
+      final endDate = end ?? start;
+      final count =
+          DateTime.utc(endDate.year, endDate.month, endDate.day)
+              .difference(DateTime.utc(start.year, start.month, start.day))
+              .inDays +
+          1;
+      if (count < 1 || count > 366) {
+        skipped++;
+        continue;
+      }
+      final group = row['groups'] as Map<String, dynamic>?;
+      trips.add(
+        TripModel(
+          id: row['id'] as String,
+          groupName: group?['name'] as String? ?? 'Group',
+          name: row['name'] as String,
+          destination: row['destination_name'] as String? ?? '',
+          startDate: label(start),
+          endDate: label(endDate),
+          sortDate: start,
+          meetingPlace: row['meeting_location_name'] as String? ?? '',
+          description: row['description'] as String? ?? '',
+          isAiGenerated: false,
+          status: status,
+          isOrganizer: roles[row['group_id']] == 'organizer',
+          currentDay:
+              (DateTime.utc(
+                            DateTime.now().year,
+                            DateTime.now().month,
+                            DateTime.now().day,
+                          )
+                          .difference(
+                            DateTime.utc(start.year, start.month, start.day),
+                          )
+                          .inDays +
+                      1)
+                  .clamp(1, count),
+          days: [
+            for (var i = 0; i < count; i++)
+              TripDaySchedule(
+                dayNumber: i + 1,
+                dateLabel: label(
+                  DateTime(start.year, start.month, start.day + i),
+                ),
+              ),
+          ],
+          members: const [],
+          itineraryItems: const [],
+        ),
+      );
+    }
+    tripsNotifier.value = trips;
+    return skipped;
+  }
+
   List<TripModel> tripsForGroup(String groupName) {
     final all = tripsNotifier.value;
     final matching = all
@@ -614,15 +775,18 @@ class TripRepository {
 
     try {
       final client = Supabase.instance.client;
-      await client.from('trips').update({
-        'name': updated.name,
-        'destination': updated.destination,
-        'start_date': updated.startDate,
-        'end_date': updated.endDate,
-        'meeting_place': updated.meetingPlace,
-        'description': updated.description,
-        'status': updated.status.name,
-      }).eq('id', updated.id);
+      await client
+          .from('trips')
+          .update({
+            'name': updated.name,
+            'destination': updated.destination,
+            'start_date': updated.startDate,
+            'end_date': updated.endDate,
+            'meeting_place': updated.meetingPlace,
+            'description': updated.description,
+            'status': updated.status.name,
+          })
+          .eq('id', updated.id);
     } catch (e) {
       debugPrint('Supabase trips update fallback (updated locally): $e');
     }
@@ -638,8 +802,8 @@ class TripRepository {
                   status: TripStatus.cancelled,
                   cancellationReason:
                       (trimmedReason != null && trimmedReason.isNotEmpty)
-                          ? trimmedReason
-                          : t.cancellationReason,
+                      ? trimmedReason
+                      : t.cancellationReason,
                 )
               : t,
         )
@@ -663,8 +827,9 @@ class TripRepository {
   /// Permanently deletes a trip from the repository.
   Future<void> deleteTrip(String tripId) async {
     _knownTripMembers.remove(tripId);
-    tripsNotifier.value =
-        tripsNotifier.value.where((t) => t.id != tripId).toList();
+    tripsNotifier.value = tripsNotifier.value
+        .where((t) => t.id != tripId)
+        .toList();
 
     try {
       final client = Supabase.instance.client;
@@ -674,8 +839,110 @@ class TripRepository {
     }
   }
 
-  /// Saves a manually added itinerary item to `itinerary_items` in Supabase
-  /// and appends it to the local state list.
+  static DateTime _dateAndTime(DateTime date, String value) {
+    final match = RegExp(
+      r'^\s*(\d{1,2}):(\d{2})\s*([aApP][mM])\s*$',
+    ).firstMatch(value);
+    if (match == null) throw const FormatException('Invalid itinerary time');
+    var hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    if (hour < 1 || hour > 12 || minute > 59) {
+      throw const FormatException('Invalid itinerary time');
+    }
+    hour = (hour % 12) + (match.group(3)!.toLowerCase() == 'pm' ? 12 : 0);
+    return DateTime(date.year, date.month, date.day, hour, minute);
+  }
+
+  ItineraryEntry _rpcEntry(
+    ItineraryItemModel item,
+    DateTime date, {
+    String? id,
+  }) {
+    final start = _dateAndTime(date, item.startTime);
+    final end = _dateAndTime(date, item.endTime);
+    if (end.isBefore(start)) {
+      throw ArgumentError('End time precedes start time');
+    }
+    return ItineraryEntry(
+      id: id,
+      title: item.title,
+      startsAt: start,
+      endsAt: end,
+      locationName: item.placeName,
+      address: item.location,
+      description: item.notes,
+      category: item.category,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      estimatedCost: item.estimatedCost,
+      sortOrder: item.sortOrder,
+    );
+  }
+
+  /// Loads persisted entries without inventing dates for unscheduled records.
+  /// Returns the number of records not represented by the supplied trip days.
+  Future<int> loadItinerary(String tripId, List<DateTime> tripDays) async {
+    if (_localOnly) return 0;
+    final backend = _itinerary;
+    final userId = backend.client.auth.currentUser?.id;
+    _syncAccount(userId);
+    final rows = await backend.list(tripId);
+    if (backend.client.auth.currentUser?.id != userId) {
+      throw StateError('Account changed while loading');
+    }
+    var skipped = 0;
+    final items = <ItineraryItemModel>[];
+    for (final row in rows) {
+      final start = row.startsAt?.toLocal();
+      final end = row.endsAt?.toLocal();
+      if (start == null || end == null || row.id == null) {
+        skipped++;
+        continue;
+      }
+      final day = tripDays.indexWhere(
+        (d) =>
+            d.year == start.year &&
+            d.month == start.month &&
+            d.day == start.day,
+      );
+      if (day < 0 ||
+          end.year != start.year ||
+          end.month != start.month ||
+          end.day != start.day) {
+        skipped++;
+        continue;
+      }
+      String time(DateTime value) =>
+          '${value.hour % 12 == 0 ? 12 : value.hour % 12}:${value.minute.toString().padLeft(2, '0')} ${value.hour < 12 ? 'AM' : 'PM'}';
+      items.add(
+        ItineraryItemModel(
+          id: row.id!,
+          tripId: tripId,
+          category: row.category ?? '',
+          placeName: row.locationName ?? '',
+          location: row.address ?? '',
+          title: row.title,
+          startTime: time(start),
+          endTime: time(end),
+          notes: row.description ?? '',
+          dayNumber: day + 1,
+          latitude: row.latitude,
+          longitude: row.longitude,
+          estimatedCost: row.estimatedCost,
+          sortOrder: row.sortOrder,
+        ),
+      );
+    }
+    _loadedItineraries.add(tripId);
+    manualItineraryItemsNotifier.value = [
+      for (final item in manualItineraryItemsNotifier.value)
+        if (item.tripId != tripId) item,
+      ...items,
+    ];
+    return skipped;
+  }
+
+  /// Saves via the database RPC before changing local state.
   Future<ItineraryItemModel> saveManualItineraryItem({
     String? tripId,
     required String category,
@@ -689,9 +956,38 @@ class TripRepository {
     double? latitude,
     double? longitude,
     double? rating,
+    DateTime? date,
   }) async {
+    final draft = ItineraryItemModel(
+      id: '',
+      tripId: tripId,
+      category: category,
+      placeName: placeName,
+      location: location,
+      title: title,
+      startTime: startTime,
+      endTime: endTime,
+      notes: notes,
+      dayNumber: dayNumber,
+      latitude: latitude,
+      longitude: longitude,
+      rating: rating,
+    );
+    final String id;
+    if (_localOnly) {
+      id = 'item-${DateTime.now().microsecondsSinceEpoch}';
+    } else {
+      if (tripId == null || tripId.isEmpty || date == null) {
+        throw StateError('A saved trip and itinerary date are required');
+      }
+      final backend = _itinerary;
+      final userId = backend.client.auth.currentUser?.id;
+      _syncAccount(userId);
+      id = await backend.create(tripId, _rpcEntry(draft, date));
+      _requireSameAccount(backend, userId);
+    }
     final item = ItineraryItemModel(
-      id: 'item-${DateTime.now().microsecondsSinceEpoch}',
+      id: id,
       tripId: tripId,
       category: category,
       placeName: placeName,
@@ -710,13 +1006,6 @@ class TripRepository {
       item,
       ...manualItineraryItemsNotifier.value,
     ];
-
-    try {
-      final client = Supabase.instance.client;
-      await client.from('itinerary_items').insert(item.toSupabaseMap());
-    } catch (e) {
-      debugPrint('Supabase itinerary_items insert fallback (local saved): $e');
-    }
 
     return item;
   }
@@ -742,7 +1031,9 @@ class TripRepository {
           .from('itinerary_items')
           .insert(items.map((item) => item.toSupabaseMap()).toList());
     } catch (e) {
-      debugPrint('Supabase itinerary_items batch insert fallback (local saved): $e');
+      debugPrint(
+        'Supabase itinerary_items batch insert fallback (local saved): $e',
+      );
     }
     return items;
   }
@@ -751,7 +1042,10 @@ class TripRepository {
   List<ItineraryItemModel> itineraryItemsForTrip(String? tripId) {
     final trip = tripId == null ? null : getTripById(tripId);
     return {
-      for (final item in trip?.itineraryItems ?? const <ItineraryItemModel>[])
+      for (final item
+          in _loadedItineraries.contains(tripId)
+              ? const <ItineraryItemModel>[]
+              : trip?.itineraryItems ?? const <ItineraryItemModel>[])
         item.id: item.tripId == tripId ? item : item.copyWith(tripId: tripId),
       for (final item in manualItineraryItemsNotifier.value)
         if (item.tripId == tripId) item.id: item,
@@ -761,16 +1055,27 @@ class TripRepository {
   /// Replaces an existing itinerary item (matched by id) locally and in
   /// `itinerary_items`. Kept locally even if the Supabase update fails.
   Future<ItineraryItemModel> updateItineraryItem(
-    ItineraryItemModel item,
-  ) async {
+    ItineraryItemModel item, {
+    DateTime? date,
+  }) async {
+    if (!_localOnly) {
+      if (date == null) throw StateError('An itinerary date is required');
+      final backend = _itinerary;
+      final userId = backend.client.auth.currentUser?.id;
+      _syncAccount(userId);
+      await backend.update(_rpcEntry(item, date, id: item.id));
+      _requireSameAccount(backend, userId);
+    }
     tripsNotifier.value = [
       for (final trip in tripsNotifier.value)
         if (trip.id == item.tripId &&
             trip.itineraryItems.any((entry) => entry.id == item.id))
-          trip.copyWith(itineraryItems: [
-            for (final entry in trip.itineraryItems)
-              entry.id == item.id ? item : entry,
-          ])
+          trip.copyWith(
+            itineraryItems: [
+              for (final entry in trip.itineraryItems)
+                entry.id == item.id ? item : entry,
+            ],
+          )
         else
           trip,
     ];
@@ -779,15 +1084,6 @@ class TripRepository {
         existing.id == item.id ? item : existing,
     ];
 
-    try {
-      final client = Supabase.instance.client;
-      await client
-          .from('itinerary_items')
-          .update(item.toSupabaseMap())
-          .eq('id', item.id);
-    } catch (e) {
-      debugPrint('Supabase itinerary_items update fallback (local saved): $e');
-    }
     return item;
   }
 
@@ -795,29 +1091,29 @@ class TripRepository {
   Future<void> deleteItineraryItems(Iterable<String> ids) async {
     final toDelete = ids.toSet();
     if (toDelete.isEmpty) return;
-
-    tripsNotifier.value = [
-      for (final trip in tripsNotifier.value)
-        if (trip.itineraryItems.any((entry) => toDelete.contains(entry.id)))
-          trip.copyWith(itineraryItems: [
-            for (final entry in trip.itineraryItems)
-              if (!toDelete.contains(entry.id)) entry,
-          ])
-        else
-          trip,
-    ];
-    manualItineraryItemsNotifier.value = manualItineraryItemsNotifier.value
-        .where((i) => !toDelete.contains(i.id))
-        .toList();
-
-    try {
-      final client = Supabase.instance.client;
-      await client
-          .from('itinerary_items')
-          .delete()
-          .inFilter('id', toDelete.toList());
-    } catch (e) {
-      debugPrint('Supabase itinerary_items delete fallback (local removed): $e');
+    for (final id in toDelete) {
+      if (!_localOnly) {
+        final backend = _itinerary;
+        final userId = backend.client.auth.currentUser?.id;
+        _syncAccount(userId);
+        await backend.delete(id);
+        _requireSameAccount(backend, userId);
+      }
+      tripsNotifier.value = [
+        for (final trip in tripsNotifier.value)
+          if (trip.itineraryItems.any((entry) => entry.id == id))
+            trip.copyWith(
+              itineraryItems: [
+                for (final entry in trip.itineraryItems)
+                  if (entry.id != id) entry,
+              ],
+            )
+          else
+            trip,
+      ];
+      manualItineraryItemsNotifier.value = manualItineraryItemsNotifier.value
+          .where((i) => i.id != id)
+          .toList();
     }
   }
 
@@ -835,13 +1131,13 @@ class TripRepository {
     required List<TripMemberModel> members,
     required List<ItineraryItemModel> itineraryItems,
   }) async {
-    final resolvedName =
-        name.trim().isNotEmpty ? name.trim() : 'Bantayan Trip';
+    final resolvedName = name.trim().isNotEmpty ? name.trim() : 'Bantayan Trip';
     final resolvedDestination = destination.trim().isNotEmpty
         ? destination.trim()
         : 'Bantayan, Philippines';
-    final resolvedStart =
-        startDate.trim().isNotEmpty ? startDate.trim() : 'Nov 13';
+    final resolvedStart = startDate.trim().isNotEmpty
+        ? startDate.trim()
+        : 'Nov 13';
     final resolvedEnd = endDate.trim().isNotEmpty ? endDate.trim() : 'Nov 15';
     final resolvedMeeting = meetingPlace.trim().isNotEmpty
         ? meetingPlace.trim()
@@ -871,15 +1167,17 @@ class TripRepository {
       }
 
       if (members.isNotEmpty) {
-        await client.from('trip_members').insert(
-              members
-                  .map((m) => m.toSupabaseMap(tripId: tripId))
-                  .toList(),
+        await client
+            .from('trip_members')
+            .insert(
+              members.map((m) => m.toSupabaseMap(tripId: tripId)).toList(),
             );
       }
 
       if (itineraryItems.isNotEmpty) {
-        await client.from('itinerary_items').insert(
+        await client
+            .from('itinerary_items')
+            .insert(
               itineraryItems
                   .map((item) => item.toSupabaseMap(overrideTripId: tripId))
                   .toList(),
