@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:io';
 
 import 'dart:async';
 import '../../app_routes.dart';
+import '../../components/molecules/app_toast.dart';
 import '../../widgets/auth_widgets.dart';
 import 'forgot_password_screen.dart';
 import 'sign_up_screen.dart';
@@ -46,9 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
   //temporaray notification for erros and other
   void _show(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg, type: AppToastType.error);
   }
 
   // Turn Supabase auth errors into plain-language messages.
@@ -165,9 +165,9 @@ class _LoginScreenState extends State<LoginScreen> {
           alignment: Alignment.centerRight,
           child: TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.black),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(SlidePageRoute(page: const ForgotPasswordScreen())),
             child: const Text(
               'Forgot password?',
               style: TextStyle(fontSize: 14),
@@ -176,10 +176,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 20),
         AppButton(label: 'Log In', loading: _loading, onPressed: _logIn),
-        const OrDivider(),
+        const SizedBox(height: 14),
         AppButton(
           label: 'Continue with Google',
-          icon: Icons.person,
+          leading: const GoogleMonoIcon(),
           variant: AppButtonVariant.secondary,
           loading: _googleLoading,
           onPressed: _continueWithGoogle,
@@ -188,9 +188,9 @@ class _LoginScreenState extends State<LoginScreen> {
         FooterPrompt(
           prompt: "Don't have an account?",
           action: 'Sign Up',
-          onTap: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const SignUpScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).pushReplacement(SlidePageRoute(page: const SignUpScreen())),
         ),
       ],
     );

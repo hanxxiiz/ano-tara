@@ -549,7 +549,7 @@ class NotesStep extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: NotesField(
             controller: controller,
-            minLines: 16,
+            minLines: 8,
             hint: 'I prefer morning activities, avoid long travel times...',
           ),
         ),

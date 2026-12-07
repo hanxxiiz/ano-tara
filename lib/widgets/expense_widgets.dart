@@ -67,14 +67,11 @@ class ExpenseTopBar extends StatelessWidget implements PreferredSizeWidget {
                         ),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: titleWidget ??
+                      child:
+                          titleWidget ??
                           Text(
                             title,
-                            style: AppTypography.h4.copyWith(
-                              color: AppColors.secondaryDark,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 19,
-                            ),
+                            style: AppTypography.topBarTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -88,9 +85,9 @@ class ExpenseTopBar extends StatelessWidget implements PreferredSizeWidget {
               ),
             ),
             const Divider(
-              height: 1.2,
-              thickness: 1.2,
-              color: AppColors.secondaryDark,
+              height: AppTypography.topBarDividerThickness,
+              thickness: AppTypography.topBarDividerThickness,
+              color: AppTypography.topBarDividerColor,
             ),
           ],
         ),
@@ -303,9 +300,7 @@ class ExpenseCategoryGlyph extends StatelessWidget {
       return SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(
-          painter: _FoodClochePainter(color: color),
-        ),
+        child: CustomPaint(painter: _FoodClochePainter(color: color)),
       );
     }
 
@@ -316,10 +311,7 @@ class ExpenseCategoryGlyph extends StatelessWidget {
     return Container(
       width: diameter,
       height: diameter,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }
@@ -493,10 +485,7 @@ class _TwoToneWalletPainter extends CustomPainter {
     if (showPlusBadge) {
       // Circular cutout for bottom-left plus badge
       bodyPath.addOval(
-        Rect.fromCircle(
-          center: Offset(w * 0.25, h * 0.74),
-          radius: w * 0.22,
-        ),
+        Rect.fromCircle(center: Offset(w * 0.25, h * 0.74), radius: w * 0.22),
       );
     }
     canvas.drawPath(bodyPath, bodyPaint);

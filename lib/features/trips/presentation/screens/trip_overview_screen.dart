@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
@@ -53,9 +54,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         if (updated != null && mounted) {
           await TripRepository.instance.updateTrip(updated);
           if (!mounted) return;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Trip updated.')));
+          showAppToast(context, 'Trip updated.');
         }
         break;
 
@@ -64,10 +63,9 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         if (reason != null && mounted) {
           await TripRepository.instance.cancelTrip(trip.id, reason: reason);
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Trip cancelled. Participants have been notified.'),
-            ),
+          showAppToast(
+            context,
+            'Trip cancelled. Participants have been notified.',
           );
         }
         break;
@@ -78,9 +76,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           await TripRepository.instance.deleteTrip(trip.id);
           if (!mounted) return;
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Trip permanently deleted.')),
-          );
+          showAppToast(context, 'Trip permanently deleted.');
         }
         break;
     }
@@ -130,7 +126,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         builder: (_) => TripExpensesScreen(
           trip: tripDetailData(trip),
           initialDay: day,
-          onExpensesChanged: (expenses) => savePreviewExpenses(trip.id, expenses),
+          onExpensesChanged: (expenses) =>
+              savePreviewExpenses(trip.id, expenses),
         ),
       ),
     );
@@ -248,150 +245,151 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           ),
           body: Column(
             children: [
-              // Crisp top divider matching Figma 07.02
-              Container(
-                height: 1.5,
-                width: double.infinity,
-                color: AppColors.secondaryDark,
-              ),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 1. HERO TRIP CARD
-                      _HeroTripCard(
-                        trip: trip,
-                        onActionsTap: trip.isOrganizer
-                            ? () => _openTripActions(trip)
-                            : null,
-                      ),
-                      const SizedBox(height: 18),
-
-                      // 2. 2x2 QUICK FEATURE CARDS (Itinerary, Expenses, Members, Map)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _QuickFeatureCard(
-                              title: 'Itinerary',
-                              subtitle: 'View and\nmanage plans.',
-                              icon: Iconsax.calendar_add5,
-                              iconBg: AppColors.primaryNavy,
-                              cardBg: AppColors.white,
-                              onTap: () => _openItinerary(trip, activeDay),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _QuickFeatureCard(
-                              title: 'Expenses',
-                              subtitle: 'Track and split\ncosts.',
-                              icon: Iconsax.empty_wallet5,
-                              iconBg: AppColors.primaryOrange,
-                              cardBg: AppColors.white,
-                              onTap: () => _openExpenses(trip, activeDay),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _QuickFeatureCard(
-                              title: 'Members',
-                              subtitle: 'See your\ntravel buddies.',
-                              icon: Iconsax.profile_2user5,
-                              iconBg: AppColors.semanticYellow,
-                              cardBg: AppColors.white,
-                              onTap: () => _openMembers(trip),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _QuickFeatureCard(
-                              title: 'Map',
-                              subtitle: 'Keep everyone\nin sight.',
-                              icon: Iconsax.map_15,
-                              iconBg: AppColors.primaryNavy,
-                              cardBg: AppColors.white,
-                              onTap: () => _openMap(trip),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // 3. DAY X OF Y PROGRESS CARD
-                      _DayProgressCard(
-                        currentDay: activeDay,
-                        days: days,
-                        fullDateRange: trip.fullDateRange,
-                        onDaySelected: (dayNum) =>
-                            setState(() => _selectedDay = dayNum),
-                      ),
-                      const SizedBox(height: 22),
-
-                      // 4. HAPPENING NOW
-                      Text(
-                        'Happening Now',
-                        style: AppTypography.h3.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+                child: RefreshIndicator(
+                  color: AppColors.primaryNavy,
+                  onRefresh: () async {
+                    await repository.loadPersistedTrips();
+                  },
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. HERO TRIP CARD
+                        _HeroTripCard(
+                          trip: trip,
+                          onActionsTap: trip.isOrganizer
+                              ? () => _openTripActions(trip)
+                              : null,
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      _ScheduleHighlightCard(
-                        item:
-                            happeningNow ??
-                            const ItineraryItemModel(
-                              id: 'default-now',
-                              category: 'Activity',
-                              placeName: 'Santa Fe, Bantayan',
-                              location: 'Santa Fe, Bantayan',
-                              title: 'Island Hopping',
-                              startTime: '9:00 AM',
-                              endTime: '10:00 AM',
-                            ),
-                        icon: Icons.landscape_rounded,
-                        onTap: () => _openItinerary(
-                          trip,
-                          happeningNow?.dayNumber ?? activeDay,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
+                        const SizedBox(height: 18),
 
-                      // 5. UP NEXT
-                      Text(
-                        'Up Next',
-                        style: AppTypography.h3.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      _ScheduleHighlightCard(
-                        item:
-                            upNext ??
-                            const ItineraryItemModel(
-                              id: 'default-next',
-                              category: 'Check-in',
-                              placeName: 'Kota Beach Resort',
-                              location: 'Kota Beach Resort',
-                              title: 'Check in at Kota Resort',
-                              startTime: '10:00 AM',
-                              endTime: '12:00 PM',
+                        // 2. 2x2 QUICK FEATURE CARDS (Itinerary, Expenses, Members, Map)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _QuickFeatureCard(
+                                title: 'Itinerary',
+                                subtitle: 'View and\nmanage plans.',
+                                icon: Iconsax.calendar_add5,
+                                iconBg: AppColors.primaryNavy,
+                                cardBg: AppColors.white,
+                                onTap: () => _openItinerary(trip, activeDay),
+                              ),
                             ),
-                        icon: Iconsax.home_25,
-                        onTap: () => _openItinerary(
-                          trip,
-                          upNext?.dayNumber ?? activeDay,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _QuickFeatureCard(
+                                title: 'Expenses',
+                                subtitle: 'Track and split\ncosts.',
+                                icon: Iconsax.empty_wallet5,
+                                iconBg: AppColors.primaryOrange,
+                                cardBg: AppColors.white,
+                                onTap: () => _openExpenses(trip, activeDay),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _QuickFeatureCard(
+                                title: 'Members',
+                                subtitle: 'See your\ntravel buddies.',
+                                icon: Iconsax.profile_2user5,
+                                iconBg: AppColors.semanticYellow,
+                                cardBg: AppColors.white,
+                                onTap: () => _openMembers(trip),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _QuickFeatureCard(
+                                title: 'Map',
+                                subtitle: 'Keep everyone\nin sight.',
+                                icon: Iconsax.map_15,
+                                iconBg: AppColors.primaryNavy,
+                                cardBg: AppColors.white,
+                                onTap: () => _openMap(trip),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // 3. DAY X OF Y PROGRESS CARD
+                        _DayProgressCard(
+                          currentDay: activeDay,
+                          days: days,
+                          fullDateRange: trip.fullDateRange,
+                          onDaySelected: (dayNum) =>
+                              setState(() => _selectedDay = dayNum),
+                        ),
+                        const SizedBox(height: 22),
+
+                        // 4. HAPPENING NOW
+                        Text(
+                          'Happening Now',
+                          style: AppTypography.h3.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _ScheduleHighlightCard(
+                          item:
+                              happeningNow ??
+                              const ItineraryItemModel(
+                                id: 'default-now',
+                                category: 'Activity',
+                                placeName: 'Santa Fe, Bantayan',
+                                location: 'Santa Fe, Bantayan',
+                                title: 'Island Hopping',
+                                startTime: '9:00 AM',
+                                endTime: '10:00 AM',
+                              ),
+                          icon: Icons.landscape_rounded,
+                          onTap: () => _openItinerary(
+                            trip,
+                            happeningNow?.dayNumber ?? activeDay,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+
+                        // 5. UP NEXT
+                        Text(
+                          'Up Next',
+                          style: AppTypography.h3.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        _ScheduleHighlightCard(
+                          item:
+                              upNext ??
+                              const ItineraryItemModel(
+                                id: 'default-next',
+                                category: 'Check-in',
+                                placeName: 'Kota Beach Resort',
+                                location: 'Kota Beach Resort',
+                                title: 'Check in at Kota Resort',
+                                startTime: '10:00 AM',
+                                endTime: '12:00 PM',
+                              ),
+                          icon: Iconsax.home_25,
+                          onTap: () => _openItinerary(
+                            trip,
+                            upNext?.dayNumber ?? activeDay,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

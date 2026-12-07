@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../components/molecules/app_empty_state.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../app_routes.dart';
 import '../../components/atoms/app_button.dart';
+import '../../components/atoms/app_skeleton.dart';
 import '../../components/molecules/app_search_filter_bar.dart';
 import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/organisms/app_main_top_bar.dart';
@@ -10,6 +13,7 @@ import '../../components/organisms/group_list_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/theme/smooth_page_route.dart';
+import '../../core/theme/slide_page_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../models/group_models.dart';
@@ -44,10 +48,19 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   GroupFilter _filter = const GroupFilter();
   String _query = '';
 
+  /// True while a pull-to-refresh is running.
+  bool _refreshing = false;
+
+  /// Groups are still local sample data, so a refresh only redraws the list.
+  /// Swap the delay for the Supabase fetch once groups are backed by it.
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (mounted) setState(() => _refreshing = false);
+  }
+
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showAppToast(context, message);
   }
 
   Future<void> _openFilter() async {
@@ -111,7 +124,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   Future<void> _createGroup() async {
     final group = await Navigator.of(
       context,
-    ).push<GroupDetails>(SmoothPageRoute(page: const CreateGroupScreen()));
+    ).push<GroupDetails>(SlideUpPageRoute(page: const CreateGroupScreen()));
     if (!mounted || group == null) return;
     final summary = GroupSummary.fromDetails(group);
     setState(() {
@@ -165,75 +178,106 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: widget.selectGroupForTrip
-          ? AppBar(title: const Text('Choose a group'))
+          ? AppBar(
+              backgroundColor: AppColors.white,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              titleSpacing: 0,
+              iconTheme: const IconThemeData(color: AppColors.secondaryDark),
+              shape: const Border(
+                bottom: BorderSide(
+                  color: AppTypography.topBarDividerColor,
+                  width: AppTypography.topBarDividerThickness,
+                ),
+              ),
+              title: const Text(
+                'Choose a group',
+                style: AppTypography.topBarTitle,
+              ),
+            )
           : AppMainTopBar(
               onNotificationTap: () =>
                   Navigator.of(context).pushNamed(AppRoutes.notifications),
             ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
-        children: [
-          AppSearchFilterBar(
-            hintText: 'Search groups...',
-            onChanged: (value) => setState(() => _query = value),
-            onFilterTap: _openFilter,
-          ),
-          const SizedBox(height: 16),
-          if (!widget.selectGroupForTrip)
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    text: 'Create Group',
-                    borderRadius: 16,
-                    customHeight: 50,
-                    iconLeading: const Icon(
-                      Iconsax.people,
-                      size: 18,
-                      color: AppColors.white,
-                    ),
-                    onPressed: _createGroup,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: AppButton(
-                    text: 'Join with Code',
-                    variant: AppButtonVariant.secondary,
-                    borderRadius: 16,
-                    customHeight: 50,
-                    iconLeading: const Icon(
-                      Iconsax.key,
-                      size: 18,
-                      color: AppColors.secondaryDark,
-                    ),
-                    onPressed: _joinWithCode,
-                  ),
-                ),
-              ],
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        color: AppColors.primaryNavy,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
+          children: [
+            AppSearchFilterBar(
+              hintText: 'Search groups...',
+              onChanged: (value) => setState(() => _query = value),
+              onFilterTap: _openFilter,
             ),
-          const SizedBox(height: 22),
-          if (groups.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Text(
-                _groups.isEmpty
+            const SizedBox(height: 16),
+            if (!widget.selectGroupForTrip)
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      text: 'Create Group',
+                      borderRadius: 16,
+                      customHeight: 50,
+                      iconLeading: const Icon(
+                        Iconsax.people,
+                        size: 18,
+                        color: AppColors.white,
+                      ),
+                      onPressed: _createGroup,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AppButton(
+                      text: 'Join with Code',
+                      variant: AppButtonVariant.secondary,
+                      borderRadius: 16,
+                      customHeight: 50,
+                      iconLeading: const Icon(
+                        Iconsax.key,
+                        size: 18,
+                        color: AppColors.secondaryDark,
+                      ),
+                      onPressed: _joinWithCode,
+                    ),
+                  ),
+                ],
+              ),
+            const SizedBox(height: 22),
+            if (_refreshing)
+              AppSkeleton(
+                label: 'Loading groups',
+                child: Column(
+                  spacing: 16,
+                  children: List.generate(
+                    3,
+                    (_) => const AppSkeletonListCard(),
+                  ),
+                ),
+              )
+            else if (groups.isEmpty)
+              AppEmptyState(
+                icon: Iconsax.people5,
+                title: _groups.isEmpty
+                    ? 'Travel is better together'
+                    : 'No crews match that',
+                message: _groups.isEmpty
                     ? 'You are not in any groups yet.'
                     : 'No groups match your search or filters.',
-                textAlign: TextAlign.center,
-                style: AppTypography.bodySmall.copyWith(color: AppColors.carla),
-              ),
-            )
-          else
-            for (final group in groups)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: GroupListCard(
-                  group: group,
-                  onTap: () => _openGroup(group),
+              )
+            else
+              for (final group in groups)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: GroupListCard(
+                    group: group,
+                    onTap: () => _openGroup(group),
+                  ),
                 ),
-              ),
-        ],
+          ],
+        ),
       ),
       floatingActionButton: widget.selectGroupForTrip
           ? null
