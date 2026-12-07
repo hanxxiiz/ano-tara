@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_routes.dart';
 import '../../components/molecules/app_empty_state.dart';
@@ -27,6 +28,7 @@ import '../../features/trips/presentation/screens/edit_trip_screen.dart';
 import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
+import 'availability_repository.dart';
 import '../../models/group_models.dart';
 import 'edit_group_screen.dart';
 import 'group_sheets.dart';
@@ -61,6 +63,11 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   late GroupTab _tab = widget.initialTab;
   late String? _focusedTripId = widget.focusedTripId;
   late final GroupRepository _repo = widget.repository ?? GroupRepository();
+  late final AvailabilityRepository _availabilityRepo =
+      AvailabilityRepository();
+
+  RealtimeChannel? _availabilityChannel;
+  bool _availabilityLoading = false;
 
   /// Re-reads name, description and members from the database.
   Future<void> _reloadGroup() async {
@@ -78,6 +85,62 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       });
     } on GroupException catch (e) {
       if (mounted) _showMessage(e.message);
+    }
+  }
+
+  void _subscribeToAvailability() {
+    _availabilityChannel?.unsubscribe();
+
+    _availabilityChannel = Supabase.instance.client
+        .channel('availability:${_group.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'member_availability',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'group_id',
+            value: _group.id,
+          ),
+          callback: (_) {
+            // Reload the current month snapshot. This also handles DELETE events.
+            _reloadAvailabilityMonth();
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _reloadAvailabilityMonth() async {
+    setState(() => _availabilityLoading = true);
+
+    try {
+      final rows = await _availabilityRepo.loadMonth(
+        _group.id,
+        _availabilityMonth,
+      );
+
+      final availability = <String, Set<DateTime>>{};
+
+      for (final row in rows) {
+        // The existing GroupDetails model represents only available dates.
+        if (row['status'] != 'available') continue;
+
+        final userId = row['user_id'] as String;
+        final parsed = DateTime.parse(row['available_on'] as String);
+        final day = DateTime(parsed.year, parsed.month, parsed.day);
+
+        availability.putIfAbsent(userId, () => <DateTime>{}).add(day);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _group = _group.copyWith(availability: availability);
+        _availabilityLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _availabilityLoading = false);
+      _showMessage('Could not load availability: $error');
     }
   }
 
@@ -116,6 +179,13 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _reloadAvailabilityMonth();
+    _subscribeToAvailability();
+  }
+
+  @override
   void dispose() {
     _memberSearchController.dispose();
     super.dispose();
@@ -146,8 +216,19 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       selected: _group.myAvailability,
     );
     if (!mounted || dates == null) return;
-    setState(() => _group = _group.withMyAvailability(dates));
-    _showMessage('Your availability was updated');
+    try {
+      await _availabilityRepo.saveAvailableDates(
+        _group.id,
+        _availabilityMonth,
+        dates,
+      );
+      await _reloadAvailabilityMonth();
+      if (mounted) _showMessage('Your availability was updated');
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Could not save availability: $error');
+      }
+    }
   }
 
   Future<void> _confirmRemoveMember(GroupMember member) async {
@@ -433,18 +514,24 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           children: [
             AvailabilityMonthNav(
               month: _availabilityMonth,
-              onPrevious: () => setState(
-                () => _availabilityMonth = DateTime(
-                  _availabilityMonth.year,
-                  _availabilityMonth.month - 1,
-                ),
-              ),
-              onNext: () => setState(
-                () => _availabilityMonth = DateTime(
-                  _availabilityMonth.year,
-                  _availabilityMonth.month + 1,
-                ),
-              ),
+              onPrevious: () {
+                setState(() {
+                  _availabilityMonth = DateTime(
+                    _availabilityMonth.year,
+                    _availabilityMonth.month - 1,
+                  );
+                });
+                _reloadAvailabilityMonth();
+              },
+              onNext: () {
+                setState(() {
+                  _availabilityMonth = DateTime(
+                    _availabilityMonth.year,
+                    _availabilityMonth.month + 1,
+                  );
+                });
+                _reloadAvailabilityMonth();
+              },
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -468,6 +555,11 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           ],
         ),
         const SizedBox(height: 10),
+        if (_availabilityLoading)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          ),
         AvailabilityCalendar(
           month: _availabilityMonth,
           dayStyle: (day) => AvailabilityDayStyle.heat(countOn(day), total),
