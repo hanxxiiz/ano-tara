@@ -297,6 +297,17 @@ All six require an **active group organizer** managing an **upcoming or ongoing*
 
 **RPC count:** 6 + 8 + 6 + 4 + 3 = **27**.
 
+### 5.6 QR Ph payments (migration `20261207120000_qrph_payments.sql`)
+
+| Function | Parameters | Returns | Purpose |
+|---|---|---|---|
+| `anotara_create_payment` | `p_plan_id text` | `jsonb` | Group organizer starts a QR Ph payment. Price comes from `subscription_plans`; refuses non-organizers, the plan already active, and Plus → Trip Pass. Older pending payments of the caller expire. Errors use HINT `payment_not_allowed:<not_organizer\|invalid_plan\|already_active\|provider_unavailable>`. |
+| `anotara_get_payment_status` | `p_payment_id uuid` | `jsonb` | Caller's payment state (`pending`, `paid`, `failed`, `expired`); marks a pending payment expired once its QR time runs out. |
+| `anotara_simulate_payment` | `p_payment_id uuid`, `p_outcome text` (`paid`/`failed`) | `jsonb` | **Test mode only** while no provider is connected: settles the caller's simulated payment like a webhook would. Refused when `anotara_payment_settings.simulation_enabled = false`. |
+| `anotara_settle_payment` (service role only) | `p_reference text`, `p_paid boolean`, `p_reason text = NULL` | `jsonb` | Called by Edge Function `payment-webhook`. Paid → upserts `subscriptions` (Plus 1 month, Trip Pass 30 days from now). Failed/expired → plan unchanged. Repeated calls are ignored. |
+
+Tables: `payments` (users can only SELECT their own rows; no card or bank credentials are stored) and private one-row `anotara_payment_settings` (`simulation_enabled`, `qr_valid_minutes`, default 15). Plans expire automatically because entitlements only count a subscription while `current_period_end > now()`. Manual test: `supabase/documentation/qrph_payments_test.sql` (ends in ROLLBACK).
+
 ---
 
 ## 6. Internal database functions and triggers

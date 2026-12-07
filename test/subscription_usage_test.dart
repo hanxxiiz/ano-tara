@@ -1,6 +1,9 @@
 import 'package:anotara/features/profile/presentation/screens/subscription_screen.dart';
+import 'package:anotara/features/subscription/presentation/screens/payment_method_screen.dart';
+import 'package:anotara/models/payment_session.dart';
 import 'package:anotara/models/subscription_plan.dart';
 import 'package:anotara/models/subscription_usage.dart';
+import 'package:anotara/services/payment_service.dart';
 import 'package:anotara/services/subscription_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +51,60 @@ class _FakeService extends SubscriptionService {
     if (plansFail) throw Exception('offline');
     return SubscriptionPlan.fallbackCatalog;
   }
+}
+
+/// Pretends to be the database payment functions.
+class _FakePayments extends PaymentService {
+  _FakePayments({this.createError, this.statusOnCheck});
+
+  final Object? createError;
+  final PaymentStatus? statusOnCheck;
+  int created = 0;
+
+  PaymentSession _session(PaymentStatus status, {String? reason}) =>
+      PaymentSession(
+        id: 'pay-$created',
+        planId: 'plus',
+        amount: 199,
+        status: status,
+        reference: 'SIM-TEST000$created',
+        qrPayload: 'ANOTARA-QRPH-TEST|SIM-TEST000$created|PHP|199.00',
+        expiresAt: DateTime(2026, 12, 7, 15, 45),
+        failureReason: reason,
+        isTest: true,
+      );
+
+  @override
+  Future<PaymentSession> createPayment(String planId) async {
+    if (createError != null) throw createError!;
+    created++;
+    return _session(PaymentStatus.pending);
+  }
+
+  @override
+  Future<PaymentSession> fetchStatus(String paymentId) async => _session(
+    statusOnCheck ?? PaymentStatus.pending,
+    reason: statusOnCheck == PaymentStatus.expired
+        ? 'The QR code expired before payment was received'
+        : null,
+  );
+
+  @override
+  Future<PaymentSession> simulate(String paymentId, {required bool paid}) async =>
+      paid
+      ? _session(PaymentStatus.paid)
+      : _session(PaymentStatus.failed, reason: 'Payment was declined (test).');
+}
+
+Future<void> _pumpPayment(WidgetTester tester, _FakePayments payments) async {
+  tester.view.physicalSize = const Size(400, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final plus = SubscriptionPlan.find(SubscriptionPlan.fallbackCatalog, 'plus');
+  await tester.pumpWidget(
+    MaterialApp(home: PaymentMethodScreen(plan: plus, service: payments)),
+  );
+  await _settleFonts(tester);
 }
 
 _FakeService _serviceFor(Map<String, dynamic> json, {bool plansFail = false}) =>
@@ -218,7 +275,19 @@ void main() {
   testWidgets('upgrade flow: Choose a Plan -> Review -> QR -> Success', (
     tester,
   ) async {
-    await _pumpScreen(tester, _serviceFor(_usageJson()));
+    final payments = _FakePayments();
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SubscriptionScreen(
+          service: _serviceFor(_usageJson()),
+          payments: payments,
+        ),
+      ),
+    );
+    await _settleFonts(tester);
 
     // 01 -> 02
     await _tap(tester, find.byKey(const ValueKey('view-upgrade-plans')));
@@ -238,10 +307,13 @@ void main() {
     // 03 -> 04
     await _tap(tester, find.byKey(const ValueKey('review-continue')));
     expect(find.text('One last step'), findsOneWidget);
-    expect(find.byKey(const ValueKey('qr-placeholder')), findsOneWidget);
+    expect(find.byKey(const ValueKey('payment-qr')), findsOneWidget);
+    expect(find.text('₱199 · Ref SIM-TEST0001'), findsOneWidget);
+    expect(find.text('TEST MODE'), findsOneWidget);
+    expect(payments.created, 1);
 
-    // 04 -> 05 (dev-only simulated payment)
-    await _tap(tester, find.byKey(const ValueKey('simulate-payment')));
+    // 04 -> 05 (test-mode payment confirmed by the "database")
+    await _tap(tester, find.byKey(const ValueKey('simulate-paid')));
     expect(find.text('Payment Successful!'), findsOneWidget);
     expect(
       find.text('Your ₱199 payment is confirmed. Your Plus plan is now active.'),
@@ -251,5 +323,74 @@ void main() {
     // "View Subscription" returns to Manage Subscription.
     await _tap(tester, find.byKey(const ValueKey('view-subscription')));
     expect(find.text('YOUR CURRENT PLAN'), findsOneWidget);
+  });
+
+  group('Payment Method screen', () {
+    testWidgets('a failed payment keeps the plan and offers a new QR', (
+      tester,
+    ) async {
+      final payments = _FakePayments();
+      await _pumpPayment(tester, payments);
+
+      await _tap(tester, find.byKey(const ValueKey('simulate-failed')));
+      expect(find.text('Payment failed'), findsOneWidget);
+      expect(find.textContaining('Your plan was not changed'), findsOneWidget);
+      expect(find.text('Payment Successful!'), findsNothing);
+
+      await _tap(tester, find.byKey(const ValueKey('payment-retry')));
+      expect(payments.created, 2);
+      expect(find.byKey(const ValueKey('payment-qr')), findsOneWidget);
+    });
+
+    testWidgets('an expired QR is reported when checking status', (
+      tester,
+    ) async {
+      await _pumpPayment(
+        tester,
+        _FakePayments(statusOnCheck: PaymentStatus.expired),
+      );
+
+      await _tap(tester, find.byKey(const ValueKey('check-status')));
+      expect(find.text('QR code expired'), findsOneWidget);
+      expect(find.byKey(const ValueKey('payment-qr')), findsNothing);
+    });
+
+    testWidgets('a non-organizer sees the database reason', (tester) async {
+      await _pumpPayment(
+        tester,
+        _FakePayments(
+          createError: const PostgrestException(
+            message: 'Only group organizers can buy a plan. Create a group first.',
+            code: '42501',
+            hint: 'payment_not_allowed:not_organizer',
+          ),
+        ),
+      );
+
+      expect(find.text("Payment couldn't start"), findsOneWidget);
+      expect(
+        find.text('Only group organizers can buy a plan. Create a group first.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  test('PaymentSession.fromMap reads the database JSON', () {
+    final p = PaymentSession.fromMap({
+      'payment_id': 'abc',
+      'plan_id': 'trip_pass',
+      'amount': 99,
+      'status': 'paid',
+      'reference': 'SIM-1',
+      'qr_payload': 'ANOTARA-QRPH-TEST|SIM-1|PHP|99.00',
+      'expires_at': '2026-12-07T07:45:00+00:00',
+      'paid_at': '2026-12-07T07:40:00+00:00',
+      'plan_period_end': '2027-01-06T07:40:00+00:00',
+      'is_test': true,
+    });
+    expect(p.status, PaymentStatus.paid);
+    expect(p.amount, 99);
+    expect(p.planPeriodEnd, DateTime.utc(2027, 1, 6, 7, 40));
+    expect(p.isTest, isTrue);
   });
 }

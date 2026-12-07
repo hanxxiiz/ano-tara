@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../models/subscription_plan.dart';
 import '../../../../models/subscription_usage.dart';
+import '../../../../services/payment_service.dart';
 import '../../../../services/subscription_service.dart';
 import '../../../subscription/presentation/screens/choose_plan_screen.dart';
 import '../../../subscription/presentation/widgets/subscription_widgets.dart';
@@ -16,9 +17,10 @@ import '../../../subscription/presentation/widgets/subscription_widgets.dart';
 /// limit is used ("1 / 1"), and, for organizers only, the upgrade card.
 /// The limits themselves are enforced by the database.
 class SubscriptionScreen extends StatefulWidget {
-  const SubscriptionScreen({super.key, this.service});
+  const SubscriptionScreen({super.key, this.service, this.payments});
 
   final SubscriptionService? service;
+  final PaymentService? payments;
 
   @override
   State<SubscriptionScreen> createState() => _SubscriptionScreenState();
@@ -68,6 +70,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         builder: (_) => ChoosePlanScreen(
           plans: data.plans,
           currentPlanId: data.usage.planId,
+          payments: widget.payments,
         ),
       ),
     );

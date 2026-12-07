@@ -4,14 +4,16 @@ import '../../../../components/atoms/app_button.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/subscription_plan.dart';
+import '../../../../services/payment_service.dart';
 import '../widgets/subscription_widgets.dart';
 import 'payment_method_screen.dart';
 
 /// Figma 03 - Review Payment: selected plan, payment summary, Continue.
 class ReviewPaymentScreen extends StatelessWidget {
-  const ReviewPaymentScreen({super.key, required this.plan});
+  const ReviewPaymentScreen({super.key, required this.plan, this.payments});
 
   final SubscriptionPlan plan;
+  final PaymentService? payments;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +47,7 @@ class ReviewPaymentScreen extends StatelessWidget {
           text: 'Continue',
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => PaymentMethodScreen(plan: plan),
+              builder: (_) => PaymentMethodScreen(plan: plan, service: payments),
             ),
           ),
         ),
