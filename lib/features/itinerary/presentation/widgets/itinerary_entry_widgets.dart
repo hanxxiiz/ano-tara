@@ -657,6 +657,7 @@ class PlaceCard extends StatelessWidget {
   final String name;
   final String address;
   final double? rating;
+  final List<String> openingHours;
   final IconData icon;
   final bool highlighted;
   final VoidCallback? onTap;
@@ -666,6 +667,7 @@ class PlaceCard extends StatelessWidget {
     required this.name,
     required this.address,
     this.rating,
+    this.openingHours = const [],
     this.icon = Iconsax.routing5,
     this.highlighted = false,
     this.onTap,
@@ -719,9 +721,16 @@ class PlaceCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   PlaceAddressLine(address: address),
                 ],
-                if (rating != null) ...[
+                if (openingHours.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  PlaceRatingLine(rating: rating!),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.access_time, size: 14, color: AppColors.slate),
+                      const SizedBox(width: 4),
+                      Expanded(child: Text(openingHours.first, style: AppTypography.bodySmall.copyWith(color: AppColors.slate))),
+                    ],
+                  ),
                 ],
               ],
             ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:iconsax/iconsax.dart';
 
 import '../theme/app_theme.dart';
 
@@ -102,7 +104,11 @@ class AuthHeader extends StatelessWidget {
           Text(
             subtitle!,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: Colors.black, height: 1.4),
+            style: const TextStyle(
+              fontSize: 14,
+              color: Colors.black,
+              height: 1.4,
+            ),
           ),
         ],
       ],
@@ -119,6 +125,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.variant = AppButtonVariant.primary,
     this.icon,
+    this.leading,
     this.height = 60,
     this.loading = false,
   });
@@ -127,6 +134,9 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final AppButtonVariant variant;
   final IconData? icon;
+
+  /// Custom leading widget (e.g. a brand logo). Takes precedence over [icon].
+  final Widget? leading;
   final double height;
   final bool loading;
 
@@ -156,12 +166,18 @@ class AppButton extends StatelessWidget {
                   ? SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: foreground,
+                      ),
                     )
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (icon != null) ...[
+                        if (leading != null) ...[
+                          leading!,
+                          const SizedBox(width: 12),
+                        ] else if (icon != null) ...[
                           Icon(icon, color: foreground, size: 24),
                           const SizedBox(width: 12),
                         ],
@@ -197,6 +213,7 @@ class AppTextField extends StatefulWidget {
     this.validator,
     this.textInputAction = TextInputAction.next,
     this.autofillHints,
+    this.prefixText,
   });
 
   final String label;
@@ -207,58 +224,109 @@ class AppTextField extends StatefulWidget {
   final TextInputAction textInputAction;
   final Iterable<String>? autofillHints;
 
+  /// Fixed text shown before the input (e.g. "@" for usernames). It is not
+  /// part of the value and is drawn lighter than the typed text.
+  final String? prefixText;
+
   @override
   State<AppTextField> createState() => _AppTextFieldState();
 }
 
 class _AppTextFieldState extends State<AppTextField> {
   late bool _obscured = widget.obscureText;
+  bool _focused = false;
+
+  static const _inputStyle = TextStyle(fontSize: 14, color: AppColors.ink);
 
   OutlineInputBorder _border(Color color) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(15),
-        borderSide: BorderSide(color: color, width: 2),
-      );
+    borderRadius: BorderRadius.circular(15),
+    borderSide: BorderSide(color: color, width: 2),
+  );
 
   @override
   Widget build(BuildContext context) {
+    final prefix = widget.prefixText;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.label,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.ink,
+        Padding(
+          // Indented so the label lines up with the text inside the field.
+          padding: const EdgeInsets.only(left: 6),
+          child: Text(
+            widget.label,
+            // Matches the border color, so the active field reads as one.
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: _focused ? AppColors.navy : AppColors.ink,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: widget.controller,
-          keyboardType: widget.keyboardType,
-          obscureText: _obscured,
-          validator: widget.validator,
-          textInputAction: widget.textInputAction,
-          autofillHints: widget.autofillHints,
-          style: const TextStyle(fontSize: 14, color: AppColors.ink),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.field,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            border: _border(AppColors.ink),
-            enabledBorder: _border(AppColors.ink),
-            focusedBorder: _border(AppColors.navy),
-            errorBorder: _border(AppColors.accent),
-            focusedErrorBorder: _border(AppColors.accent),
-            suffixIcon: widget.obscureText
-                ? IconButton(
-                    onPressed: () => setState(() => _obscured = !_obscured),
-                    icon: Icon(
-                      _obscured ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                      color: AppColors.ink,
+        const SizedBox(height: 6),
+        Focus(
+          onFocusChange: (f) => setState(() => _focused = f),
+          child: TextFormField(
+            controller: widget.controller,
+            keyboardType: widget.keyboardType,
+            obscureText: _obscured,
+            // Larger dot than the default bullet so hidden characters read
+            // clearly.
+            obscuringCharacter: '●',
+            validator: widget.validator,
+            textInputAction: widget.textInputAction,
+            autofillHints: widget.autofillHints,
+            style: _obscured
+                ? _inputStyle.copyWith(letterSpacing: 2)
+                : _inputStyle,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: AppColors.field,
+              contentPadding: EdgeInsets.fromLTRB(
+                prefix == null ? 16 : 0,
+                16,
+                16,
+                16,
+              ),
+              border: _border(AppColors.ink),
+              enabledBorder: _border(AppColors.ink),
+              focusedBorder: _border(AppColors.navy),
+              errorBorder: _border(AppColors.accent),
+              focusedErrorBorder: _border(AppColors.accent),
+              // A prefix icon stays visible even when the field is empty and
+              // unfocused, unlike InputDecoration.prefixText.
+              prefixIcon: prefix == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 1),
+                      child: Text(
+                        prefix,
+                        style: _inputStyle.copyWith(
+                          color: AppColors.ink.withValues(alpha: 0.4),
+                        ),
+                      ),
                     ),
-                  )
-                : null,
+              prefixIconConstraints: const BoxConstraints(),
+              suffixIcon: widget.obscureText
+                  ? Semantics(
+                      button: true,
+                      label: _obscured ? 'Show password' : 'Hide password',
+                      // Plain toggle: no ripple or press animation.
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _obscured = !_obscured),
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Icon(
+                            _obscured ? Iconsax.eye_slash : Iconsax.eye,
+                            color: AppColors.ink,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
           ),
         ),
       ],
@@ -266,16 +334,30 @@ class _AppTextFieldState extends State<AppTextField> {
   }
 }
 
-class OrDivider extends StatelessWidget {
-  const OrDivider({super.key});
+/// Google's "G" mark drawn flat in a single color.
+class GoogleMonoIcon extends StatelessWidget {
+  const GoogleMonoIcon({super.key, this.size = 20, this.color = AppColors.ink});
+
+  final double size;
+  final Color color;
+
+  static const _svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+      '<path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 '
+      '1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72'
+      'c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 '
+      '5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 '
+      '8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053'
+      'H12.48z"/></svg>';
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 18),
-      child: Center(
-        child: Text('or', style: TextStyle(fontSize: 14, color: Colors.black)),
-      ),
+    return SvgPicture.string(
+      _svg,
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      semanticsLabel: 'Google',
     );
   }
 }
@@ -299,7 +381,10 @@ class FooterPrompt extends StatelessWidget {
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text('$prompt ', style: const TextStyle(fontSize: 14, color: Colors.black)),
+        Text(
+          '$prompt ',
+          style: const TextStyle(fontSize: 14, color: Colors.black),
+        ),
         GestureDetector(
           onTap: onTap,
           child: Text(
@@ -328,7 +413,10 @@ class OtpInput extends StatefulWidget {
 }
 
 class _OtpInputState extends State<OtpInput> {
-  late final _controllers = List.generate(widget.length, (_) => TextEditingController());
+  late final _controllers = List.generate(
+    widget.length,
+    (_) => TextEditingController(),
+  );
   late final _nodes = List.generate(widget.length, (_) => FocusNode());
 
   @override

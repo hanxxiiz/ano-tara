@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 
@@ -20,7 +20,12 @@ class AppInputField extends StatelessWidget {
   final Widget? prefixIcon;
   final Widget? suffixIcon;
   final int minLines;
-  final int maxLines;
+
+  /// Null lets the field grow with its text instead of scrolling.
+  final int? maxLines;
+
+  /// Character limit; shows a counter under the field.
+  final int? maxLength;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onTap;
   final FormFieldValidator<String>? validator;
@@ -43,6 +48,7 @@ class AppInputField extends StatelessWidget {
     this.suffixIcon,
     this.minLines = 1,
     this.maxLines = 1,
+    this.maxLength,
     this.onChanged,
     this.onTap,
     this.validator,
@@ -88,7 +94,9 @@ class AppInputField extends StatelessWidget {
             style: GoogleFonts.urbanist(
               fontSize: 14.0,
               fontWeight: FontWeight.w700,
-              color: effectivelyEnabled ? AppColors.secondaryDark : AppColors.shayne,
+              color: effectivelyEnabled
+                  ? AppColors.secondaryDark
+                  : AppColors.shayne,
             ),
           ),
           const SizedBox(height: 6),
@@ -103,6 +111,7 @@ class AppInputField extends StatelessWidget {
             keyboardType: keyboardType,
             minLines: isPassword ? 1 : minLines,
             maxLines: isPassword ? 1 : maxLines,
+            maxLength: maxLength,
             textAlignVertical: TextAlignVertical.center,
             onChanged: onChanged,
             onTap: onTap,
@@ -110,21 +119,28 @@ class AppInputField extends StatelessWidget {
             style: GoogleFonts.urbanist(
               fontSize: 15.0,
               fontWeight: FontWeight.w600,
-              color: hasError ? AppColors.primaryOrange : AppColors.secondaryDark,
+              color: hasError
+                  ? AppColors.primaryOrange
+                  : AppColors.secondaryDark,
             ),
             cursorColor: AppColors.secondaryDark,
             cursorHeight: 20.0,
             decoration: InputDecoration(
               isDense: true,
               filled: true,
-              fillColor: effectivelyEnabled ? AppColors.secondaryLight : AppColors.surfaceLight,
+              fillColor: effectivelyEnabled
+                  ? AppColors.secondaryLight
+                  : AppColors.surfaceLight,
               hintText: hint,
               hintStyle: GoogleFonts.urbanist(
                 fontSize: 14.0,
                 fontWeight: FontWeight.w500,
                 color: hasError ? AppColors.primaryOrange : AppColors.shayne,
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 14,
+              ),
               border: outlineBorder,
               enabledBorder: outlineBorder,
               focusedBorder: outlineBorder,
@@ -132,9 +148,15 @@ class AppInputField extends StatelessWidget {
               focusedErrorBorder: outlineBorder,
               disabledBorder: outlineBorder,
               prefixIcon: prefixIcon,
-              prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
               suffixIcon: effectiveSuffix,
-              suffixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
             ),
           ),
         ),

@@ -199,6 +199,13 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
       backgroundColor: widget.backgroundColor,
       elevation: 0,
       scrolledUnderElevation: 0,
+      // Light gray divider under the bar, shared with every other top bar.
+      shape: const Border(
+        bottom: BorderSide(
+          color: AppTypography.topBarDividerColor,
+          width: AppTypography.topBarDividerThickness,
+        ),
+      ),
       automaticallyImplyLeading: false,
       titleSpacing: 20,
       title: Row(

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'tomtom_service.dart';
 
 /// A place picked from location search.
 class PlaceResult {
@@ -12,6 +13,8 @@ class PlaceResult {
 
   /// Rating out of 5, when known.
   final double? rating;
+  final String? phone;
+  final List<String> openingHours;
 
   /// e.g. "Resort", "Beach", "Restaurant".
   final String kind;
@@ -23,6 +26,8 @@ class PlaceResult {
     this.latitude,
     this.longitude,
     this.rating,
+    this.phone,
+    this.openingHours = const [],
     this.kind = '',
   });
 
@@ -240,9 +245,84 @@ class MockPlaceService implements PlaceService {
   }
 }
 
-/// TODO: replace with a real places service (e.g. a Supabase Edge Function
-/// wrapping a places API) once one is available.
-PlaceService defaultPlaceService = const MockPlaceService();
+/// Adapter for the existing screens; TomTom results do not include ratings.
+class TomTomPlaceService implements PlaceService {
+  TomTomPlaceService(this._client);
+  final TomTomService _client;
+  final Map<String, ({double latitude, double longitude})> _centers = {};
+  static const _philippines = (latitude: 12.8797, longitude: 121.7740);
+
+  Future<({double latitude, double longitude})?> _resolveCenter(
+    String destination,
+  ) async {
+    final name = destination.trim();
+    if (name.isEmpty) return null;
+    if (_centers.containsKey(name)) return _centers[name];
+    final results = await _client.search(name, limit: 1);
+    if (results.isEmpty) return null;
+    final center = (
+      latitude: results.first.latitude,
+      longitude: results.first.longitude,
+    );
+    _centers[name] = center;
+    return center;
+  }
+
+  @override
+  ({double latitude, double longitude}) centerFor(String destination) =>
+      _centers[destination.trim()] ?? _philippines;
+
+  @override
+  Future<List<PlaceResult>> topPicks(
+    String destination, {
+    int limit = 5,
+  }) async {
+    final center = await _resolveCenter(destination);
+    if (center == null) return const [];
+    final places = await _client.search(
+      'tourist attractions',
+      latitude: center.latitude,
+      longitude: center.longitude,
+      limit: limit,
+    );
+    return _mapPlaces(places);
+  }
+
+  @override
+  Future<List<PlaceResult>> popularDestinations() async => const [];
+
+  @override
+  Future<List<PlaceResult>> search(String destination, String query) async {
+    if (query.trim().isEmpty) return const [];
+    final center = await _resolveCenter(destination);
+    final places = await _client.search(
+      query,
+      latitude: center?.latitude,
+      longitude: center?.longitude,
+    );
+    return _mapPlaces(places);
+  }
+
+  List<PlaceResult> _mapPlaces(List<TomTomPlace> places) => places
+      .map(
+        (place) => PlaceResult(
+          id: place.id.isEmpty
+              ? '${place.latitude},${place.longitude}'
+              : place.id,
+          name: place.name,
+          address: place.address,
+          latitude: place.latitude,
+          longitude: place.longitude,
+          phone: place.phone,
+          openingHours: place.openingHours,
+        ),
+      )
+      .toList();
+}
+
+PlaceService defaultPlaceService = TomTomPlaceService(
+  TomTomService.fromEnvironment(),
+);
 
 /// Straight-line distance in kilometres.
 double distanceKm(double lat1, double lng1, double lat2, double lng2) {
@@ -250,12 +330,14 @@ double distanceKm(double lat1, double lng1, double lat2, double lng2) {
   double rad(double deg) => deg * math.pi / 180;
   final dLat = rad(lat2 - lat1);
   final dLng = rad(lng2 - lng1);
-  final a = math.pow(math.sin(dLat / 2), 2) +
+  final a =
+      math.pow(math.sin(dLat / 2), 2) +
       math.cos(rad(lat1)) *
           math.cos(rad(lat2)) *
           math.pow(math.sin(dLng / 2), 2);
   return earthRadiusKm * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
 }
 
-String formatDistance(double km) =>
-    km < 1 ? '${(km * 1000).round()} m away' : '${km.toStringAsFixed(1)} km away';
+String formatDistance(double km) => km < 1
+    ? '${(km * 1000).round()} m away'
+    : '${km.toStringAsFixed(1)} km away';

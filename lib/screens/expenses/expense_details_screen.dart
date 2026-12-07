@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../components/atoms/app_icon.dart';
 import '../../core/constants/app_colors.dart';
@@ -14,10 +15,7 @@ import 'expense_form_screen.dart';
 class ExpenseDetailsScreen extends StatefulWidget {
   final String expenseId;
 
-  const ExpenseDetailsScreen({
-    super.key,
-    required this.expenseId,
-  });
+  const ExpenseDetailsScreen({super.key, required this.expenseId});
 
   @override
   State<ExpenseDetailsScreen> createState() => _ExpenseDetailsScreenState();
@@ -56,11 +54,7 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     if (!confirmed || !mounted) return;
 
     _store.markMemberSettled(expense.id, split.memberId, settled: true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${member.firstName} marked as settled.'),
-      ),
-    );
+    showAppToast(context, '${member.firstName} marked as settled.');
   }
 
   void _openEditExpense(TripExpense expense) {
@@ -463,11 +457,8 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
                     else
                       GestureDetector(
                         key: Key('mark_settled_${member.id}'),
-                        onTap: () => _handleMarkAsSettled(
-                          expense,
-                          split,
-                          member,
-                        ),
+                        onTap: () =>
+                            _handleMarkAsSettled(expense, split, member),
                         child: Container(
                           width: 126,
                           padding: const EdgeInsets.symmetric(vertical: 6),
@@ -514,9 +505,7 @@ class _DashedCircleIconBadge extends StatelessWidget {
       child: const SizedBox(
         width: 66,
         height: 66,
-        child: Center(
-          child: ExpenseWalletGlyph(size: 36),
-        ),
+        child: Center(child: ExpenseWalletGlyph(size: 36)),
       ),
     );
   }
@@ -526,10 +515,7 @@ class _DashedCirclePainter extends CustomPainter {
   final Color color;
   final double strokeWidth;
 
-  const _DashedCirclePainter({
-    required this.color,
-    required this.strokeWidth,
-  });
+  const _DashedCirclePainter({required this.color, required this.strokeWidth});
 
   @override
   void paint(Canvas canvas, Size size) {

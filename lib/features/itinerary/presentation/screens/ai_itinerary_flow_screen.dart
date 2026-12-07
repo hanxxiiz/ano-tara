@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -45,7 +46,7 @@ class AiItineraryFlowScreen extends StatefulWidget {
 
   /// Defaults to [TripRepository.instance.saveItineraryItems].
   final Future<List<ItineraryItemModel>> Function(List<ItineraryItemModel>)?
-      saveItems;
+  saveItems;
 
   /// Delay between checklist steps on the loading screen.
   final Duration stepInterval;
@@ -79,6 +80,7 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
   String _errorMessage = '';
 
   List<AiItinerarySuggestion> _suggestions = [];
+  AiItineraryDraft? _draft;
   int _dayIndex = 0;
   bool _isSaving = false;
   List<ItineraryItemModel> _savedItems = const [];
@@ -114,14 +116,20 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
     });
 
     try {
-      final suggestions = await _service.generate(widget.request);
+      final service = _service;
+      final draft = service is AiItineraryDraftService
+          ? await service.generateDraft(widget.request)
+          : AiItineraryDraft(
+              suggestions: await service.generate(widget.request),
+            );
       if (!mounted || attempt != _attempt) return;
       _stepTimer?.cancel();
       setState(() => _completedSteps = _steps.length);
       await Future<void>.delayed(const Duration(milliseconds: 400));
       if (!mounted || attempt != _attempt) return;
       setState(() {
-        _suggestions = List.of(suggestions)
+        _draft = draft;
+        _suggestions = List.of(draft.suggestions)
           ..sort((a, b) => a.dayNumber.compareTo(b.dayNumber));
         _dayIndex = 0;
         _stage = _FlowStage.review;
@@ -133,7 +141,7 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
         _errorMessage = e is AiItineraryException
             ? e.message
             : 'Something went wrong while creating your itinerary. '
-                'Please try again.';
+                  'Please try again.';
         _stage = _FlowStage.failed;
       });
     }
@@ -155,23 +163,19 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
     final index = _suggestions.indexOf(suggestion);
     setState(() => _suggestions.removeAt(index));
 
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Removed "${suggestion.title}"'),
-        behavior: SnackBarBehavior.floating,
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            if (!mounted) return;
-            setState(() => _suggestions.insert(
-                  index.clamp(0, _suggestions.length),
-                  suggestion,
-                ));
-          },
-        ),
-      ),
+    showAppToast(
+      context,
+      'Removed "${suggestion.title}"',
+      actionLabel: 'Undo',
+      onAction: () {
+        if (!mounted) return;
+        setState(
+          () => _suggestions.insert(
+            index.clamp(0, _suggestions.length),
+            suggestion,
+          ),
+        );
+      },
     );
   }
 
@@ -182,32 +186,56 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
         .map((s) => s.toItineraryItem(tripId: widget.request.tripId))
         .toList();
     try {
-      final save =
-          widget.saveItems ?? TripRepository.instance.saveItineraryItems;
-      final saved = await save(items);
+      final List<ItineraryItemModel> saved;
+      if (widget.saveItems != null) {
+        saved = await widget.saveItems!(items);
+      } else {
+        saved = [];
+        for (final item in items) {
+          final date = _dateFor(item.dayNumber);
+          if (date == null) throw StateError('Trip date is required');
+          final entry = await TripRepository.instance.saveManualItineraryItem(
+            tripId: item.tripId,
+            category: item.category,
+            placeName: item.placeName,
+            location: item.location,
+            title: item.title,
+            startTime: item.startTime,
+            endTime: item.endTime,
+            notes: item.notes,
+            dayNumber: item.dayNumber,
+            latitude: item.latitude,
+            longitude: item.longitude,
+            date: date,
+          );
+          saved.add(entry);
+          // A retry must not save items that already succeeded.
+          _suggestions.removeWhere((suggestion) => suggestion.id == item.id);
+          _savedItems = [..._savedItems, entry];
+        }
+      }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      hideAppToast();
       setState(() {
-        _savedItems = saved;
+        if (widget.saveItems != null) _savedItems = saved;
         _isSaving = false;
         _stage = _FlowStage.success;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Couldn\'t save these suggestions. Please try again.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppToast(
+        context,
+        'Some suggestions may already have been saved. Please retry the remaining suggestions.',
+        type: AppToastType.error,
       );
     }
   }
 
   void _finish(AiItineraryFlowAction action) {
-    Navigator.of(context).pop(
-      AiItineraryFlowResult(action: action, savedItems: _savedItems),
-    );
+    Navigator.of(
+      context,
+    ).pop(AiItineraryFlowResult(action: action, savedItems: _savedItems));
   }
 
   // ----------------------------------------------------------------- build
@@ -327,8 +355,9 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
             dayNumber: day,
             dayCount: widget.request.dayCount,
             date: _dateFor(day),
-            onPrevious:
-                _dayIndex > 0 ? () => setState(() => _dayIndex--) : null,
+            onPrevious: _dayIndex > 0
+                ? () => setState(() => _dayIndex--)
+                : null,
             onNext: _dayIndex < _reviewDays.length - 1
                 ? () => setState(() => _dayIndex++)
                 : null,
@@ -340,7 +369,8 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
             children: [
               const AiNoticeBox(
                 title: 'AI-generated itinerary',
-                message: 'Review these recommendations before adding them '
+                message:
+                    'Review these recommendations before adding them '
                     'to your trip. Remove any you don\'t want, then save the '
                     'rest to your itinerary.',
               ),
@@ -349,9 +379,12 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 32),
                   child: Text(
-                    _suggestions.isEmpty
+                    (_draft?.suggestions.isEmpty ?? false)
+                        ? 'No recommendations could be scheduled for this day. '
+                              'You can add entries manually.'
+                        : _suggestions.isEmpty
                         ? 'You removed every suggestion. Cancel to go back, '
-                            'or undo a removal to keep it.'
+                              'or undo a removal to keep it.'
                         : 'No suggestions left for Day $day.',
                     textAlign: TextAlign.center,
                     style: AppTypography.bodyMedium,
@@ -405,7 +438,8 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
         color: AppColors.primaryOrange,
       ),
       title: 'AI Suggestions Added',
-      message: 'Your selected recommendations have been added to your trip '
+      message:
+          'Your selected recommendations have been added to your trip '
           'itinerary.',
       primary: AppButton(
         text: 'View Itinerary',
