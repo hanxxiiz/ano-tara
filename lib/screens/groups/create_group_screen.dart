@@ -745,20 +745,15 @@ class _ReviewSection extends StatelessWidget {
           Row(
             children: [
               Expanded(child: _FieldLabel(label)),
-              Semantics(
-                button: true,
-                container: true,
-                label: editLabel,
-                excludeSemantics: true,
+              InkResponse(
                 onTap: onEdit,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onEdit,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
+                radius: 24,
+                containedInkWell: true,
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
                     child: Text(
                       'Edit',
                       style: AppTypography.bodySmall.copyWith(

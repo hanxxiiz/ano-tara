@@ -1,8 +1,3 @@
-// lib/screens/notifications_screen.dart  (replace the whole file)
-// The group imports below use the folder your edit_group_screen already
-// resolves: lib/features/groups/presentation/widgets/data/. If yours differs,
-// change those three import lines.
-
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -14,13 +9,18 @@ import '../components/molecules/app_segmented_tabs.dart';
 import '../components/notification_filter_modals.dart';
 import '../components/notification_tile.dart';
 import '../components/organisms/app_top_bar.dart';
+import '../core/constants/app_typography.dart';
 import '../core/theme/smooth_page_route.dart';
 import '../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../features/groups/presentation/widgets/data/group_repository.dart';
 import '../models/notification_models.dart';
+import '../models/trip_participant.dart';
 import '../core/constants/app_colors.dart';
 import '../core/theme/slide_page_route.dart';
+import '../features/trips/data/trip_mappers.dart';
+import '../features/trips/data/trip_repository.dart';
+import '../screens/view_trip_members_screen.dart';
 import 'group_invitation_screen.dart';
 import 'groups/group_details_screen.dart';
 import 'trip_invitation_screen.dart';
@@ -51,124 +51,53 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   late final GroupRepository _groupRepo =
       widget.groupRepository ?? GroupRepository();
+  final TripRepository _tripRepo = TripRepository.instance;
 
   // ---- Real data (from Supabase) ----
   List<InvitationItem> _groupInvitations = [];
+  List<InvitationItem> _tripInvitations = [];
   Map<String, String> _groupIdByInvitation = {}; // invitation id -> group id
+  final Set<String> _readNotificationIds = {};
   bool _loadingInvitations = true;
   String? _invitationsError;
+  String? _activityError;
   List<ActivityNotificationItem> _serverNotifications = [];
 
-  // ---- Sample data (expense / trip features are not connected yet) ----
-  late final List<ActivityNotificationItem> _notifications = [
-    ActivityNotificationItem(
-      id: '1',
-      title: 'New expense added',
-      description:
-          'Mika added ₱1,200 for transportation to your Bohol Getaway.',
-      timestamp: '2 hours ago',
-      icon: Iconsax.wallet_25,
-      isUnread: true,
-      category: ActivityCategory.expenseUpdates,
-      createdAt: DateTime(2026, 11, 27, 0, 0),
-    ),
-    ActivityNotificationItem(
-      id: '2',
-      title: 'Trip details updated',
-      description:
-          'The meeting time for your Cebu City Food Crawl has changed to 9:00 AM.',
-      timestamp: 'Yesterday',
-      icon: Iconsax.calendar5,
-      isUnread: false,
-      category: ActivityCategory.tripUpdates,
-      createdAt: DateTime(2026, 11, 26, 12, 0),
-    ),
-  ];
-
-  /// Sample TRIP invitations. Group invitations now come from Supabase.
-  late final List<InvitationItem> _invitations = [
-    InvitationItem(
-      id: 'inv_2',
-      title: 'Bantayan Trip',
-      inviterName: 'Hannah S. Labandero',
-      inviterHandle: '@hannah.labandero',
-      organizerName: 'Hannah S. Labandero',
-      timestamp: '10 minutes ago',
-      type: InvitationType.trip,
-      status: InvitationStatus.pending,
-      summary:
-          'Get ready to explore, make memories, and enjoy the adventure together.',
-      location: 'Bantayan Island, Cebu',
-      dateRange: 'June 8 - June 10',
-      groupName: 'Weekend Wanderers (8 going)',
-      estimatedBudget: '₱4,500 / person',
-      tripId: 'bantayan-trip',
-    ),
-    InvitationItem(
-      id: 'inv_3',
-      title: 'Bantayan Trip',
-      inviterName: 'Hannah S. Labandero',
-      inviterHandle: '@hannah.labandero',
-      organizerName: 'Hannah S. Labandero',
-      timestamp: '20 minutes ago',
-      type: InvitationType.trip,
-      status: InvitationStatus.accepted,
-      summary:
-          'Get ready to explore, make memories, and enjoy the adventure together.',
-      location: 'Bantayan Island, Cebu',
-      dateRange: 'June 8 - June 10',
-      groupName: 'Weekend Wanderers (8 going)',
-      estimatedBudget: '₱4,500 / person',
-      tripId: 'bantayan-trip',
-    ),
-    InvitationItem(
-      id: 'inv_4',
-      title: 'Bantayan Trip',
-      inviterName: 'Hannah S. Labandero',
-      inviterHandle: '@hannah.labandero',
-      organizerName: 'Hannah S. Labandero',
-      timestamp: '20 minutes ago',
-      type: InvitationType.trip,
-      status: InvitationStatus.declined,
-      summary:
-          'Get ready to explore, make memories, and enjoy the adventure together.',
-      location: 'Bantayan Island, Cebu',
-      dateRange: 'June 8 - June 10',
-      groupName: 'Weekend Wanderers (8 going)',
-      estimatedBudget: '₱4,500 / person',
-    ),
-  ];
-
-  List<ActivityNotificationItem> get _allNotifications => [
-    ..._serverNotifications,
-    ..._notifications,
-  ];
+  List<ActivityNotificationItem> get _allNotifications => _serverNotifications;
 
   List<InvitationItem> get _allInvitations => [
     ..._groupInvitations,
-    ..._invitations,
+    ..._tripInvitations,
   ];
 
   @override
   void initState() {
     super.initState();
-    _loadGroupInvitations();
+    _loadInvitations();
     _loadActivity();
   }
 
-  Future<void> _loadGroupInvitations() async {
+  Future<void> _loadInvitations() async {
     setState(() {
       _loadingInvitations = true;
       _invitationsError = null;
     });
     try {
-      final rows = await _groupRepo.myPendingInvitations();
+      final (groupRows, tripRows) = await (
+        _groupRepo.myPendingInvitations(),
+        _tripRepo.myInvitations(),
+      ).wait;
       if (!mounted) return;
       setState(() {
-        _groupInvitations = [for (final r in rows) groupInvitationFromRow(r)];
+        _groupInvitations = [
+          for (final row in groupRows) groupInvitationFromRow(row),
+        ];
+        _tripInvitations = [
+          for (final row in tripRows) tripInvitationFromRow(row),
+        ];
         _groupIdByInvitation = {
-          for (final r in rows)
-            r['invitation_id'] as String: r['group_id'] as String,
+          for (final row in groupRows)
+            row['invitation_id'] as String: row['group_id'] as String,
         };
         _loadingInvitations = false;
       });
@@ -186,34 +115,158 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _loadActivity() async {
     try {
-      final rows = await _groupRepo.myGroupResponseNotifications();
+      final (groupRows, tripRows) = await (
+        _groupRepo.myGroupResponseNotifications(),
+        _tripRepo.responseNotifications(),
+      ).wait;
       if (!mounted) return;
       setState(() {
         _serverNotifications = [
-          for (final r in rows) groupResponseNotificationFromRow(r),
+          for (final row in groupRows) groupResponseNotificationFromRow(row),
+          for (final row in tripRows) tripResponseNotificationFromRow(row),
         ];
+        for (final notification in _serverNotifications) {
+          if (_readNotificationIds.contains(notification.id)) {
+            notification.isUnread = false;
+          }
+        }
+        _activityError = null;
       });
     } catch (e) {
       debugPrint('Loading activity notifications failed: $e');
+      if (mounted) {
+        setState(() => _activityError = 'Could not load notifications.');
+      }
     }
   }
 
-  void _onTapNotification(String id) {
-    late ActivityNotificationItem notif;
-    setState(() {
-      notif = _allNotifications.firstWhere((n) => n.id == id);
-      notif.isUnread = !notif.isUnread;
-    });
-    final isServer = _serverNotifications.any((n) => n.id == id);
-    if (isServer && !notif.isUnread) {
-      _groupRepo.markNotificationRead(id).catchError((_) {});
+  Future<void> _onTapNotification(String id) async {
+    final notif = _allNotifications.firstWhere((n) => n.id == id);
+    if (notif.isUnread) {
+      setState(() {
+        _readNotificationIds.add(id);
+        notif.isUnread = false;
+      });
+      try {
+        if (notif.relatedType == InvitationType.trip) {
+          await _tripRepo.markNotificationRead(id);
+        } else {
+          await _groupRepo.markNotificationRead(id);
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Could not save notification as read: $error'),
+            ),
+          );
+        }
+      }
+    }
+
+    if (notif.title.toLowerCase().contains('accepted') &&
+        notif.relatedType != null &&
+        notif.relatedId != null) {
+      await _openAcceptedInvitation(notif);
+    }
+  }
+
+  Future<void> _openAcceptedInvitation(
+    ActivityNotificationItem notification,
+  ) async {
+    try {
+      if (notification.relatedType == InvitationType.group) {
+        final group = groupDetailsFrom(
+          await _groupRepo.loadGroup(notification.relatedId!),
+        );
+        if (!mounted) return;
+        Navigator.of(context).push(
+          SmoothPageRoute<void>(
+            page: GroupDetailsScreen(
+              group: group,
+              initialTab: GroupTab.members,
+            ),
+          ),
+        );
+        return;
+      }
+
+      final trip = await _tripRepo.loadTrip(notification.relatedId!);
+      if (!mounted) return;
+      final participants = [
+        for (final (index, member) in trip.members.indexed)
+          TripParticipant(
+            id: member.userId.isNotEmpty ? member.userId : '${trip.id}:$index',
+            name: member.name,
+            username: member.username,
+            status: switch (member.response) {
+              'going' => TripResponseStatus.going,
+              'not_going' => TripResponseStatus.notGoing,
+              _ =>
+                member.isOrganizer
+                    ? TripResponseStatus.going
+                    : TripResponseStatus.pending,
+            },
+            isOrganizer: member.isOrganizer,
+          ),
+      ];
+      Navigator.of(context).push(
+        SlidePageRoute<void>(
+          page: ViewTripMembersScreen(
+            tripId: trip.id,
+            initialParticipants: participants,
+            isOrganizer: trip.isOrganizer,
+            canInvite:
+                trip.isOrganizer &&
+                (trip.status == TripStatus.upcoming ||
+                    trip.status == TripStatus.ongoing),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not open the invitation details: $error'),
+        ),
+      );
     }
   }
 
   Future<void> _refresh() async {
     setState(() => _refreshing = true);
-    await Future.wait([_loadGroupInvitations(), _loadActivity()]);
+    await Future.wait([_loadInvitations(), _loadActivity()]);
     if (mounted) setState(() => _refreshing = false);
+  }
+
+  Map<String, List<ActivityNotificationItem>> _groupByDate(
+    List<ActivityNotificationItem> notifications,
+  ) {
+    final grouped = <String, List<ActivityNotificationItem>>{};
+    for (final notification in notifications) {
+      grouped
+          .putIfAbsent(_dateSectionLabel(notification.createdAt), () => [])
+          .add(notification);
+    }
+    return grouped;
+  }
+
+  String _dateSectionLabel(DateTime value) {
+    final date = value.toLocal();
+    final day = DateTime(date.year, date.month, date.day);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final daysAgo = today.difference(day).inDays;
+
+    if (daysAgo <= 0) {
+      return day.isAfter(today)
+          ? MaterialLocalizations.of(context).formatShortDate(day)
+          : 'Today';
+    }
+    if (daysAgo == 1) return 'Yesterday';
+    if (daysAgo <= 7) return 'Last week';
+    if (daysAgo <= 31) return 'Last month';
+    return MaterialLocalizations.of(context).formatMonthYear(day);
   }
 
   Future<void> _openActivityFilterModal() async {
@@ -281,15 +334,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               setState(() {
                 invitation.status = newStatus;
               });
-              _loadGroupInvitations();
+              _loadInvitations();
             },
           )
         : TripInvitationScreen(
             invitation: invitation,
-            onRespond: (newStatus) {
-              setState(() {
-                invitation.status = newStatus;
-              });
+            onRespond: (newStatus) async {
+              final accepted = newStatus == InvitationStatus.accepted;
+              final result = await _tripRepo.respondToInvitation(
+                invitation.id,
+                accept: accepted,
+              );
+              if (result != (accepted ? 'accepted' : 'declined')) {
+                throw StateError('This invitation is no longer available.');
+              }
+              if (!mounted) return;
+              setState(() => invitation.status = newStatus);
+              await _loadInvitations();
             },
           );
 
@@ -401,7 +462,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
         const SizedBox(height: 16),
 
-        if (filteredNotifications.isEmpty)
+        if (_activityError != null)
+          AppEmptyState(
+            icon: Iconsax.notification_bing5,
+            title: _activityError!,
+            message: 'Pull down to try again.',
+          )
+        else if (filteredNotifications.isEmpty)
           AppEmptyState(
             icon: Iconsax.notification_bing5,
             title: _activityFilter.isDefault
@@ -412,19 +479,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 : 'Try loosening the filters to see more of your trip updates.',
           )
         else
-          ...filteredNotifications.map((notif) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: NotificationTile(
-                title: notif.title,
-                description: notif.description,
-                timestamp: notif.timestamp,
-                icon: notif.icon,
-                isUnread: notif.isUnread,
-                onTap: () => _onTapNotification(notif.id),
+          for (final section in _groupByDate(
+            filteredNotifications,
+          ).entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                section.key,
+                style: AppTypography.titleMedium.copyWith(
+                  color: AppColors.carla,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            );
-          }),
+            ),
+            for (final notif in section.value)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: NotificationTile(
+                  title: notif.title,
+                  description: notif.description,
+                  timestamp: notif.timestamp,
+                  icon: notif.icon,
+                  isUnread: notif.isUnread,
+                  onTap: () => _onTapNotification(notif.id),
+                ),
+              ),
+          ],
       ],
     );
   }

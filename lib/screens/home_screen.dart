@@ -6,7 +6,6 @@ import '../app_routes.dart';
 import '../theme/app_theme.dart';
 import '../services/home_repository.dart';
 import '../widgets/home_section.dart';
-import '../widgets/hero_banner_trio.dart';
 import '../components/atoms/app_button.dart';
 import '../components/organisms/app_main_top_bar.dart';
 import '../components/organisms/app_bottom_navigation.dart';
@@ -20,7 +19,6 @@ import '../features/trips/presentation/screens/trip_overview_screen.dart';
 import 'groups/group_details_screen.dart';
 import '../models/group_models.dart' show GroupSummary;
 import 'groups/groups_list_screen.dart';
-import 'home_quick_actions_screens.dart';
 import 'notifications_screen.dart';
 import '../components/molecules/floating_messages_button.dart';
 
@@ -29,12 +27,10 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     this.repository = const HomeRepository(),
-    this.showActionPreviews = true,
     this.groupRepository,
   });
 
   final HomeRepository repository;
-  final bool showActionPreviews;
   final GroupRepository? groupRepository;
 
   @override
@@ -163,6 +159,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     color: AppColors.promotionalBanner,
                     borderRadius: BorderRadius.circular(AppTokens.cardRadius),
+                    image: const DecorationImage(
+                      image: AssetImage('assets/banner.png'),
+                      fit: BoxFit.cover,
+                    ),
                     border: Border.all(
                       color: AppColors.primaryDarkAccent,
                       width: AppTokens.borderWidth,
@@ -172,12 +172,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   clipBehavior: Clip.antiAlias,
                   child: Stack(
                     children: [
-                      // Illustration of friends positioned on the right
-                      const Positioned(
-                        right: -2,
-                        bottom: 0,
-                        child: HeroBannerTrio(width: 155, height: 180),
-                      ),
                       // Banner Text and CTA Button on the left
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
@@ -285,13 +279,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         'There are no pending actions that need your attention right now.',
                   ),
                   buildContent: _buildActions,
-                  errorContent: widget.showActionPreviews
-                      ? _buildActions((
-                          invitations: 0,
-                          hasUnsettledExpenses: false,
-                          rsvps: 0,
-                        ))
-                      : null,
                 ),
                 const SizedBox(height: 24),
               ],
@@ -388,7 +375,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? '${trip.groupName} (${trip.goingCount} going)'
                         : trip.groupName,
                     dateRange: dates.join(' - '),
-                    imageUrl: '',
+                    imageAsset: 'assets/cover.png',
                     onTap: () => _openTripOverview(trip),
                   ),
                 ),
@@ -428,34 +415,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget? _buildActions(HomeActions actions) {
     final tiles = [
-      if (actions.invitations > 0 || widget.showActionPreviews)
+      if (actions.invitations > 0)
         ActionNeededTile(
           title: 'Pending Invitations',
-          description: actions.invitations == 0
-              ? 'View sample invitations.'
-              : actions.invitations == 1
+          description: actions.invitations == 1
               ? 'One invitation is waiting for your response.'
               : '${actions.invitations} invitations are waiting for your response.',
           badgeColor: AppColors.primaryBlue,
           icon: Iconsax.sms_star5,
           onTap: () =>
               _openAction(const NotificationsScreen(initialTabIndex: 1)),
-        ),
-      if (actions.hasUnsettledExpenses || widget.showActionPreviews)
-        ActionNeededTile(
-          title: 'Unsettled Expenses',
-          description: 'View outstanding trip balances.',
-          badgeColor: AppColors.promotionalBanner,
-          icon: Iconsax.bitcoin_convert5,
-          onTap: () => _openAction(const UnsettledExpensesScreen()),
-        ),
-      if (actions.rsvps > 0 || widget.showActionPreviews)
-        ActionNeededTile(
-          title: 'Pending Responses',
-          description: 'See who hasn’t replied to trip invitations.',
-          badgeColor: AppColors.secondaryYellow,
-          icon: Iconsax.sms_star5,
-          onTap: () => _openAction(const PendingResponsesScreen()),
         ),
     ];
     return tiles.isEmpty ? null : Column(spacing: 12, children: tiles);

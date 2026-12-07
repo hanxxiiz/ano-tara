@@ -14,19 +14,20 @@ class TripSummaryCard extends StatefulWidget {
   final String location;
   final String groupLabel;
   final String dateRange;
-  final String imageUrl;
+  final String? imageUrl;
+  final String? imageAsset;
   final VoidCallback? onTap;
   final bool isLoading;
   final String? errorText;
 
   const TripSummaryCard({
     super.key,
-    this.title = 'Bantayan Trip',
-    this.location = 'Bantayan, Philippines',
-    this.groupLabel = 'The Group (6 going)',
-    this.dateRange = 'Oct 10 - Oct 15',
-    this.imageUrl =
-        'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&q=80',
+    required this.title,
+    required this.location,
+    required this.groupLabel,
+    required this.dateRange,
+    this.imageUrl,
+    this.imageAsset,
     this.onTap,
     this.isLoading = false,
     this.errorText,
@@ -103,14 +104,21 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
               SizedBox(
                 height: 125,
                 width: double.infinity,
-                child: widget.imageUrl.isEmpty
-                    ? _buildBeachFallback()
-                    : Image.network(
-                        widget.imageUrl,
+                child: widget.imageAsset != null
+                    ? Image.asset(
+                        widget.imageAsset!,
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) =>
-                            _buildBeachFallback(),
-                      ),
+                            const ColoredBox(color: AppColors.surfaceLight),
+                      )
+                    : widget.imageUrl != null && widget.imageUrl!.isNotEmpty
+                    ? Image.network(
+                        widget.imageUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const ColoredBox(color: AppColors.surfaceLight),
+                      )
+                    : const ColoredBox(color: AppColors.surfaceLight),
               ),
               Container(
                 height: 1.5,
@@ -171,34 +179,6 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBeachFallback() {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF26A69A), Color(0xFF80CBC4), Color(0xFFFFE082)],
-        ),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppIcon(Iconsax.sun_15, color: AppColors.white, size: 36),
-            const SizedBox(height: 4),
-            Text(
-              widget.title,
-              style: AppTypography.caption.copyWith(
-                color: AppColors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
         ),
       ),
     );

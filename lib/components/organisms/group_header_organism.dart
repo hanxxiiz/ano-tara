@@ -11,6 +11,8 @@ import '../atoms/app_button.dart';
 /// then the Plan a Trip CTA + organizer-only actions menu.
 class GroupHeaderOrganism extends StatelessWidget {
   final String groupName;
+  final String description;
+  final String aboutLabel;
   final String? avatarUrl;
   final bool isOrganizer;
   final List<String> memberNames;
@@ -27,6 +29,8 @@ class GroupHeaderOrganism extends StatelessWidget {
   const GroupHeaderOrganism({
     super.key,
     required this.groupName,
+    this.description = '',
+    this.aboutLabel = 'ABOUT THIS GROUP',
     this.avatarUrl,
     this.isOrganizer = false,
     this.memberNames = const [],
@@ -106,6 +110,52 @@ class GroupHeaderOrganism extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  _sidePadding,
+                  16,
+                  _sidePadding,
+                  0,
+                ),
+                child: Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(minHeight: 140),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.secondaryDark,
+                      width: 1.8,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        aboutLabel,
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.shayne,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        description.trim().isEmpty
+                            ? 'No description provided.'
+                            : description,
+                        style: AppTypography.bodyLarge.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontSize: 16,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Padding(

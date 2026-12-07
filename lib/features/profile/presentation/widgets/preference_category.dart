@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_icon.dart';
+import '../../../../components/atoms/app_tap_bounce.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -335,23 +336,27 @@ class PreferenceEditPill extends StatelessWidget {
     final radius = BorderRadius.circular(12);
     return Padding(
       padding: const EdgeInsets.only(right: 10),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: const [
-            BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 2)),
-          ],
-        ),
-        child: Material(
-          color: AppColors.semanticYellow,
-          shape: RoundedRectangleBorder(
+      child: AppTapBounce(
+        semanticLabel: 'Edit',
+        onTap: onTap,
+        builder: (context, pressed) => DecoratedBox(
+          key: const ValueKey('pref-edit'),
+          decoration: BoxDecoration(
             borderRadius: radius,
-            side: const BorderSide(color: AppColors.secondaryDark, width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.secondaryDark,
+                offset: Offset(0, pressed ? 0 : 2),
+              ),
+            ],
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: const ValueKey('pref-edit'),
-            onTap: onTap,
+          child: Material(
+            color: AppColors.semanticYellow,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: const BorderSide(color: AppColors.secondaryDark, width: 2),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: Row(

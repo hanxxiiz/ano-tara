@@ -7,8 +7,7 @@ import '../atoms/app_avatar.dart';
 import '../atoms/app_tap_bounce.dart';
 
 /// One group in the Groups list (05.01).
-/// Recipe: photo square (or the group's initial) + name / organizer
-/// + member tokens + "Next: trip" pill.
+/// Recipe: group photo (or initial), name, member tokens, and next-trip pill.
 class GroupListCard extends StatelessWidget {
   final GroupSummary group;
   final VoidCallback onTap;
@@ -29,13 +28,6 @@ class GroupListCard extends StatelessWidget {
             color: AppColors.white,
             borderRadius: BorderRadius.circular(15),
             border: Border.all(color: AppColors.secondaryDark, width: 2),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.secondaryDark,
-                offset: Offset(0, pressed ? 2 : 4),
-                blurRadius: 0,
-              ),
-            ],
           ),
           child: Row(
             children: [
@@ -59,15 +51,6 @@ class GroupListCard extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (group.organizerName.isNotEmpty)
-                      Text(
-                        group.organizerName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.carla,
-                        ),
-                      ),
                     const SizedBox(height: 8),
                     AppMemberTokenCluster(
                       size: 20,

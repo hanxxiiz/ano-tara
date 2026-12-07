@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
+import '../../app_routes.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_button.dart';
@@ -20,8 +21,6 @@ class AppMainTopBar extends StatefulWidget implements PreferredSizeWidget {
   final VoidCallback? onNotificationTap;
   final VoidCallback? onSettingsTap;
   final bool hasUnreadNotifications;
-  final bool isNotificationSelected;
-  final bool isSettingsSelected;
   final Color backgroundColor;
 
   const AppMainTopBar({
@@ -32,8 +31,6 @@ class AppMainTopBar extends StatefulWidget implements PreferredSizeWidget {
     this.onNotificationTap,
     this.onSettingsTap,
     this.hasUnreadNotifications = false,
-    this.isNotificationSelected = false,
-    this.isSettingsSelected = false,
     this.backgroundColor = AppColors.white,
   });
 
@@ -49,7 +46,6 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   bool _isProfilePressed = false;
   bool _isNotifPressed = false;
   bool _isSettingsPressed = false;
-  int? _activeRightIndex; // 0 = notification, 1 = settings
 
   void _showSettingsSheet(BuildContext context) {
     showModalBottomSheet(
@@ -148,10 +144,7 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   }
 
   Future<void> _handleNotifTapUp(BuildContext context) async {
-    setState(() {
-      _isNotifPressed = true;
-      _activeRightIndex = _activeRightIndex == 0 ? null : 0;
-    });
+    setState(() => _isNotifPressed = true);
     await Future<void>.delayed(const Duration(milliseconds: 140));
     if (mounted) {
       setState(() => _isNotifPressed = false);
@@ -162,10 +155,7 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   }
 
   Future<void> _handleSettingsTapUp(BuildContext context) async {
-    setState(() {
-      _isSettingsPressed = true;
-      _activeRightIndex = _activeRightIndex == 1 ? null : 1;
-    });
+    setState(() => _isSettingsPressed = true);
     await Future<void>.delayed(const Duration(milliseconds: 140));
     if (mounted) {
       setState(() => _isSettingsPressed = false);
@@ -179,14 +169,11 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
 
   @override
   Widget build(BuildContext context) {
+    final routeName = ModalRoute.of(context)?.settings.name;
     final bool notifHighlighted =
-        widget.isNotificationSelected ||
-        _isNotifPressed ||
-        _activeRightIndex == 0;
+        routeName == AppRoutes.notifications || _isNotifPressed;
     final bool settingsHighlighted =
-        widget.isSettingsSelected ||
-        _isSettingsPressed ||
-        _activeRightIndex == 1;
+        (routeName?.startsWith('/settings') ?? false) || _isSettingsPressed;
 
     final Color notifColor = notifHighlighted
         ? AppColors.primaryNavy

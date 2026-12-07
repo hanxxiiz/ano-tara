@@ -70,13 +70,6 @@ class _GroupTileState extends State<GroupTile> {
                       color: AppColors.secondaryDark,
                       width: 2,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.secondaryDark,
-                        offset: Offset(0, _isPressed ? 2 : 4),
-                        blurRadius: 0,
-                      ),
-                    ],
                   ),
                   child: AppGroupPhoto(
                     url: widget.avatarUrl,
@@ -102,7 +95,7 @@ class _GroupTileState extends State<GroupTile> {
                   fontWeight: FontWeight.w700,
                 ),
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ],

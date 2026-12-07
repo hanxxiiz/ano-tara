@@ -5,11 +5,7 @@ import '../../../../components/atoms/app_button.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 
-enum TripActionChoice {
-  edit,
-  cancel,
-  delete,
-}
+enum TripActionChoice { edit, cancel, delete }
 
 /// Trip Actions modal bottom sheet matching Figma 07.04.
 /// Only shown to the Trip Organizer.
@@ -51,7 +47,10 @@ class TripActionsSheet extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.semanticYellow,
                     borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: AppColors.secondaryDark, width: 1),
+                    border: Border.all(
+                      color: AppColors.secondaryDark,
+                      width: 1,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -344,11 +343,7 @@ class _NeoBottomSheetContainer extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Flexible(
-              child: SingleChildScrollView(
-                child: child,
-              ),
-            ),
+            Flexible(child: SingleChildScrollView(child: child)),
           ],
         ),
       ),
@@ -392,7 +387,7 @@ class _CloseSquareButton extends StatelessWidget {
   }
 }
 
-class _ActionMenuRow extends StatelessWidget {
+class _ActionMenuRow extends StatefulWidget {
   final IconData icon;
   final Color iconColor;
   final String title;
@@ -410,46 +405,77 @@ class _ActionMenuRow extends StatelessWidget {
   });
 
   @override
+  State<_ActionMenuRow> createState() => _ActionMenuRowState();
+}
+
+class _ActionMenuRowState extends State<_ActionMenuRow> {
+  bool _isPressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-        child: Row(
-          children: [
-            Icon(icon, color: iconColor, size: 24),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      button: true,
+      label: widget.title,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) {
+          setState(() => _isPressed = false);
+          widget.onTap();
+        },
+        onTapCancel: () => setState(() => _isPressed = false),
+        child: AnimatedScale(
+          scale: _isPressed ? 0.985 : 1,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: _isPressed ? AppColors.surfaceLight : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+              child: Row(
                 children: [
-                  Text(
-                    title,
-                    style: AppTypography.titleLarge.copyWith(
-                      color: titleColor,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                  Icon(widget.icon, color: widget.iconColor, size: 24),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: AppTypography.titleLarge.copyWith(
+                            color: widget.titleColor,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.subtitle,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.carla,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.carla,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.secondaryDark,
+                    size: 24,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.secondaryDark,
-              size: 24,
-            ),
-          ],
+          ),
         ),
       ),
     );

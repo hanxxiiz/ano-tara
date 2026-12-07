@@ -492,12 +492,14 @@ class _HeroTripCard extends StatelessWidget {
                       ),
                     ),
                     if (onActionsTap != null)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      InkResponse(
                         onTap: onActionsTap,
+                        radius: 24,
+                        containedInkWell: true,
+                        customBorder: const CircleBorder(),
                         child: const SizedBox(
-                          width: 36,
-                          height: 36,
+                          width: 44,
+                          height: 44,
                           child: Center(child: _OutlinedMoreVertIcon()),
                         ),
                       ),

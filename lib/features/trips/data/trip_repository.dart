@@ -818,11 +818,20 @@ class TripRepository {
   Future<List<Map<String, dynamic>>> responseNotifications() => _run(() async {
     final rows = await _db
         .from('notifications')
-        .select('id, title, body, read_at, created_at')
+        .select('id, title, body, read_at, created_at, trip_id')
         .eq('type', 'trip_invitation_response')
         .order('created_at', ascending: false)
         .limit(50);
     return List<Map<String, dynamic>>.from(rows);
+  });
+
+  Future<void> markNotificationRead(String id) => _run(() async {
+    await _db.rpc(
+      'anotara_mark_notifications_read',
+      params: {
+        'p_ids': [id],
+      },
+    );
   });
 
   static DateTime _dateAndTime(DateTime date, String value) {

@@ -10,6 +10,7 @@ import '../components/organisms/trip_members_summary_card.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_typography.dart';
 import '../models/trip_participant.dart';
+import '../features/trips/data/trip_repository.dart';
 import '../theme/app_theme.dart' show AppFonts;
 
 /// View Trip Members screen displaying response summary counts,
@@ -42,8 +43,30 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
   @override
   void initState() {
     super.initState();
+    final trip = widget.tripId == null
+        ? null
+        : TripRepository.instance.getTripById(widget.tripId!);
     _participants = List<TripParticipant>.from(
-      widget.initialParticipants ?? defaultTripParticipants,
+      widget.initialParticipants ??
+          [
+            for (final (index, member) in (trip?.members ?? const []).indexed)
+              TripParticipant(
+                id: member.userId.isNotEmpty
+                    ? member.userId
+                    : '${trip!.id}:$index',
+                name: member.name,
+                username: member.username,
+                status: switch (member.response) {
+                  'going' => TripResponseStatus.going,
+                  'not_going' => TripResponseStatus.notGoing,
+                  _ =>
+                    member.isOrganizer
+                        ? TripResponseStatus.going
+                        : TripResponseStatus.pending,
+                },
+                isOrganizer: member.isOrganizer,
+              ),
+          ],
     );
   }
 
@@ -245,11 +268,7 @@ class _FilterTriggerButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              kFilterIcon,
-              size: 16,
-              color: AppColors.secondaryDark,
-            ),
+            const Icon(kFilterIcon, size: 16, color: AppColors.secondaryDark),
             const SizedBox(width: 8),
             const Text(
               'Filter',

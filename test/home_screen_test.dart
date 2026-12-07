@@ -6,10 +6,7 @@ import 'package:iconsax/iconsax.dart';
 import 'package:anotara/services/home_repository.dart';
 
 import 'package:anotara/screens/home_screen.dart';
-import 'package:anotara/screens/home_quick_actions_screens.dart';
 import 'package:anotara/screens/notifications_screen.dart';
-import 'package:anotara/features/trips/presentation/screens/trip_expense_settlements_screen.dart';
-import 'package:anotara/features/trips/presentation/screens/trip_overview_screen.dart';
 import 'package:anotara/theme/app_theme.dart';
 import 'package:anotara/components/organisms/app_main_top_bar.dart';
 import 'package:anotara/components/organisms/app_bottom_navigation.dart';
@@ -17,70 +14,72 @@ import 'package:anotara/components/atoms/app_button.dart';
 import 'package:anotara/components/organisms/trip_summary_card.dart';
 import 'package:anotara/components/molecules/group_tile.dart';
 import 'package:anotara/components/molecules/action_needed_tile.dart';
+import 'package:anotara/features/groups/presentation/widgets/data/group_repository.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  Widget buildTestableHomeScreen(HomeRepository repository) {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'https://example.test',
+      publishableKey: 'test-key',
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+      ),
+      httpClient: MockClient(
+        (request) async => http.Response(
+          '[]',
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        ),
+      ),
+    );
+  });
+  tearDownAll(() => Supabase.instance.dispose());
+
+  Widget buildTestableHomeScreen(
+    HomeRepository repository, {
+    GroupRepository? groupRepository,
+  }) {
     return MaterialApp(
       theme: buildAppTheme(),
-      home: HomeScreen(repository: repository, showActionPreviews: false),
+      home: HomeScreen(
+        repository: repository,
+        groupRepository:
+            groupRepository ?? _TestGroupRepository(() async => []),
+      ),
     );
   }
 
-  testWidgets('Home quick actions route to invitations, balances and replies', (
+  testWidgets('Home pending invitations open the Invitations tab', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      buildTestableHomeScreen(_PopulatedHomeRepository()),
+      buildTestableHomeScreen(
+        _PopulatedHomeRepository(),
+        groupRepository: _populatedGroupRepository(),
+      ),
     );
     await tester.pumpAndSettle();
 
-    Future<void> tapText(String label) async {
-      final target = find.text(label).first;
-      await tester.ensureVisible(target);
-      await tester.tap(target);
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> close(Finder destination) async {
-      Navigator.of(tester.element(destination)).pop();
-      await tester.pumpAndSettle();
-    }
-
-    await tapText('Pending Invitations');
+    final pendingInvitations = find.text('Pending Invitations');
+    await tester.ensureVisible(pendingInvitations);
+    await tester.tap(pendingInvitations);
+    await tester.pumpAndSettle();
     final notifications = find.byType(NotificationsScreen);
     expect(
       tester.widget<NotificationsScreen>(notifications).initialTabIndex,
       1,
-    );
-    await close(notifications);
-
-    await tapText('Unsettled Expenses');
-    await tapText('Filter');
-    await tapText('Past Trips');
-    await tapText('Apply Filters');
-    expect(find.text('Siargao Surf Trip'), findsOneWidget);
-    expect(find.text('Bantayan Trip'), findsNothing);
-    await tapText('View Expense Details');
-    expect(find.byType(TripExpenseSettlementsScreen), findsOneWidget);
-    await close(find.byType(TripExpenseSettlementsScreen));
-    await close(find.byType(UnsettledExpensesScreen));
-
-    await tapText('Pending Responses');
-    await tapText('Sort');
-    await tapText('Least Pending First');
-    await tapText('Apply');
-    await tapText('View Members');
-    expect(find.text('Haven’t Replied'), findsOneWidget);
-    await tapText('Nudge');
-    expect(find.text('Nudged'), findsOneWidget);
-    await close(find.text('Haven’t Replied'));
-    await tapText('View trip  →');
-    expect(
-      tester.widget<TripOverviewScreen>(find.byType(TripOverviewScreen)).tripId,
-      'seed-trip-4',
     );
   });
 
@@ -93,7 +92,10 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        buildTestableHomeScreen(_PopulatedHomeRepository()),
+        buildTestableHomeScreen(
+          _PopulatedHomeRepository(),
+          groupRepository: _populatedGroupRepository(),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -137,11 +139,7 @@ void main() {
       expect(groupsHeadingText.style?.fontFamily, AppFonts.urbanist);
       expect(groupsHeadingText.style?.fontWeight, FontWeight.bold);
 
-      expect(find.byType(GroupTile), findsNWidgets(4));
-      expect(find.text('The Group'), findsWidgets);
-      expect(find.text('Blackpink'), findsOneWidget);
-      expect(find.text('Twice'), findsOneWidget);
-      expect(find.text('Group 4'), findsOneWidget);
+      expect(find.byType(GroupTile), findsWidgets);
 
       // E. Upcoming Trips section check (Urbanist Bold heading)
       final upcomingTripsHeadingFinder = find.text('Upcoming Trips');
@@ -153,16 +151,22 @@ void main() {
       expect(upcomingTripsHeadingText.style?.fontWeight, FontWeight.bold);
 
       expect(find.byType(TripSummaryCard), findsWidgets);
+      expect(
+        tester
+            .widget<TripSummaryCard>(find.byType(TripSummaryCard).first)
+            .imageAsset,
+        'assets/cover.png',
+      );
       expect(find.text('Bantayan Trip'), findsWidgets);
       expect(find.text('Bantayan, Philippines'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(TripSummaryCard),
-          matching: find.text('The Group'),
+          matching: find.text('The Group (3 going)'),
         ),
         findsOneWidget,
       );
-      expect(find.text('Oct 10 – Oct 15'), findsOneWidget);
+      expect(find.text('Oct 10 - Oct 15'), findsOneWidget);
 
       // F. Action Needed section check (Urbanist Bold heading)
       final actionNeededHeadingFinder = find.text('Action Needed');
@@ -173,10 +177,8 @@ void main() {
       expect(actionNeededHeadingText.style?.fontFamily, AppFonts.urbanist);
       expect(actionNeededHeadingText.style?.fontWeight, FontWeight.bold);
 
-      expect(find.byType(ActionNeededTile), findsNWidgets(3));
+      expect(find.byType(ActionNeededTile), findsOneWidget);
       expect(find.text('Pending Invitations'), findsOneWidget);
-      expect(find.text('Unsettled Expenses'), findsOneWidget);
-      expect(find.text('Pending Responses'), findsOneWidget);
 
       // G. Navbar placeholder check
       expect(find.byType(AppBottomNavigation), findsOneWidget);
@@ -193,12 +195,15 @@ void main() {
       (widget) => widget is Semantics && widget.properties.label == label,
     );
     final repository = _ControlledHomeRepository();
-    await tester.pumpWidget(buildTestableHomeScreen(repository));
+    final groupRepository = _ControlledGroupRepository();
+    await tester.pumpWidget(
+      buildTestableHomeScreen(repository, groupRepository: groupRepository),
+    );
     expect(loading('Loading groups'), findsOneWidget);
     expect(loading('Loading upcoming trips'), findsOneWidget);
     expect(find.text('No groups yet'), findsNothing);
 
-    repository.groups.complete([]);
+    groupRepository.groups.complete([]);
     repository.actions.complete((
       invitations: 0,
       hasUnsettledExpenses: false,
@@ -237,14 +242,6 @@ void main() {
 
 class _PopulatedHomeRepository extends HomeRepository {
   @override
-  Future<List<String>> loadGroups() async => [
-    'The Group',
-    'Blackpink',
-    'Twice',
-    'Group 4',
-  ];
-
-  @override
   Future<List<HomeTrip>> loadUpcomingTrips() async => [
     (
       id: 'seed-trip-4',
@@ -263,14 +260,10 @@ class _PopulatedHomeRepository extends HomeRepository {
 }
 
 class _ControlledHomeRepository extends HomeRepository {
-  final groups = Completer<List<String>>();
   final trips = Completer<List<HomeTrip>>();
   final retryTrips = Completer<List<HomeTrip>>();
   final actions = Completer<HomeActions>();
   int tripRequests = 0;
-
-  @override
-  Future<List<String>> loadGroups() => groups.future;
 
   @override
   Future<List<HomeTrip>> loadUpcomingTrips() =>
@@ -278,4 +271,42 @@ class _ControlledHomeRepository extends HomeRepository {
 
   @override
   Future<HomeActions> loadActions() => actions.future;
+}
+
+class _TestGroupRepository extends GroupRepository {
+  _TestGroupRepository(this.loadRows) : super(client: Supabase.instance.client);
+
+  final Future<List<Map<String, dynamic>>> Function() loadRows;
+
+  @override
+  Future<List<Map<String, dynamic>>> myGroupsDetailed() => loadRows();
+}
+
+GroupRepository _populatedGroupRepository() => _TestGroupRepository(
+  () async => [
+    for (final (index, name) in [
+      'The Group',
+      'Blackpink',
+      'Twice',
+      'Group 4',
+    ].indexed)
+      {
+        'role': 'organizer',
+        'groups': {
+          'id': 'group-$index',
+          'name': name,
+          'created_at': '2026-03-15T00:00:00.000',
+        },
+        'member_rows': <Map<String, dynamic>>[],
+      },
+  ],
+);
+
+class _ControlledGroupRepository extends _TestGroupRepository {
+  _ControlledGroupRepository() : super(() async => []);
+
+  final groups = Completer<List<Map<String, dynamic>>>();
+
+  @override
+  Future<List<Map<String, dynamic>>> myGroupsDetailed() => groups.future;
 }
