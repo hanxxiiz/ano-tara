@@ -19,6 +19,9 @@ test('targets separate activity and restaurant research using popular and minori
   assert.match(plan.restaurantQueries[1], /Pescatarian and Shellfish allergy/);
   assert.equal(plan.budget.planningTarget, 8000);
   assert.equal(plan.budget.participantMinimum, 2000);
+  assert.equal(plan.budget.preferredMinimum, 5000);
+  assert.equal(plan.budget.preferredRangesOverlap, false);
+  assert.equal(plan.budget.participantRanges, undefined);
   assert.ok(plan.discovery.some((job) => job.term === 'park'));
   assert.ok(plan.discovery.some((job) => job.term === 'museum'));
 });
@@ -33,6 +36,22 @@ test('covered, inapplicable and capacity-blocked meals do not trigger restaurant
   assert.deepEqual(plan.restaurantQueries, []);
   assert.ok(plan.days[0].meals.some((meal) => meal.type === 'dinner' && !meal.needsCandidates));
   assert.ok(!plan.discovery.some((job) => job.kind === 'restaurant'));
+});
+
+test('range projections distinguish overlapping, conflicting and unknown preferences', () => {
+  for (const [rows, minimum, upper, overlap] of [
+    [[{ budget_min: 2000, budget_max: 10000 }, { budget_min: 500, budget_max: 5000 }], 2000, 5000, true],
+    [[{ budget_min: 5000, budget_max: 10000 }, { budget_min: 0, budget_max: 2000 }], 5000, 2000, false],
+    [[{ budget_min: null, budget_max: null }], null, null, null],
+  ]) {
+    const context = structuredClone(phase4Context);
+    context.groupProfile = buildGroupProfile({ participantCount: rows.length, preferenceRows: rows });
+    const plan = buildResearchPlan(context, buildDayPlans(context));
+    assert.equal(plan.budget.preferredMinimum, minimum);
+    assert.equal(plan.budget.participantMinimum, upper);
+    assert.equal(plan.budget.preferredRangesOverlap, overlap);
+    assert.equal(plan.budget.participantRanges, undefined);
+  }
 });
 
 test('single-day scope preserves trip numbering and whole-trip shares queries and restaurant pool', () => {

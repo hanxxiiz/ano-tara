@@ -217,10 +217,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                     ),
                   )
                 : messages.isEmpty
-                ? _ChatEmptyState(
-                    groupName: title,
-                    onStartTyping: () => _composerFocusNode.requestFocus(),
-                  )
+                ? _ChatEmptyState(groupName: title)
                 : _buildMessagesList(messages),
           ),
           ColoredBox(
@@ -267,8 +264,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             next != null && !_isSameDay(message.createdAt, next.createdAt);
 
         final isFirstInGroup =
-            showDateSeparator ||
-            previous.senderId != message.senderId;
+            showDateSeparator || previous.senderId != message.senderId;
         final isLastInGroup =
             next == null ||
             nextShowsDateSeparator ||
@@ -346,9 +342,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 /// Empty state shown when a group chat has no messages yet.
 class _ChatEmptyState extends StatelessWidget {
   final String groupName;
-  final VoidCallback onStartTyping;
 
-  const _ChatEmptyState({required this.groupName, required this.onStartTyping});
+  const _ChatEmptyState({required this.groupName});
 
   @override
   Widget build(BuildContext context) {
@@ -395,17 +390,6 @@ class _ChatEmptyState extends StatelessWidget {
                 color: AppColors.carla,
                 fontSize: 13.5,
               ),
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: onStartTyping,
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primaryNavy,
-                textStyle: AppTypography.buttonMedium.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              child: const Text('Say hello'),
             ),
           ],
         ),

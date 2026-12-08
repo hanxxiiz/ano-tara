@@ -1,5 +1,4 @@
 BEGIN;
-
 CREATE FUNCTION public.anotara_get_place_route_context(p_trip_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
 DECLARE v_map jsonb; v_place jsonb;
@@ -41,9 +40,6 @@ BEGIN
   RETURN v_context;
 END;
 $fn$;
-
 REVOKE ALL ON FUNCTION public.anotara_get_place_route_context(uuid),public.anotara_claim_place_route(uuid,double precision,double precision,numeric) FROM PUBLIC,anon,authenticated;
-
 GRANT EXECUTE ON FUNCTION public.anotara_get_place_route_context(uuid),public.anotara_claim_place_route(uuid,double precision,double precision,numeric) TO authenticated;
-
 COMMIT;

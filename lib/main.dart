@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
+import 'components/organisms/floating_messaging_layout.dart';
 import 'core/theme/slide_page_route.dart';
 import 'features/itinerary/data/tomtom_service.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
@@ -49,6 +50,8 @@ class AnoTaraApp extends StatefulWidget {
 
 class _AnoTaraAppState extends State<AnoTaraApp> {
   final _navigator = GlobalKey<NavigatorState>();
+  final _messagingRoutes = MessagingRouteObserver();
+  final _authGateShowsHome = ValueNotifier(false);
   StreamSubscription<Uri>? _links;
   StreamSubscription<AuthState>? _auth;
   String? _pendingReturn;
@@ -111,6 +114,7 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
   void dispose() {
     _links?.cancel();
     _auth?.cancel();
+    _authGateShowsHome.dispose();
     super.dispose();
   }
 
@@ -122,7 +126,31 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
       debugShowCheckedModeBanner: false,
       title: 'Ano Tara',
       theme: buildAppTheme(),
-      home: const AuthGate(),
+      navigatorObservers: [_messagingRoutes],
+      builder: (context, child) => ListenableBuilder(
+        listenable: Listenable.merge([
+          _messagingRoutes.topRoute,
+          _authGateShowsHome,
+        ]),
+        child: child,
+        builder: (context, child) {
+          final route = _messagingRoutes.topRoute.value;
+          return FloatingMessagingLayout(
+            visible:
+                isMessagingTab(route) ||
+                (route == AppRoutes.welcome && _authGateShowsHome.value),
+            navigatorKey: _navigator,
+            child: child!,
+          );
+        },
+      ),
+      home: AuthGate(
+        homeBuilder: (_) => _AuthHome(
+          onVisibilityChanged: (visible) {
+            if (mounted) _authGateShowsHome.value = visible;
+          },
+        ),
+      ),
       // The four main tabs switch with no page transition.
       onGenerateRoute: (settings) {
         final WidgetBuilder? builder = switch (settings.name) {
@@ -132,8 +160,26 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
           AppRoutes.profile => (_) => const ProfileScreen(),
           _ => null,
         };
-        if (builder == null) return null;
-        return InstantPageRoute<void>(settings: settings, builder: builder);
+        if (builder != null) {
+          return InstantPageRoute<void>(settings: settings, builder: builder);
+        }
+        final page = switch (settings.name) {
+          AppRoutes.settings => const SettingsScreen(),
+          AppRoutes.personalInformation => const PersonalInformationScreen(),
+          AppRoutes.accountSecurity => const AccountSecurityScreen(),
+          AppRoutes.changeEmail => const ChangeEmailScreen(),
+          AppRoutes.changePassword => const ChangePasswordScreen(),
+          AppRoutes.helpSupport => const HelpSupportScreen(),
+          AppRoutes.subscription => const SubscriptionScreen(),
+          _ => null,
+        };
+        return page == null
+            ? null
+            : SlidePageRoute<void>(
+                page: page,
+                settings: settings,
+                slideRight: true,
+              );
       },
       routes: {
         AppRoutes.createTrip: (_) =>
@@ -145,8 +191,7 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
         AppRoutes.mySchedule: (_) => const MyScheduleScreen(),
         AppRoutes.tripInvites: (_) => const TripInvitesScreen(),
         AppRoutes.settings: (_) => const SettingsScreen(),
-        AppRoutes.personalInformation: (_) =>
-            const PersonalInformationScreen(),
+        AppRoutes.personalInformation: (_) => const PersonalInformationScreen(),
         AppRoutes.accountSecurity: (_) => const AccountSecurityScreen(),
         AppRoutes.changeEmail: (_) => const ChangeEmailScreen(),
         AppRoutes.changePassword: (_) => const ChangePasswordScreen(),
@@ -156,4 +201,35 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
       },
     );
   }
+}
+
+class _AuthHome extends StatefulWidget {
+  const _AuthHome({required this.onVisibilityChanged});
+
+  final ValueChanged<bool> onVisibilityChanged;
+
+  @override
+  State<_AuthHome> createState() => _AuthHomeState();
+}
+
+class _AuthHomeState extends State<_AuthHome> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onVisibilityChanged(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    final onVisibilityChanged = widget.onVisibilityChanged;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => onVisibilityChanged(false),
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const HomeScreen();
 }
