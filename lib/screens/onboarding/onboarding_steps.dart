@@ -42,16 +42,6 @@ const allergyOptions = [
 /// Budget stops shown under the slider. The last one means "10,000+".
 const budgetStops = [500, 1000, 2000, 5000, 10000];
 
-const weekDays = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-
 /// Selected tile color per step, as in the Figma screens.
 const _activitySelected = AppColors.ink;
 const _dietarySelected = AppColors.navy;
@@ -59,9 +49,6 @@ const _allergySelected = AppColors.accent;
 
 /// Horizontal inset of the budget slider track; the tick labels use it too.
 const _sliderOverlayRadius = 26.0;
-
-/// Lighter orange used for unselected day chips.
-const _dayIdle = Color(0xFFF0A492);
 
 String formatPeso(int amount) {
   final digits = amount.toString().replaceAllMapped(
@@ -435,92 +422,6 @@ class _PaceCard extends StatelessWidget {
                   ),
                   Icon(Icons.chevron_right_rounded, color: foreground),
                 ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class DaysStep extends StatelessWidget {
-  const DaysStep({super.key, required this.selected, required this.onToggle});
-
-  final Set<String> selected;
-  final ValueChanged<String> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const QuestionHeader(
-          title: 'When are you usually available\nfor travel?',
-          subtitle: 'Select the days that generally work for you.',
-        ),
-        const SizedBox(height: 30),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 22,
-          runSpacing: 20,
-          children: [
-            for (final day in weekDays)
-              _DayChip(
-                label: day,
-                isSelected: selected.contains(day),
-                onTap: () => onToggle(day),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _DayChip extends StatelessWidget {
-  const _DayChip({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(16);
-    return Semantics(
-      selected: isSelected,
-      button: true,
-      child: Container(
-        width: 137,
-        height: 50,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: const [
-            BoxShadow(color: AppColors.ink, offset: Offset(0, 4)),
-          ],
-        ),
-        child: Material(
-          color: isSelected ? AppColors.accent : _dayIdle,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: const BorderSide(color: AppColors.ink, width: 2),
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Center(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
               ),
             ),
           ),

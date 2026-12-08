@@ -7,7 +7,6 @@ class MemberPreferences {
     this.allergies = const [],
     this.budget = 2000,
     this.travelPace,
-    this.availableDays = const [],
     this.notes = '',
   });
 
@@ -20,7 +19,6 @@ class MemberPreferences {
 
   /// One of [TravelPace.values] names, or null if not picked yet.
   final String? travelPace;
-  final List<String> availableDays;
   final String notes;
 
   MemberPreferences copyWith({
@@ -29,7 +27,6 @@ class MemberPreferences {
     List<String>? allergies,
     int? budget,
     String? travelPace,
-    List<String>? availableDays,
     String? notes,
   }) => MemberPreferences(
     activities: activities ?? this.activities,
@@ -37,7 +34,6 @@ class MemberPreferences {
     allergies: allergies ?? this.allergies,
     budget: budget ?? this.budget,
     travelPace: travelPace ?? this.travelPace,
-    availableDays: availableDays ?? this.availableDays,
     notes: notes ?? this.notes,
   );
 
@@ -52,7 +48,6 @@ class MemberPreferences {
       allergies: list('allergies'),
       budget: (map['budget_preference'] as num?)?.toInt() ?? 2000,
       travelPace: map['travel_pace'] as String?,
-      availableDays: list('usual_free_days'),
       notes: map['notes'] as String? ?? '',
     );
   }
@@ -63,7 +58,6 @@ class MemberPreferences {
     'allergies': allergies,
     'budget_preference': budget,
     'travel_pace': travelPace,
-    'usual_free_days': availableDays,
     'notes': notes,
   };
 }

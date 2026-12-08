@@ -7,7 +7,7 @@ import '../../widgets/auth_widgets.dart';
 import '../../widgets/onboarding_widgets.dart';
 import 'onboarding_steps.dart';
 
-/// The 7-step onboarding questionnaire.
+/// The 6-step onboarding questionnaire.
 ///
 /// After sign up it ends at Home. With [editing] set, it loads the saved
 /// answers first and pops back with `true` once they are saved.
@@ -22,7 +22,7 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const _stepCount = 7;
+  static const _stepCount = 6;
 
   late final PreferencesService _service =
       widget.service ?? PreferencesService();
@@ -34,7 +34,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final _activities = <String>{};
   final _dietary = <String>{};
   final _allergies = <String>{};
-  final _days = <String>{};
   int _budget = 2000;
   TravelPace? _pace;
 
@@ -91,9 +90,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     );
     _budget = budgetStops.contains(p.budget) ? p.budget : 2000;
     _pace = TravelPace.values.where((v) => v.name == p.travelPace).firstOrNull;
-    _days
-      ..clear()
-      ..addAll(p.availableDays.where(weekDays.contains));
     _notes.text = p.notes;
   }
 
@@ -128,7 +124,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     allergies: _collect(_allergies, _allergiesOther),
     budget: _budget,
     travelPace: _pace?.name,
-    availableDays: weekDays.where(_days.contains).toList(),
     notes: _notes.text.trim(),
   );
 
@@ -143,8 +138,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         if (_activities.isEmpty) return 'Pick at least one activity.';
       case 4:
         if (_pace == null) return 'Choose a travel pace.';
-      case 5:
-        if (_days.isEmpty) return 'Pick at least one day.';
     }
     return null;
   }
@@ -239,7 +232,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         onChanged: (v) => setState(() => _budget = v),
       ),
       4 => PaceStep(pace: _pace, onChanged: (v) => setState(() => _pace = v)),
-      5 => DaysStep(selected: _days, onToggle: (v) => _toggle(_days, v)),
       _ => NotesStep(controller: _notes),
     };
   }
