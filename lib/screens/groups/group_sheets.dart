@@ -387,19 +387,6 @@ Future<GroupAction?> showGroupActionsSheet(
   );
 }
 
-Future<bool> showLeaveGroupSheet(
-  BuildContext context, {
-  required String groupName,
-}) {
-  return _showDestructiveConfirmSheet(
-    context,
-    title: 'Leave Group',
-    message:
-        'Leave $groupName? You can rejoin later with an active invitation code.',
-    confirmLabel: 'Leave Group',
-  );
-}
-
 class _GroupActionTile extends StatelessWidget {
   final GroupAction action;
   final IconData icon;
@@ -1358,6 +1345,182 @@ Future<bool> showRemoveMemberSheet(
         'Are you sure you want to remove $memberName from this group? '
         'They will lose access to all trips and plans shared with the group.',
     confirmLabel: 'Remove Member',
+  );
+}
+
+Future<bool> showLeaveGroupSheet(
+  BuildContext context, {
+  required String groupName,
+}) {
+  return _showDestructiveConfirmSheet(
+    context,
+    title: 'Leave Group',
+    message:
+        'Are you sure you want to leave "$groupName"? You will also leave its trips. Any outstanding debts or receivables must be settled first. You can rejoin later with an active invitation code.',
+    confirmLabel: 'Leave Group',
+  );
+}
+
+String _obligationAmount(String currency, double amount) {
+  final parts = amount.toStringAsFixed(2).split('.');
+  final digits = parts.first.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  final decimals = parts.last == '00' ? '' : '.${parts.last}';
+  return '${currency == 'PHP' ? '₱' : '$currency '}$digits$decimals';
+}
+
+Future<void> showGroupLeaveBlockedSheet(
+  BuildContext context, {
+  required List<GroupLeaveObligation> obligations,
+}) async {
+  final totals = <String, double>{};
+  for (final item in obligations) {
+    final key = '${item.isOwed ? 'owed' : 'receivable'}|${item.currency}';
+    totals[key] = (totals[key] ?? 0) + item.amount;
+  }
+  await showAppBottomSheet<void>(
+    context,
+    builder: (_) => AppBottomSheet(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Center(
+              child: AppIcon(
+                Iconsax.warning_25,
+                size: 78,
+                color: AppColors.primaryOrange,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              "You can't leave this group yet",
+              textAlign: TextAlign.center,
+              style: AppTypography.h3.copyWith(
+                color: AppColors.secondaryDark,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Settle your outstanding trip debts and receivables before leaving this group.',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodySmall.copyWith(
+                color: AppColors.secondaryDark,
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (obligations.isEmpty)
+              Text(
+                'Your balances may have changed. Please try leaving again.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall,
+              )
+            else
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.secondaryDark),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      color: const Color(0xFFF1EFF9),
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'UNSETTLED BY TRIP',
+                        style: AppTypography.bodySmall.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (final item in obligations)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: Color(0xFFD8D5E3)),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryNavy,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.explore,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.tripName,
+                                    style: AppTypography.titleMedium.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${item.expenseCount} unsettled ${item.expenseCount == 1 ? 'expense' : 'expenses'} · ${item.isOwed ? 'You owe' : 'Owed to you'}',
+                                    style: AppTypography.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              _obligationAmount(item.currency, item.amount),
+                              style: AppTypography.titleMedium.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    for (final entry in totals.entries)
+                      Container(
+                        color: const Color(0xFFF1EFF9),
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                entry.key.startsWith('owed|')
+                                    ? 'Total you owe'
+                                    : 'Total owed to you',
+                                style: AppTypography.titleMedium,
+                              ),
+                            ),
+                            Text(
+                              _obligationAmount(
+                                entry.key.split('|').last,
+                                entry.value,
+                              ),
+                              style: AppTypography.titleMedium.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    ),
   );
 }
 

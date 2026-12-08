@@ -5,6 +5,11 @@ class GroupException implements Exception {
   String toString() => message;
 }
 
+class GroupLeaveBlockedException extends GroupException {
+  const GroupLeaveBlockedException()
+    : super('Settle your group trip debts and receivables before leaving.');
+}
+
 GroupException mapGroupError(Object e) {
   final raw = e.toString().toLowerCase();
   if (raw.contains('organizer_only')) {
@@ -20,6 +25,11 @@ GroupException mapGroupError(Object e) {
   if (raw.contains('quota') || raw.contains('limit')) {
     return const GroupException(
       'You\'ve reached your plan limit for groups or members.',
+    );
+  }
+  if (raw.contains('settle all group trip debts')) {
+    return const GroupException(
+      'Settle your group trip debts and receivables before leaving.',
     );
   }
   if (raw.contains('unsettled') || raw.contains('expense')) {

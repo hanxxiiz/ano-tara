@@ -16,6 +16,7 @@ class TripParticipantCard extends StatelessWidget {
   final bool canRemove;
   final VoidCallback? onRemoveTap;
   final VoidCallback? onTap;
+  final bool showResponse;
 
   const TripParticipantCard({
     super.key,
@@ -23,6 +24,7 @@ class TripParticipantCard extends StatelessWidget {
     required this.canRemove,
     this.onRemoveTap,
     this.onTap,
+    this.showResponse = true,
   });
 
   Color get _pillColor {
@@ -63,17 +65,45 @@ class TripParticipantCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    participant.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: AppFonts.urbanist,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.secondaryDark,
-                      height: 1.25,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          participant.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppFonts.urbanist,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.secondaryDark,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                      if (!showResponse && participant.isOrganizer) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFA692),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Organizer',
+                            style: TextStyle(
+                              fontFamily: AppFonts.urbanist,
+                              fontSize: 10,
+                              color: AppColors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 1),
                   Text(
@@ -88,29 +118,31 @@ class TripParticipantCard extends StatelessWidget {
                       height: 1.3,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Container(
-                    constraints: const BoxConstraints(minWidth: 88),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _pillColor,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      participant.status.label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: AppFonts.urbanist,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.white,
-                        height: 1.2,
+                  if (showResponse) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 88),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _pillColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        participant.status.label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: AppFonts.urbanist,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.white,
+                          height: 1.2,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

@@ -360,6 +360,7 @@ class GroupDetails {
 
   GroupDetails copyWith({
     String? name,
+    GroupRole? currentUserRole,
     String? description,
     String? inviteCode,
     List<GroupMember>? members,
@@ -371,7 +372,7 @@ class GroupDetails {
     name: name ?? this.name,
     description: description ?? this.description,
     inviteCode: inviteCode ?? this.inviteCode,
-    currentUserRole: currentUserRole,
+    currentUserRole: currentUserRole ?? this.currentUserRole,
     members: members ?? this.members,
     trips: trips ?? this.trips,
     availability: availability ?? this.availability,

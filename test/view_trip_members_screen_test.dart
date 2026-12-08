@@ -48,22 +48,52 @@ void main() {
   }
 
   testWidgets(
-    'displays responded count and Going, Not Going, Pending counts',
+    'members see a searchable list without RSVP details or controls',
     (tester) async {
-      await tester.pumpWidget(buildTestApp());
-
-      expect(find.text('View Trip Members'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget); // responded count
-      expect(find.text('of 5'), findsOneWidget);
-      expect(find.text('members have responded'), findsOneWidget);
-      expect(find.text('Going'), findsWidgets);
-      expect(find.text('Not Going'), findsWidgets);
-      expect(find.text('Pending'), findsWidgets);
-      expect(find.text('2'), findsNWidgets(2)); // Going: 2, Pending: 2
-      expect(find.text('1'), findsOneWidget); // Not Going: 1
-      expect(find.text('Nudge Members'), findsOneWidget);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ViewTripMembersScreen(
+            isOrganizer: false,
+            initialParticipants: [
+              sampleParticipants.first.copyWith(isOrganizer: true),
+              sampleParticipants[1],
+            ],
+          ),
+        ),
+      );
+      expect(find.text('Organizer'), findsOneWidget);
+      expect(find.text('Invitation Responses'), findsNothing);
+      expect(find.text('members have responded'), findsNothing);
+      expect(find.text('Going'), findsNothing);
+      expect(find.text('Nudge Members'), findsNothing);
+      expect(find.text('Filter'), findsNothing);
+      expect(find.byTooltip('Remove Hannah S. Labandero'), findsNothing);
+      await tester.enterText(find.byType(TextField), '@HANNAH');
+      await tester.pump();
+      expect(find.text('Hannah S. Labandero'), findsOneWidget);
+      expect(find.text('Louielyn Abella'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'unmatched');
+      await tester.pump();
+      expect(find.text('No members match your search.'), findsOneWidget);
     },
   );
+
+  testWidgets('displays responded count and Going, Not Going, Pending counts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildTestApp());
+
+    expect(find.text('View Trip Members'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget); // responded count
+    expect(find.text('of 5'), findsOneWidget);
+    expect(find.text('members have responded'), findsOneWidget);
+    expect(find.text('Going'), findsWidgets);
+    expect(find.text('Not Going'), findsWidgets);
+    expect(find.text('Pending'), findsWidgets);
+    expect(find.text('2'), findsNWidgets(2)); // Going: 2, Pending: 2
+    expect(find.text('1'), findsOneWidget); // Not Going: 1
+    expect(find.text('Nudge Members'), findsOneWidget);
+  });
 
   testWidgets(
     'Filter By sheet filters Invitation Responses and resets to All',
@@ -177,16 +207,15 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Non-organizer cannot see or trigger participant removal',
-    (tester) async {
-      await tester.pumpWidget(buildTestApp(isOrganizer: false));
+  testWidgets('Non-organizer cannot see or trigger participant removal', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildTestApp(isOrganizer: false));
 
-      expect(find.byTooltip('Remove Louielyn Abella'), findsNothing);
-      expect(find.byTooltip('Remove Carla Santos'), findsNothing);
-      expect(find.text('Louielyn Abella'), findsOneWidget);
-    },
-  );
+    expect(find.byTooltip('Remove Louielyn Abella'), findsNothing);
+    expect(find.byTooltip('Remove Carla Santos'), findsNothing);
+    expect(find.text('Louielyn Abella'), findsOneWidget);
+  });
 
   testWidgets(
     'Remove Participant modal close button is aligned in top-right corner',

@@ -30,6 +30,31 @@ class RedeemResult {
       message.trim().toLowerCase() == 'you are already a group member.';
 }
 
+class GroupLeaveObligation {
+  final String tripName;
+  final String currency;
+  final bool isOwed;
+  final int expenseCount;
+  final double amount;
+
+  const GroupLeaveObligation({
+    required this.tripName,
+    required this.currency,
+    required this.isOwed,
+    required this.expenseCount,
+    required this.amount,
+  });
+
+  factory GroupLeaveObligation.fromRow(Map<String, dynamic> row) =>
+      GroupLeaveObligation(
+        tripName: row['trip_name'] as String,
+        currency: row['currency'] as String,
+        isOwed: row['direction'] == 'owed',
+        expenseCount: (row['expense_count'] as num).toInt(),
+        amount: (row['amount'] as num).toDouble(),
+      );
+}
+
 /// Raw database rows for one group. A mapper turns this into [GroupDetails].
 class GroupBundle {
   final Map<String, dynamic> group; // includes 'avatar_display_url'
@@ -479,6 +504,33 @@ class GroupRepository {
     try {
       await _db.rpc('anotara_leave_group', params: {'p_group_id': groupId});
       _changed();
+    } on PostgrestException catch (e) {
+      if (e.message.toLowerCase().contains(
+        'settle all group trip debts/receivables',
+      )) {
+        throw const GroupLeaveBlockedException();
+      }
+      throw mapGroupError(e);
+    } catch (e) {
+      throw mapGroupError(e);
+    }
+  }
+
+  Future<List<GroupLeaveObligation>> leaveObligations(String groupId) async {
+    try {
+      final rows =
+          await _db.rpc(
+                'anotara_group_leave_obligations',
+                params: {'p_group_id': groupId},
+              )
+              as List;
+      return rows
+          .map(
+            (row) => GroupLeaveObligation.fromRow(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
+          .toList();
     } catch (e) {
       throw mapGroupError(e);
     }

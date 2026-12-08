@@ -19,6 +19,7 @@ class GroupHeaderOrganism extends StatelessWidget {
   final bool isOrganizer;
   final List<String> memberNames;
   final VoidCallback? onPlanTripTap;
+  final VoidCallback? onLeaveTap;
 
   /// Opens actions available to the current member.
   final VoidCallback? onMenuTap;
@@ -38,6 +39,7 @@ class GroupHeaderOrganism extends StatelessWidget {
     this.isOrganizer = false,
     this.memberNames = const [],
     this.onPlanTripTap,
+    this.onLeaveTap,
     this.onMenuTap,
     this.avatarName,
     this.photoUrl,
@@ -102,14 +104,17 @@ class GroupHeaderOrganism extends StatelessWidget {
                       AppGroupNamePill(groupName: groupPillName!),
                       const SizedBox(height: 6),
                     ],
-                    Text(
-                      groupName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.h2.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.secondaryDark,
-                        height: 1.25,
+                    Padding(
+                      padding: EdgeInsets.only(right: isOrganizer ? 0 : 44),
+                      child: Text(
+                        groupName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.h2.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.secondaryDark,
+                          height: 1.25,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -126,11 +131,11 @@ class GroupHeaderOrganism extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   _sidePadding,
                   16,
                   _sidePadding,
-                  0,
+                  isOrganizer ? 0 : 22,
                 ),
                 child: AppDescriptionCard(
                   label: aboutLabel,
@@ -139,37 +144,38 @@ class GroupHeaderOrganism extends StatelessWidget {
                       : description,
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  _sidePadding,
-                  20,
-                  _sidePadding,
-                  22,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AppButton(
-                        text: 'Plan a Trip',
-                        variant: AppButtonVariant.secondary,
-                        size: AppButtonSize.small,
-                        customHeight: _buttonHeight,
-                        borderRadius: 12,
-                        iconLeading: const Icon(
-                          Icons.add_rounded,
-                          size: 20,
-                          color: AppColors.secondaryDark,
+              if (isOrganizer)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    _sidePadding,
+                    20,
+                    _sidePadding,
+                    22,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AppButton(
+                          text: 'Plan a Trip',
+                          variant: AppButtonVariant.secondary,
+                          size: AppButtonSize.small,
+                          customHeight: _buttonHeight,
+                          borderRadius: 12,
+                          iconLeading: const Icon(
+                            Icons.add_rounded,
+                            size: 20,
+                            color: AppColors.secondaryDark,
+                          ),
+                          onPressed: onPlanTripTap ?? () {},
                         ),
-                        onPressed: onPlanTripTap ?? () {},
                       ),
-                    ),
-                    if (onMenuTap != null) ...[
-                      const SizedBox(width: 12),
-                      _MenuButton(onTap: onMenuTap),
+                      if (onMenuTap != null) ...[
+                        const SizedBox(width: 12),
+                        _MenuButton(onTap: onMenuTap),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
             ],
           ),
           Positioned(
@@ -177,6 +183,16 @@ class GroupHeaderOrganism extends StatelessWidget {
             right: 12,
             child: _RoleBadge(isOrganizer: isOrganizer),
           ),
+          if (!isOrganizer)
+            Positioned(
+              top: _bandHeight + 2,
+              right: 10,
+              child: IconButton(
+                tooltip: 'Leave group',
+                onPressed: onLeaveTap,
+                icon: const Icon(Icons.logout, color: AppColors.secondaryDark),
+              ),
+            ),
           Positioned(
             left: _sidePadding,
             top: _bandHeight - 20,

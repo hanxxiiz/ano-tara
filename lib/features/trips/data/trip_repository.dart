@@ -184,6 +184,9 @@ class TripModel {
   final List<ItineraryItemModel> itineraryItems;
   final String groupId;
   final DateTime? startsAt;
+
+  /// Actual start-of-day instant in the trip's time zone, for countdowns.
+  final DateTime? countdownStartAt;
   final DateTime? endsAt;
   final String? myResponse;
   final int goingCount;
@@ -218,6 +221,7 @@ class TripModel {
     required this.itineraryItems,
     this.groupId = '',
     this.startsAt,
+    this.countdownStartAt,
     this.endsAt,
     this.myResponse,
     this.goingCount = 0,
@@ -268,6 +272,7 @@ class TripModel {
     List<ItineraryItemModel>? itineraryItems,
     String? groupId,
     DateTime? startsAt,
+    DateTime? countdownStartAt,
     DateTime? endsAt,
     String? myResponse,
     int? goingCount,
@@ -302,6 +307,7 @@ class TripModel {
       itineraryItems: itineraryItems ?? this.itineraryItems,
       groupId: groupId ?? this.groupId,
       startsAt: startsAt ?? this.startsAt,
+      countdownStartAt: countdownStartAt ?? this.countdownStartAt,
       endsAt: endsAt ?? this.endsAt,
       myResponse: myResponse ?? this.myResponse,
       goingCount: goingCount ?? this.goingCount,

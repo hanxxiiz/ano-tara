@@ -287,6 +287,7 @@ class TripMapMember {
 /// Complete view model for Trip Overview (Completed / Cancelled) and Trip Map.
 class TripDetailData {
   final String id;
+  final String groupName;
   final String title;
   final String location;
   final String about;
@@ -315,6 +316,7 @@ class TripDetailData {
 
   const TripDetailData({
     required this.id,
+    this.groupName = '',
     required this.title,
     required this.location,
     required this.about,

@@ -1,4 +1,5 @@
 import 'package:anotara/components/atoms/app_filter_button.dart';
+import 'package:anotara/components/atoms/app_avatar.dart';
 import 'package:anotara/components/molecules/app_group_name_pill.dart';
 import 'package:anotara/components/organisms/group_header_organism.dart';
 import 'package:anotara/components/organisms/group_trip_card.dart';
@@ -9,6 +10,56 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('group header actions follow the current role', (tester) async {
+    var left = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GroupHeaderOrganism(
+            groupName: 'Weekend Crew',
+            onLeaveTap: () => left = true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Plan a Trip'), findsNothing);
+    await tester.tap(find.byTooltip('Leave group'));
+    expect(left, isTrue);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: GroupHeaderOrganism(
+            groupName: 'Weekend Crew',
+            isOrganizer: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Plan a Trip'), findsOneWidget);
+    expect(find.byTooltip('Leave group'), findsNothing);
+  });
+
+  testWidgets('member initials stay aligned with the organizer layout', (
+    tester,
+  ) async {
+    Future<double> initialsTop(bool isOrganizer) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: GroupHeaderOrganism(
+          groupName: 'Weekend Crew',
+          memberNames: const ['Alex'],
+          isOrganizer: isOrganizer,
+          onLeaveTap: () {},
+        )),
+      ));
+      return tester.getTopLeft(find.byType(AppInitialsTokenRow)).dy;
+    }
+
+    final organizerTop = await initialsTop(true);
+    final memberTop = await initialsTop(false);
+    expect(memberTop, organizerTop);
+  });
+
   testWidgets('Group header includes the group description', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

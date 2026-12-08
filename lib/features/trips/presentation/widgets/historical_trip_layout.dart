@@ -7,9 +7,11 @@ import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../../../screens/view_trip_members_screen.dart';
 import '../../domain/trip_view_models.dart';
 import 'styled_map_canvas.dart';
 import 'trip_card_widgets.dart';
+import 'trip_group_pill.dart';
 import '../screens/trip_expenses_screen.dart';
 import '../screens/trip_itinerary_readonly_screen.dart';
 import '../screens/trip_map_screen.dart';
@@ -22,11 +24,14 @@ class HistoricalTripLayout extends StatefulWidget {
     required this.trip,
     required this.statusCard,
     required this.canManage,
+    this.statusCardBuilder,
     this.onDelete,
   });
 
   final TripDetailData trip;
   final Widget statusCard;
+  final Widget Function(bool hasExpenses, VoidCallback onViewExpenses)?
+  statusCardBuilder;
   final bool canManage;
   final Future<bool> Function()? onDelete;
 
@@ -35,7 +40,16 @@ class HistoricalTripLayout extends StatefulWidget {
 }
 
 class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
-  late List<TripExpenseItem> _expenses = List.of(widget.trip.expenses);
+  void _viewExpenses() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TripExpensesScreen(
+          trip: widget.trip,
+          initialDay: 1,
+        ),
+      ),
+    );
+  }
 
   void _showDeleteTripModal(TripDetailData trip) {
     showModalBottomSheet<void>(
@@ -112,8 +126,12 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                     final navigator = Navigator.of(context);
                     final route = ModalRoute.of(context);
                     Navigator.of(ctx).pop();
-                    final deleted = await (widget.onDelete?.call() ?? Future.value(true));
-                    if (!deleted || !navigator.mounted || route?.isCurrent != true) return;
+                    final deleted =
+                        await (widget.onDelete?.call() ?? Future.value(true));
+                    if (!deleted ||
+                        !navigator.mounted ||
+                        route?.isCurrent != true)
+                      return;
 
                     navigator.maybePop();
                     if (!navigator.mounted) return;
@@ -162,93 +180,91 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
               const SizedBox(height: 16),
 
               // 2. 2x2 Action Grid (Itinerary, Expenses, Members, Map)
-              Row(
-                children: [
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Itinerary',
-                      subtitle: 'View and\nmanage plans.',
-                      icon: Iconsax.calendar_add5,
-                      iconBgColor: AppColors.primaryNavy,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripItineraryReadOnlyScreen(
-                              trip: trip,
-                              initialDay: 1,
+              if (widget.canManage || !trip.isCancelled) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: _OverviewActionCard(
+                        title: 'Itinerary',
+                        subtitle: 'View and\nmanage plans.',
+                        icon: Iconsax.calendar_add5,
+                        iconBgColor: AppColors.primaryNavy,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => TripItineraryReadOnlyScreen(
+                                trip: trip,
+                                initialDay: 1,
+                              ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Expenses',
-                      subtitle: 'Track and split\ncosts.',
-                      icon: Iconsax.wallet_25,
-                      iconBgColor: AppColors.primaryOrange,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripExpensesScreen(
-                              trip: trip,
-                              initialDay: 1,
-                              expenses: _expenses,
-                              onExpensesChanged: (updated) {
-                                if (mounted) {
-                                  setState(() => _expenses = updated);
-                                }
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _OverviewActionCard(
+                        title: 'Expenses',
+                        subtitle: 'Track and split\ncosts.',
+                        icon: Iconsax.wallet_25,
+                        iconBgColor: AppColors.primaryOrange,
+                        onTap: _viewExpenses,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _OverviewActionCard(
+                        title: 'Members',
+                        subtitle: 'See your travel\nbuddies.',
+                        icon: Iconsax.profile_2user5,
+                        iconBgColor: AppColors.semanticYellow,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => widget.canManage
+                                  ? TripMembersScreen(trip: trip)
+                                  : ViewTripMembersScreen(
+                                      tripId: trip.id,
+                                      isOrganizer: false,
+                                    ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _OverviewActionCard(
+                        title: 'Map',
+                        subtitle: 'Keep everyone\nin sight.',
+                        icon: Iconsax.map_15,
+                        iconBgColor: const Color(0xFF524B6B),
+                        isMuted: trip.isReadOnly,
+                        onTap: trip.isReadOnly
+                            ? null
+                            : () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => TripMapScreen(trip: trip),
+                                  ),
+                                );
                               },
-                            ),
-                          ),
-                        );
-                      },
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Members',
-                      subtitle: 'See your travel\nbuddies.',
-                      icon: Iconsax.profile_2user5,
-                      iconBgColor: AppColors.semanticYellow,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripMembersScreen(trip: trip),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _OverviewActionCard(
-                      title: 'Map',
-                      subtitle: 'Keep everyone\nin sight.',
-                      icon: Iconsax.map_15,
-                      iconBgColor: const Color(0xFF524B6B),
-                      isMuted: trip.isReadOnly,
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => TripMapScreen(trip: trip),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
 
-              widget.statusCard,
+              widget.statusCardBuilder?.call(
+                    trip.expenses.isNotEmpty,
+                    _viewExpenses,
+                  ) ??
+                  widget.statusCard,
             ],
           ),
         ),
@@ -320,7 +336,7 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
 
           // Trip Details Body
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -329,14 +345,23 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Text(
-                        trip.title,
-                        style: AppTypography.h2.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 25,
-                          height: 1.15,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (trip.groupName.trim().isNotEmpty) ...[
+                            TripGroupPill(groupName: trip.groupName),
+                            const SizedBox(height: 3),
+                          ],
+                          Text(
+                            trip.title,
+                            style: AppTypography.h2.copyWith(
+                              color: AppColors.secondaryDark,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 25,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -359,7 +384,7 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
 
                 // Location + Member Initials Stack
                 Row(
@@ -389,12 +414,12 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
 
                 // ABOUT THIS TRIP Read-only Box
                 Container(
                   width: double.infinity,
-                  constraints: const BoxConstraints(minHeight: 88),
+                  constraints: const BoxConstraints(minHeight: 68),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: AppColors.white,
@@ -443,7 +468,7 @@ class _OverviewActionCard extends StatelessWidget {
   final IconData icon;
   final Color iconBgColor;
   final bool isMuted;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _OverviewActionCard({
     required this.title,

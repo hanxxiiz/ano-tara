@@ -222,6 +222,53 @@ void main() {
     await settleFonts(tester);
   });
 
+  testWidgets('members can view itinerary details but cannot change plans', (
+    tester,
+  ) async {
+    useTallPhone(tester);
+    _repo.manualItineraryItemsNotifier.value = [
+      _item(
+        'a',
+        'Eat at Jollibee',
+        1,
+        '9:00 AM',
+      ).copyWith(latitude: 11.2, longitude: 123.8),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ItineraryScreen(
+          tripId: 't1',
+          destination: 'Bantayan',
+          tripDays: _days,
+          repository: _repo,
+          canManage: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Add to Itinerary'), findsNothing);
+    expect(find.text('Select'), findsNothing);
+    expect(find.bySemanticsLabel('Generate with AI'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Next day'));
+    await tester.pumpAndSettle();
+    expect(find.text('No itinerary yet'), findsOneWidget);
+    expect(find.textContaining('There are no plans for Day 2 yet.'), findsOneWidget);
+    expect(find.text('Add Manually'), findsNothing);
+    expect(find.text('Generate with AI'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Previous day'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eat at Jollibee'));
+    await tester.pumpAndSettle();
+    expect(find.text('View Entry Details'), findsOneWidget);
+    expect(find.text('Dining'), findsOneWidget);
+    expect(find.bySemanticsLabel('Change location'), findsNothing);
+    expect(find.byKey(const ValueKey('entry-save')), findsNothing);
+    expect(find.byTooltip('Delete entry'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(viewInMapDisabled(tester), isFalse);
+    await settleFonts(tester);
+  });
+
   testWidgets('select mode deletes the chosen entries after confirming', (
     tester,
   ) async {

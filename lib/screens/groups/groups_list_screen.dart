@@ -132,6 +132,10 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     }
     if (!mounted) return;
     if (widget.selectGroupForTrip) {
+      if (!details.isOrganizer) {
+        _showMessage('Only the group organizer can plan a trip.');
+        return;
+      }
       _planTrip(details);
       return;
     }

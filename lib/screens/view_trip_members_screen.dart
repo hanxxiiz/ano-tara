@@ -3,6 +3,7 @@ import '../components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../components/molecules/trip_participant_card.dart';
+import '../components/molecules/app_search_filter_bar.dart';
 import '../components/organisms/nudge_members_sheet.dart';
 import '../components/organisms/remove_participant_sheet.dart';
 import '../components/organisms/response_filter_sheet.dart';
@@ -42,6 +43,7 @@ class ViewTripMembersScreen extends StatefulWidget {
 class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
   late List<TripParticipant> _participants;
   TripResponseFilter _activeFilter = TripResponseFilter.all;
+  String _query = '';
 
   @override
   void initState() {
@@ -142,7 +144,19 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleParticipants = _filteredParticipants;
+    final query = _query.trim().toLowerCase().replaceFirst(RegExp(r'^@'), '');
+    final visibleParticipants = widget.isOrganizer
+        ? _filteredParticipants
+        : _participants
+              .where(
+                (p) =>
+                    p.name.toLowerCase().contains(query) ||
+                    p.username
+                        .toLowerCase()
+                        .replaceFirst(RegExp(r'^@'), '')
+                        .contains(query),
+              )
+              .toList();
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -185,48 +199,66 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
           children: [
-            // Summary Card
-            TripMembersSummaryCard(
-              respondedCount: _respondedCount,
-              totalCount: _participants.length,
-              goingCount: _goingCount,
-              notGoingCount: _notGoingCount,
-              pendingCount: _pendingCount,
-              onNudgeMembersTap: _openNudgeSheet,
-            ),
-            const SizedBox(height: 24),
+            if (widget.isOrganizer) ...[
+              // Summary Card
+              TripMembersSummaryCard(
+                respondedCount: _respondedCount,
+                totalCount: _participants.length,
+                goingCount: _goingCount,
+                notGoingCount: _notGoingCount,
+                pendingCount: _pendingCount,
+                onNudgeMembersTap: _openNudgeSheet,
+              ),
+              const SizedBox(height: 24),
 
-            // Invitation Responses header + Filter button
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Invitation Responses',
-                    style: TextStyle(
-                      fontFamily: AppFonts.urbanist,
-                      fontSize: 18.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.secondaryDark,
+              // Invitation Responses header + Filter button
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Invitation Responses',
+                      style: TextStyle(
+                        fontFamily: AppFonts.urbanist,
+                        fontSize: 18.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.secondaryDark,
+                      ),
                     ),
                   ),
-                ),
-                _FilterTriggerButton(
-                  hasActiveFilter: _activeFilter != TripResponseFilter.all,
-                  onTap: _openFilterSheet,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                  _FilterTriggerButton(
+                    hasActiveFilter: _activeFilter != TripResponseFilter.all,
+                    onTap: _openFilterSheet,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ] else ...[
+              AppSearchFilterBar(
+                hintText: 'Search members...',
+                showFilterButton: false,
+                onChanged: (value) => setState(() => _query = value),
+              ),
+              const SizedBox(height: 24),
+            ],
 
             // Participant list or empty state
             if (visibleParticipants.isEmpty)
-              _EmptyResponsesCard(
-                filter: _activeFilter,
-                onResetFilter: _activeFilter != TripResponseFilter.all
-                    ? () =>
-                          setState(() => _activeFilter = TripResponseFilter.all)
-                    : null,
-              )
+              widget.isOrganizer
+                  ? _EmptyResponsesCard(
+                      filter: _activeFilter,
+                      onResetFilter: _activeFilter != TripResponseFilter.all
+                          ? () => setState(
+                              () => _activeFilter = TripResponseFilter.all,
+                            )
+                          : null,
+                    )
+                  : Center(
+                      child: Text(
+                        query.isEmpty
+                            ? 'No trip members yet'
+                            : 'No members match your search.',
+                      ),
+                    )
             else
               for (int i = 0; i < visibleParticipants.length; i++) ...[
                 TripParticipantCard(
@@ -250,6 +282,7 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
                             ),
                           );
                         },
+                  showResponse: widget.isOrganizer,
                   canRemove:
                       widget.isOrganizer && !visibleParticipants[i].isOrganizer,
                   onRemoveTap: () =>

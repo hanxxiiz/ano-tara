@@ -32,6 +32,7 @@ class ItineraryScreen extends StatefulWidget {
   final AiItineraryService? aiService;
   final PlaceService? placeService;
   final TripRepository? repository;
+  final bool canManage;
 
   const ItineraryScreen({
     super.key,
@@ -42,6 +43,7 @@ class ItineraryScreen extends StatefulWidget {
     this.aiService,
     this.placeService,
     this.repository,
+    this.canManage = true,
   });
 
   @override
@@ -154,6 +156,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           dayNumber: entry.dayNumber,
           date: widget.tripDays[entry.dayNumber - 1],
           entry: entry,
+          readOnly: !widget.canManage,
           placeService: widget.placeService,
           repository: _repo,
         ),
@@ -273,11 +276,13 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                             ),
                           )
                         : entries.isEmpty && !_selecting
-                        ? ItineraryEmptyDayBody(
-                            dayNumber: _day,
-                            onGenerateWithAi: _generateWithAi,
-                            onAddManually: _openAdd,
-                          )
+                        ? widget.canManage
+                              ? ItineraryEmptyDayBody(
+                                  dayNumber: _day,
+                                  onGenerateWithAi: _generateWithAi,
+                                  onAddManually: _openAdd,
+                                )
+                              : MemberItineraryEmptyDayBody(dayNumber: _day)
                         : RefreshIndicator(
                             color: AppColors.primaryNavy,
                             onRefresh: _loadItinerary,
@@ -386,7 +391,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     ),
                   ),
                 ),
-                if (!_selecting && entries.isNotEmpty)
+                if (widget.canManage && !_selecting && entries.isNotEmpty)
                   ItinerarySelectChip(onTap: _startSelecting),
               ],
             ),
@@ -395,10 +400,11 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
               _entryCard(entry),
               const SizedBox(height: 24),
             ],
-            if (!_selecting) AddToItineraryTile(onTap: _openAdd),
+            if (widget.canManage && !_selecting)
+              AddToItineraryTile(onTap: _openAdd),
           ],
         ),
-        if (!_selecting)
+        if (widget.canManage && !_selecting)
           Positioned(
             right: 13,
             bottom: 24,
@@ -421,7 +427,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           : AppColors.white,
       semanticLabel: _selecting
           ? '${selected ? 'Deselect' : 'Select'} ${entry.title}'
-          : 'Edit ${entry.title}',
+          : '${widget.canManage ? 'Edit' : 'View'} ${entry.title}',
       onTap: _selecting ? () => _toggle(entry.id) : () => _openEdit(entry),
       trailing: SizedBox(
         width: 44,
