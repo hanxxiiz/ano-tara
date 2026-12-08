@@ -3,7 +3,6 @@ import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/molecules/app_empty_state.dart';
-import '../../../../components/molecules/app_segmented_tabs.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -118,16 +117,15 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
                 const SizedBox(height: 12),
                 _WaitingOnYouBanner(summary: summary),
                 const SizedBox(height: 16),
-                AppSegmentedTabs<_InvitesFilter>(
-                  tabs: _InvitesFilter.values,
-                  selectedTab: _filter,
-                  labelBuilder: (tab) => switch (tab) {
-                    _InvitesFilter.clashes =>
-                      'Clashes ${summary.clashingInviteCount}',
-                    _InvitesFilter.fit => 'Fit ${summary.fittingInviteCount}',
-                    _InvitesFilter.all => 'All ${summary.pendingCount}',
-                  },
-                  onTabChanged: (tab) => setState(() => _filter = tab),
+                _InvitesTabs(
+                  labels: [
+                    'Clashes ${summary.clashingInviteCount}',
+                    'Fit ${summary.fittingInviteCount}',
+                    'All ${summary.pendingCount}',
+                  ],
+                  selectedIndex: _filter.index,
+                  onChanged: (i) =>
+                      setState(() => _filter = _InvitesFilter.values[i]),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -176,6 +174,77 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Three-segment filter with vertical dividers, as in the design.
+class _InvitesTabs extends StatelessWidget {
+  const _InvitesTabs({
+    required this.labels,
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final List<String> labels;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 46,
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 3),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(i),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: i == selectedIndex
+                        ? AppColors.primaryNavy
+                        : AppColors.white,
+                    border: i > 0
+                        ? const Border(
+                            left: BorderSide(
+                              color: AppColors.secondaryDark,
+                              width: 1.5,
+                            ),
+                          )
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    labels[i],
+                    maxLines: 1,
+                    style: AppTypography.titleMedium.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: i == selectedIndex
+                          ? AppColors.white
+                          : AppColors.secondaryDark,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

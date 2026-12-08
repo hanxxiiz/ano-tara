@@ -168,7 +168,8 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
       body: ValueListenableBuilder<ScheduleSummary>(
         valueListenable: _repo.summaryNotifier,
         builder: (context, summary, _) {
-          final comingUp = summary.comingUpTrips(_today);
+          // Design shows only the next 5 entries.
+          final comingUp = summary.comingUpTrips(_today).take(5).toList();
 
           return RefreshIndicator(
             onRefresh: () => _repo.load(force: true),

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../trips/data/trip_mappers.dart';
 import '../../trips/data/trip_repository.dart';
 import '../domain/schedule_models.dart';
+import 'dev_schedule_samples.dart';
 
 typedef FetchScheduleTrips = Future<List<TripModel>> Function();
 typedef FetchScheduleInvitations =
@@ -34,6 +35,11 @@ class ScheduleRepository {
   bool _loaded = false;
   int _generation = 0;
 
+  // TODO(remove): sample-data support (debug only, real repository only).
+  final Map<String, String> _sampleResponses = {};
+  bool get _useSamples =>
+      kDebugMode && kUseScheduleSampleData && !_hasInjectedBackend;
+
   bool get _hasInjectedBackend =>
       _fetchTrips != null || _fetchInvitations != null;
 
@@ -48,6 +54,14 @@ class ScheduleRepository {
   Future<ScheduleSummary> load({bool force = false}) async {
     if (_loaded && !force) return summaryNotifier.value;
     if (!_hasInjectedBackend && !_supabaseAvailable) {
+      // TODO(remove): sample data for previewing without a session.
+      if (_useSamples) {
+        _loaded = true;
+        summaryNotifier.value = buildSummary(
+          trips: demoScheduleTrips(responses: _sampleResponses),
+          invitationRows: demoScheduleInvites(),
+        );
+      }
       return summaryNotifier.value;
     }
 
@@ -55,7 +69,7 @@ class ScheduleRepository {
     _loaded = true;
 
     try {
-      final (trips, inviteRows) = await (
+      final (fetchedTrips, fetchedInvites) = await (
         _fetchTrips != null
             ? _fetchTrips()
             : TripRepository.instance.fetchTrips(),
@@ -65,6 +79,16 @@ class ScheduleRepository {
       ).wait;
 
       if (gen != _generation) return summaryNotifier.value;
+
+      // TODO(remove): sample data merged into the real schedule (debug only).
+      final trips = [
+        ...fetchedTrips,
+        if (_useSamples) ...demoScheduleTrips(responses: _sampleResponses),
+      ];
+      final inviteRows = [
+        ...fetchedInvites,
+        if (_useSamples) ...demoScheduleInvites(),
+      ];
 
       final summary = buildSummary(trips: trips, invitationRows: inviteRows);
       summaryNotifier.value = summary;
@@ -77,6 +101,11 @@ class ScheduleRepository {
 
   /// Accepts or declines a pending trip invitation, then refreshes [summaryNotifier].
   Future<String> respondToInvite(String tripId, {required bool accept}) async {
+    if (_useSamples && tripId.startsWith(kDemoTripPrefix)) {
+      _sampleResponses[tripId] = accept ? 'going' : 'not_going';
+      await load(force: true);
+      return accept ? 'accepted' : 'declined';
+    }
     final result = _respondToInvitation != null
         ? await _respondToInvitation(tripId, accept: accept)
         : await TripRepository.instance.respondToInvitation(
