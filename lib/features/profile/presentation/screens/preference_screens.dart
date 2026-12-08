@@ -152,18 +152,22 @@ class _PreferenceEditScreenState extends State<PreferenceEditScreen> {
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
+
     final values = _category.collect(_selected, _other.text);
-    final synced = await _repo.save(
-      _category.write(_repo.preferences.value, values),
-    );
-    if (!mounted) return;
-    showAppToast(
-      context,
-      synced
-          ? '${_category.title} updated.'
-          : '${_category.title} saved on this device.',
-    );
-    Navigator.of(context).pop(true);
+    final updated = _category.write(_repo.preferences.value, values);
+
+    try {
+      await _repo.save(updated);
+      if (!mounted) return;
+      showAppToast(context, '${_category.title} updated.');
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save preferences: $error')),
+      );
+    }
   }
 
   @override

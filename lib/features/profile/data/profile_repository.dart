@@ -98,14 +98,9 @@ class ProfileRepository {
 
   /// Applies [updated] locally, then tries to save it to Supabase.
   /// Returns false if the remote save failed (the local change is kept).
-  Future<bool> save(MemberPreferences updated) async {
+
+  Future<void> save(MemberPreferences updated) async {
+    await _service.save(updated);
     preferences.value = updated;
-    try {
-      await _service.save(updated);
-      return true;
-    } catch (e) {
-      debugPrint('Profile preferences saved locally only: $e');
-      return false;
-    }
   }
 }
