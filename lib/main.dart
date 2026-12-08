@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
+import 'services/checkout_return.dart';
+import 'features/subscription/presentation/screens/payment_method_screen.dart';
 import 'package:flutter/material.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -32,12 +37,85 @@ Future<void> main() async {
 
 final supabase = Supabase.instance.client;
 
-class AnoTaraApp extends StatelessWidget {
+class AnoTaraApp extends StatefulWidget {
   const AnoTaraApp({super.key});
+
+  @override
+  State<AnoTaraApp> createState() => _AnoTaraAppState();
+}
+
+class _AnoTaraAppState extends State<AnoTaraApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  StreamSubscription<Uri>? _links;
+  StreamSubscription<AuthState>? _auth;
+  String? _pendingReturn;
+  @override
+  void initState() {
+    super.initState();
+    _auth = supabase.auth.onAuthStateChange.listen((_) => _flushReturn());
+    if (kIsWeb) {
+      _receiveReturn(Uri.base);
+    } else {
+      try {
+        final links = AppLinks();
+        _links = links.uriLinkStream.listen(_receiveReturn, onError: (_) {});
+        links
+            .getInitialLink()
+            .then((uri) {
+              if (uri != null && mounted) _receiveReturn(uri);
+            })
+            .catchError((_) {});
+      } catch (_) {
+        /* Unsupported desktop or test platform. */
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _flushReturn());
+  }
+
+  void _receiveReturn(Uri uri) {
+    final id = checkoutReturnPaymentId(uri);
+    if (id == null || !mounted) return;
+    _pendingReturn = id;
+    _flushReturn();
+  }
+
+  void _flushReturn() {
+    if (!mounted ||
+        _pendingReturn == null ||
+        supabase.auth.currentSession == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _pendingReturn == null ||
+          _navigator.currentState == null ||
+          supabase.auth.currentSession == null) {
+        return;
+      }
+      final id = _pendingReturn!;
+      _pendingReturn = null;
+      _navigator.currentState!.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/payment-return'),
+          builder: (_) => PaymentMethodScreen(paymentId: id),
+        ),
+        (route) => route.isFirst,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    _auth?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigator,
+      initialRoute: '/',
       debugShowCheckedModeBanner: false,
       title: 'Ano Tara',
       theme: buildAppTheme(),

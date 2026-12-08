@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
@@ -10,6 +11,7 @@ import '../../../../services/payment_service.dart';
 import '../../../../services/subscription_service.dart';
 import '../../../subscription/presentation/screens/choose_plan_screen.dart';
 import '../../../subscription/presentation/widgets/subscription_widgets.dart';
+import '../../../subscription/presentation/widgets/plan_selection_card.dart';
 
 /// Figma 01 - Manage Subscription.
 ///
@@ -33,7 +35,27 @@ class _SubscriptionData {
   final List<SubscriptionPlan> plans;
 }
 
-class _SubscriptionScreenState extends State<SubscriptionScreen> {
+class _SubscriptionScreenState extends State<SubscriptionScreen>
+    with WidgetsBindingObserver {
+  Timer? _expiryTimer;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiryTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
   late final SubscriptionService _service =
       widget.service ?? SubscriptionService();
   late Future<_SubscriptionData?> _data = _load();
@@ -41,6 +63,18 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<_SubscriptionData?> _load() async {
     try {
       final usage = await _service.fetchUsage();
+      _expiryTimer?.cancel();
+      if (mounted && usage.periodEnd?.isAfter(DateTime.now()) == true) {
+        final remaining = usage.periodEnd!.difference(DateTime.now());
+        _expiryTimer = Timer(
+          remaining > const Duration(days: 1)
+              ? const Duration(days: 1)
+              : remaining + const Duration(milliseconds: 20),
+          () {
+            if (mounted) _refresh();
+          },
+        );
+      }
       List<SubscriptionPlan> plans;
       try {
         plans = await _service.fetchPlans();
@@ -70,6 +104,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         builder: (_) => ChoosePlanScreen(
           plans: data.plans,
           currentPlanId: data.usage.planId,
+          usage: data.usage,
+          subscriptions: _service,
           payments: widget.payments,
         ),
       ),
@@ -88,18 +124,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         builder: (context, snapshot) {
           final loading = snapshot.connectionState != ConnectionState.done;
           final data = snapshot.data;
+          if (loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
               children: [
-                if (loading)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 80),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (data == null)
+                if (data == null)
                   Padding(
                     padding: const EdgeInsets.only(top: 80),
                     child: Text(
@@ -126,15 +160,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         : 'AI-generated itineraries this month';
 
     return [
-      const SubscriptionSectionLabel('Your current plan'),
-      PlanCard(plan: plan, badge: 'Active'),
+      const SubscriptionSectionLabel('Your Current Plan'),
+      PlanSelectionCard(plan: plan, badge: 'Active', showButton: false),
       if (plan.isPaid && usage.periodEnd != null) ...[
         const SizedBox(height: 22),
-        const SubscriptionSectionLabel('Plan expiration'),
-        AccessUntilCard(planName: plan.name, until: usage.periodEnd!),
+        const SubscriptionSectionLabel('Plan Expiration'),
+        AccessUntilCard(planName: plan.name, until: usage.periodEnd!, start: usage.periodStart),
       ],
       const SizedBox(height: 22),
-      const SubscriptionSectionLabel('Your usage'),
+      const SubscriptionSectionLabel('Your Usage'),
+      Container(
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.secondaryDark),
+          boxShadow: const [BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 4))],
+        ),
+        child: Column(children: [
       UsageTile(
         key: const ValueKey('usage-groups'),
         icon: Iconsax.people5,
@@ -143,17 +185,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         subtitle: "Groups you've created",
         quota: usage.groups,
       ),
-      const SizedBox(height: 12),
+      const Divider(height: 1, indent: 12, endIndent: 12),
       UsageTile(
         key: const ValueKey('usage-trips'),
         icon: Iconsax.routing5,
         iconBackground: AppColors.semanticYellow,
-        iconColor: AppColors.secondaryDark,
         title: 'Active Trips',
         subtitle: "Trips you're currently planning",
         quota: usage.activeTrips,
       ),
-      const SizedBox(height: 12),
+      const Divider(height: 1, indent: 12, endIndent: 12),
       UsageTile(
         key: const ValueKey('usage-ai'),
         icon: Iconsax.magicpen5,
@@ -161,6 +202,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         title: 'AI Itineraries',
         subtitle: aiSubtitle,
         quota: usage.aiGenerations,
+      ),
+        ]),
       ),
       // Members (users who organize no group) never see billing.
       if (usage.canManageBilling) ...[

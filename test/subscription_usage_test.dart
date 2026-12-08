@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'package:anotara/features/profile/presentation/screens/subscription_screen.dart';
+import 'package:anotara/app_routes.dart';
 import 'package:anotara/features/subscription/presentation/screens/payment_method_screen.dart';
+import 'package:anotara/features/subscription/presentation/screens/choose_plan_screen.dart';
+import 'package:anotara/features/subscription/presentation/widgets/plan_selection_card.dart';
 import 'package:anotara/models/payment_session.dart';
 import 'package:anotara/models/subscription_plan.dart';
 import 'package:anotara/models/subscription_usage.dart';
@@ -55,29 +59,39 @@ class _FakeService extends SubscriptionService {
 
 /// Pretends to be the database payment functions.
 class _FakePayments extends PaymentService {
-  _FakePayments({this.createError, this.statusOnCheck});
+  _FakePayments({
+    this.createError,
+    this.statusOnCheck,
+    this.creationGate,
+    this.reviewReason,
+  });
+  final String? reviewReason;
+  final Completer<void>? creationGate;
 
   final Object? createError;
-  final PaymentStatus? statusOnCheck;
+  PaymentStatus? statusOnCheck;
   int created = 0;
+  String _planId = 'plus';
 
   PaymentSession _session(PaymentStatus status, {String? reason}) =>
       PaymentSession(
         id: 'pay-$created',
-        planId: 'plus',
-        amount: 199,
+        planId: _planId,
+        amount: _planId == 'trip_pass' ? 99 : 199,
         status: status,
         reference: 'SIM-TEST000$created',
-        qrPayload: 'ANOTARA-QRPH-TEST|SIM-TEST000$created|PHP|199.00',
+        checkoutUrl: 'https://dev.xen.to/test-checkout',
         expiresAt: DateTime(2026, 12, 7, 15, 45),
-        failureReason: reason,
+        failureReason: reason ?? reviewReason,
         isTest: true,
       );
 
   @override
   Future<PaymentSession> createPayment(String planId) async {
+    if (creationGate != null) await creationGate!.future;
     if (createError != null) throw createError!;
     created++;
+    _planId = planId;
     return _session(PaymentStatus.pending);
   }
 
@@ -90,10 +104,8 @@ class _FakePayments extends PaymentService {
   );
 
   @override
-  Future<PaymentSession> simulate(String paymentId, {required bool paid}) async =>
-      paid
-      ? _session(PaymentStatus.paid)
-      : _session(PaymentStatus.failed, reason: 'Payment was declined (test).');
+  Future<PaymentSession> cancelPayment(String paymentId) async =>
+      _session(PaymentStatus.cancelled);
 }
 
 Future<void> _pumpPayment(WidgetTester tester, _FakePayments payments) async {
@@ -102,13 +114,18 @@ Future<void> _pumpPayment(WidgetTester tester, _FakePayments payments) async {
   addTearDown(tester.view.reset);
   final plus = SubscriptionPlan.find(SubscriptionPlan.fallbackCatalog, 'plus');
   await tester.pumpWidget(
-    MaterialApp(home: PaymentMethodScreen(plan: plus, service: payments)),
+    MaterialApp(
+      home: PaymentMethodScreen(plan: plus, service: payments),
+    ),
   );
   await _settleFonts(tester);
 }
 
 _FakeService _serviceFor(Map<String, dynamic> json, {bool plansFail = false}) =>
-    _FakeService(() async => SubscriptionUsage.fromMap(json), plansFail: plansFail);
+    _FakeService(
+      () async => SubscriptionUsage.fromMap(json),
+      plansFail: plansFail,
+    );
 
 Future<void> _settleFonts(WidgetTester tester) async {
   // Let google_fonts finish loading bundled fonts before settling. New
@@ -122,11 +139,16 @@ Future<void> _settleFonts(WidgetTester tester) async {
   }
 }
 
-Future<void> _pumpScreen(WidgetTester tester, SubscriptionService service) async {
+Future<void> _pumpScreen(
+  WidgetTester tester,
+  SubscriptionService service,
+) async {
   tester.view.physicalSize = const Size(400, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: SubscriptionScreen(service: service)));
+  await tester.pumpWidget(
+    MaterialApp(home: SubscriptionScreen(service: service)),
+  );
   await _settleFonts(tester);
 }
 
@@ -178,11 +200,21 @@ void main() {
         'ai_generations_per_month': 5,
       });
       expect(pass.priceLabel, '₱99 one-time');
-      expect(pass.featureLines.last, ['5 AI itineraries', '30 days access only']);
+      expect(pass.featureLines.last, [
+        '5 AI itineraries',
+        '30 days access only',
+      ]);
 
-      final plus = SubscriptionPlan.find(SubscriptionPlan.fallbackCatalog, 'plus');
+      final plus = SubscriptionPlan.find(
+        SubscriptionPlan.fallbackCatalog,
+        'plus',
+      );
       expect(plus.priceLabel, '₱199 / month');
-      expect(plus.featureLines.first, ['10 groups', '20 members', '5 active trips']);
+      expect(plus.featureLines.first, [
+        '10 groups',
+        '20 members',
+        '5 active trips',
+      ]);
     });
 
     test('sorts Free, Trip Pass, Plus', () {
@@ -272,77 +304,449 @@ void main() {
     });
   });
 
-  testWidgets('upgrade flow: Choose a Plan -> Review -> QR -> Success', (
-    tester,
-  ) async {
-    final payments = _FakePayments();
-    tester.view.physicalSize = const Size(400, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SubscriptionScreen(
-          service: _serviceFor(_usageJson()),
-          payments: payments,
+  testWidgets(
+    'upgrade flow: Choose a Plan -> Secure checkout -> verified success',
+    (tester) async {
+      final payments = _FakePayments();
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            AppRoutes.subscription: (_) => SubscriptionScreen(
+              service: _serviceFor(_usageJson()),
+              payments: payments,
+            ),
+          },
+          home: SubscriptionScreen(
+            service: _serviceFor(_usageJson()),
+            payments: payments,
+          ),
         ),
+      );
+      await _settleFonts(tester);
+
+      // 01 -> 02
+      await _tap(tester, find.byKey(const ValueKey('view-upgrade-plans')));
+      expect(find.text('Find your perfect plan'), findsOneWidget);
+      expect(find.text('CURRENT PLAN'), findsOneWidget);
+      expect(find.text('RECOMMENDED'), findsOneWidget);
+      // The current (Free) plan cannot be bought.
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const ValueKey('plan-card-free')))
+            .onPressed,
+        isNull,
+      );
+
+      // Choosing a paid plan goes directly to checkout and reserves once.
+      await _tap(tester, find.byKey(const ValueKey('plan-card-plus')));
+      expect(find.text('Secure checkout'), findsOneWidget);
+      expect(find.text('Almost there'), findsNothing);
+      expect(find.byKey(const ValueKey('review-continue')), findsNothing);
+      expect(find.text('1 month plan'), findsOneWidget);
+      expect(find.text('Total due'), findsOneWidget);
+      expect(find.byKey(const ValueKey('open-checkout')), findsOneWidget);
+      expect(find.text('TEST MODE'), findsOneWidget);
+      expect(payments.created, 1);
+
+      // Polling confirms success; rendering/returning alone cannot activate it.
+      payments.statusOnCheck = PaymentStatus.paid;
+      await tester.pump(const Duration(seconds: 3));
+      await _settleFonts(tester);
+      expect(find.text('Payment Successful!'), findsOneWidget);
+      expect(
+        find.text(
+          'Your Plus plan is now active. Get ready for more adventures!',
+        ),
+        findsOneWidget,
+      );
+
+      // "View Subscription" returns to Manage Subscription.
+      await _tap(tester, find.byKey(const ValueKey('view-subscription')));
+      expect(find.text('YOUR CURRENT PLAN'), findsOneWidget);
+    },
+  );
+
+  group('Choose a Plan states', () {
+    final cases = [
+      (
+        'free',
+        'free',
+        null,
+        ['Current Plan', 'Get Plus', 'Get Trip Pass'],
+        [false, true, true],
       ),
+      (
+        'active Plus',
+        'plus',
+        null,
+        ['Free Plan', 'Current Plan', 'Already Covered by Plus'],
+        [false, false, false],
+      ),
+      (
+        'active Trip Pass',
+        'trip_pass',
+        null,
+        ['Free Plan', 'Upgrade to Plus', 'Current Plan'],
+        [false, true, false],
+      ),
+      (
+        'expired Plus',
+        'free',
+        'plus',
+        ['Current Plan', 'Renew Plan', 'Get Trip Pass'],
+        [false, true, true],
+      ),
+      (
+        'expired Trip Pass',
+        'free',
+        'trip_pass',
+        ['Current Plan', 'Get Plus', 'Renew Plan'],
+        [false, true, true],
+      ),
+    ];
+    for (final dark in [false, true]) {
+      for (final c in cases) {
+        testWidgets(
+          '${c.$1} eligibility and opacity in ${dark ? "dark" : "light"} mode',
+          (tester) async {
+            tester.view.physicalSize = const Size(500, 1800);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final json = _usageJson(
+              planId: c.$2,
+              periodEnd: c.$2 == 'free' ? null : '2030-01-01T00:00:00Z',
+            );
+            json['last_expired_plan_id'] = c.$3;
+            json['last_expired_at'] = c.$3 == null
+                ? null
+                : '2020-01-01T00:00:00Z';
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: dark ? ThemeData.dark() : ThemeData.light(),
+                home: ChoosePlanScreen(
+                  plans: SubscriptionPlan.fallbackCatalog,
+                  currentPlanId: c.$2,
+                  usage: SubscriptionUsage.fromMap(json),
+                  payments: _FakePayments(),
+                ),
+              ),
+            );
+            await _settleFonts(tester);
+            final ids = ['free', 'plus', 'trip_pass'];
+            for (var i = 0; i < ids.length; i++) {
+              final button = tester.widget<TextButton>(
+                find.byKey(ValueKey('plan-card-${ids[i]}')),
+              );
+              expect((button.child as Text).data, c.$4[i]);
+              expect(button.onPressed != null, c.$5[i]);
+              final card = find.byWidgetPredicate(
+                (w) => w is PlanSelectionCard && w.plan.id == ids[i],
+              );
+              final opacity = tester
+                  .widget<Opacity>(
+                    find
+                        .descendant(of: card, matching: find.byType(Opacity))
+                        .first,
+                  )
+                  .opacity;
+              expect(opacity, ids[i] == c.$2 || c.$5[i] ? 1 : 0.65);
+            }
+            expect(find.byType(PlanSelectionCard), findsNWidgets(3));
+            expect(
+              find.text('EXPIRED'),
+              c.$3 == null ? findsNothing : findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+    testWidgets(
+      'Trip Pass upgrade requires confirmation before reserving checkout',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final payments = _FakePayments();
+        final usage = SubscriptionUsage.fromMap(
+          _usageJson(planId: 'trip_pass', periodEnd: '2030-01-01T00:00:00Z'),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ChoosePlanScreen(
+              plans: SubscriptionPlan.fallbackCatalog,
+              currentPlanId: 'trip_pass',
+              usage: usage,
+              payments: payments,
+            ),
+          ),
+        );
+        await _settleFonts(tester);
+        await _tap(tester, find.byKey(const ValueKey('plan-card-plus')));
+        expect(
+          find.textContaining('remaining Trip Pass validity will be replaced'),
+          findsOneWidget,
+        );
+        expect(payments.created, 0);
+        await _tap(tester, find.text('Keep Trip Pass'));
+        expect(payments.created, 0);
+        await _tap(tester, find.byKey(const ValueKey('plan-card-plus')));
+        await _tap(tester, find.byKey(const ValueKey('confirm-plus-upgrade')));
+        expect(payments.created, 1);
+        expect(find.text('Secure checkout'), findsOneWidget);
+      },
     );
-    await _settleFonts(tester);
-
-    // 01 -> 02
-    await _tap(tester, find.byKey(const ValueKey('view-upgrade-plans')));
-    expect(find.text('Find your perfect plan'), findsOneWidget);
-    expect(find.text('CURRENT PLAN'), findsOneWidget);
-    expect(find.text('RECOMMENDED'), findsOneWidget);
-    // The current (Free) plan cannot be bought.
-    expect(find.byKey(const ValueKey('plan-card-free')), findsNothing);
-
-    // 02 -> 03
-    await _tap(tester, find.byKey(const ValueKey('plan-card-plus')));
-    expect(find.text('Almost there'), findsOneWidget);
-    expect(find.text('SELECTED'), findsOneWidget);
-    expect(find.text('Plus · 1 month'), findsOneWidget);
-    expect(find.text('TOTAL DUE'), findsOneWidget);
-
-    // 03 -> 04
-    await _tap(tester, find.byKey(const ValueKey('review-continue')));
-    expect(find.text('One last step'), findsOneWidget);
-    expect(find.byKey(const ValueKey('payment-qr')), findsOneWidget);
-    expect(find.text('₱199 · Ref SIM-TEST0001'), findsOneWidget);
-    expect(find.text('TEST MODE'), findsOneWidget);
-    expect(payments.created, 1);
-
-    // 04 -> 05 (test-mode payment confirmed by the "database")
-    await _tap(tester, find.byKey(const ValueKey('simulate-paid')));
-    expect(find.text('Payment Successful!'), findsOneWidget);
-    expect(
-      find.text('Your ₱199 payment is confirmed. Your Plus plan is now active.'),
-      findsOneWidget,
+    testWidgets(
+      'renewal opens the existing hosted checkout at the normal price',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final json = _usageJson();
+        json['last_expired_plan_id'] = 'trip_pass';
+        json['last_expired_at'] = '2020-01-01T00:00:00Z';
+        final payments = _FakePayments();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ChoosePlanScreen(
+              plans: SubscriptionPlan.fallbackCatalog,
+              currentPlanId: 'free',
+              usage: SubscriptionUsage.fromMap(json),
+              payments: payments,
+            ),
+          ),
+        );
+        await _settleFonts(tester);
+        await _tap(tester, find.byKey(const ValueKey('plan-card-trip_pass')));
+        expect(payments.created, 1);
+        expect(find.text('Secure checkout'), findsOneWidget);
+        expect(find.text('30 days plan'), findsOneWidget);
+        expect(find.text('Upgrade to Plus?'), findsNothing);
+      },
     );
-
-    // "View Subscription" returns to Manage Subscription.
-    await _tap(tester, find.byKey(const ValueKey('view-subscription')));
-    expect(find.text('YOUR CURRENT PLAN'), findsOneWidget);
+    testWidgets('expiration refreshes current and renewal states while open', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(500, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var now = DateTime.utc(2026, 12, 8);
+      final end = now.add(const Duration(seconds: 3));
+      var refreshes = 0;
+      final usage = SubscriptionUsage.fromMap(
+        _usageJson(planId: 'plus', periodEnd: end.toIso8601String()),
+      );
+      final service = _FakeService(() async {
+        refreshes++;
+        return usage;
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChoosePlanScreen(
+            plans: SubscriptionPlan.fallbackCatalog,
+            currentPlanId: 'plus',
+            usage: usage,
+            subscriptions: service,
+            now: () => now,
+            payments: _FakePayments(),
+          ),
+        ),
+      );
+      await _settleFonts(tester);
+      expect(find.text('Renew Plan'), findsNothing);
+      now = now.add(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 4));
+      await _settleFonts(tester);
+      expect(find.text('Renew Plan'), findsOneWidget);
+      expect(find.text('EXPIRED'), findsOneWidget);
+      expect(refreshes, greaterThan(0));
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const ValueKey('plan-card-free')))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const ValueKey('plan-card-plus')))
+            .onPressed,
+        isNotNull,
+      );
+    });
   });
 
   group('Payment Method screen', () {
-    testWidgets('a failed payment keeps the plan and offers a new QR', (
+    testWidgets(
+      'review-only verified capture does not claim a new plan was activated',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PaymentMethodScreen(
+              paymentId: 'existing',
+              service: _FakePayments(
+                statusOnCheck: PaymentStatus.paid,
+                reviewReason:
+                    'Verified capture: active plan retained; review required',
+              ),
+            ),
+          ),
+        );
+        await _settleFonts(tester);
+        expect(find.text('Payment received'), findsOneWidget);
+        expect(
+          find.textContaining('Your existing plan remains active'),
+          findsOneWidget,
+        );
+        expect(find.text('Payment Successful!'), findsNothing);
+      },
+    );
+    testWidgets('pending checkout loader is centered in the available screen', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PaymentMethodScreen(
+            plan: SubscriptionPlan.fallbackCatalog.last,
+            service: _FakePayments(creationGate: gate),
+          ),
+        ),
+      );
+      await tester.pump();
+      final loader = tester.getCenter(find.byType(CircularProgressIndicator));
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      final top = tester.getBottomLeft(find.byType(AppBar)).dy;
+      final bottom = tester
+          .getTopLeft(find.byWidget(scaffold.bottomNavigationBar!))
+          .dy;
+      expect(
+        loader.dx,
+        closeTo(
+          tester.view.physicalSize.width / tester.view.devicePixelRatio / 2,
+          1,
+        ),
+      );
+      expect(loader.dy, closeTo((top + bottom) / 2, 1));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      gate.complete();
+      await _settleFonts(tester);
+    });
+    testWidgets(
+      'Trip Pass opens checkout directly and keeps both actions visible on a narrow phone',
+      (tester) async {
+        tester.view.physicalSize = const Size(355, 755);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final payments = _FakePayments();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ChoosePlanScreen(
+              plans: SubscriptionPlan.fallbackCatalog,
+              currentPlanId: 'free',
+              payments: payments,
+            ),
+          ),
+        );
+        await _settleFonts(tester);
+        await _tap(tester, find.byKey(const ValueKey('plan-card-trip_pass')));
+        expect(find.text('Secure checkout'), findsOneWidget);
+        expect(find.text('30 days plan'), findsOneWidget);
+        expect(find.text('Almost there'), findsNothing);
+        expect(payments.created, 1);
+        for (final key in ['open-checkout', 'cancel-checkout']) {
+          final button = find.byKey(ValueKey(key));
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getBottomRight(button).dy, lessThanOrEqualTo(755));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'verified cold return can open subscription when none exists in the navigation stack',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PaymentMethodScreen(
+              paymentId: 'existing',
+              service: _FakePayments(statusOnCheck: PaymentStatus.paid),
+            ),
+            routes: {
+              AppRoutes.subscription: (_) =>
+                  const Scaffold(body: Text('Subscription destination')),
+            },
+          ),
+        );
+        await _settleFonts(tester);
+        expect(find.text('Payment Successful!'), findsOneWidget);
+        await _tap(tester, find.byKey(const ValueKey('view-subscription')));
+        expect(find.text('Subscription destination'), findsOneWidget);
+      },
+    );
+
+    testWidgets('opens the returned hosted URL and does not simulate payment', (
+      tester,
+    ) async {
+      final payments = _FakePayments();
+      Uri? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PaymentMethodScreen(
+            plan: SubscriptionPlan.fallbackCatalog.last,
+            service: payments,
+            openCheckout: (uri) async {
+              opened = uri;
+              return true;
+            },
+          ),
+        ),
+      );
+      await _settleFonts(tester);
+      await _tap(tester, find.byKey(const ValueKey('open-checkout')));
+      expect(opened.toString(), 'https://dev.xen.to/test-checkout');
+      expect(find.byKey(const ValueKey('simulate-paid')), findsNothing);
+      expect(find.byKey(const ValueKey('payment-qr')), findsNothing);
+      expect(find.text('Payment Successful!'), findsNothing);
+    });
+
+    testWidgets(
+      'a checkout return fetches existing payment rather than creating one',
+      (tester) async {
+        final payments = _FakePayments();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PaymentMethodScreen(paymentId: 'existing', service: payments),
+          ),
+        );
+        await _settleFonts(tester);
+        expect(payments.created, 0);
+        expect(find.text('Payment Successful!'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('check-status')),
+          120,
+        );
+        expect(find.byKey(const ValueKey('check-status')), findsOneWidget);
+      },
+    );
+    testWidgets('cancelling checkout never shows successful payment', (
       tester,
     ) async {
       final payments = _FakePayments();
       await _pumpPayment(tester, payments);
-
-      await _tap(tester, find.byKey(const ValueKey('simulate-failed')));
-      expect(find.text('Payment failed'), findsOneWidget);
-      expect(find.textContaining('Your plan was not changed'), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('cancel-checkout')));
+      await _tap(
+        tester,
+        find.widgetWithText(TextButton, 'Cancel checkout').last,
+      );
+      expect(find.text('Checkout cancelled'), findsOneWidget);
       expect(find.text('Payment Successful!'), findsNothing);
-
-      await _tap(tester, find.byKey(const ValueKey('payment-retry')));
-      expect(payments.created, 2);
-      expect(find.byKey(const ValueKey('payment-qr')), findsOneWidget);
+      expect(find.byKey(const ValueKey('open-checkout')), findsNothing);
     });
 
-    testWidgets('an expired QR is reported when checking status', (
+    testWidgets('an expired checkout is reported when checking status', (
       tester,
     ) async {
       await _pumpPayment(
@@ -350,9 +754,10 @@ void main() {
         _FakePayments(statusOnCheck: PaymentStatus.expired),
       );
 
-      await _tap(tester, find.byKey(const ValueKey('check-status')));
-      expect(find.text('QR code expired'), findsOneWidget);
-      expect(find.byKey(const ValueKey('payment-qr')), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      await _settleFonts(tester);
+      expect(find.text('Checkout expired'), findsOneWidget);
+      expect(find.byKey(const ValueKey('open-checkout')), findsNothing);
     });
 
     testWidgets('a non-organizer sees the database reason', (tester) async {
@@ -360,16 +765,19 @@ void main() {
         tester,
         _FakePayments(
           createError: const PostgrestException(
-            message: 'Only group organizers can buy a plan. Create a group first.',
+            message:
+                'Only group organizers can buy a plan. Create a group first.',
             code: '42501',
             hint: 'payment_not_allowed:not_organizer',
           ),
         ),
       );
 
-      expect(find.text("Payment couldn't start"), findsOneWidget);
+      expect(find.byKey(const ValueKey('payment-error')), findsOneWidget);
       expect(
-        find.text('Only group organizers can buy a plan. Create a group first.'),
+        find.text(
+          'Only group organizers can buy a plan. Create a group first.',
+        ),
         findsOneWidget,
       );
     });
