@@ -20,7 +20,7 @@ import '../../services/account_service.dart';
 
 /// Contact details shown by Help & Support > Contact Support.
 const supportPhone = '09420696767';
-const supportEmail = 'barathrum_support@gmail.com';
+const supportEmail = 'anotaraa8@gmail.com';
 
 void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));

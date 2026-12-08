@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/member_preferences.dart';
@@ -7,6 +8,7 @@ import '../../services/preferences_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/auth_widgets.dart';
 import '../../widgets/onboarding_widgets.dart';
+import '../../app_routes.dart';
 import 'onboarding_steps.dart';
 
 /// The 6-step onboarding questionnaire.
@@ -14,10 +16,16 @@ import 'onboarding_steps.dart';
 /// After sign up it ends at Home. With [editing] set, it loads the saved
 /// answers first and pops back with `true` once they are saved.
 class OnboardingFlow extends StatefulWidget {
-  const OnboardingFlow({super.key, this.editing = false, this.service});
+  const OnboardingFlow({
+    super.key,
+    this.editing = false,
+    this.service,
+    this.onCompleted,
+  });
 
   final bool editing;
   final PreferencesService? service;
+  final VoidCallback? onCompleted;
 
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
@@ -198,7 +206,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       return;
     } catch (e) {
       debugPrint('SAVE FAILED: $e');
-      _showMessage("Couldn't save your answers. Please try again.");
+      _showMessage(
+        kDebugMode
+            ? 'Save failed: $e'
+            : "Couldn't save your answers. Please try again.",
+      );
       if (mounted) setState(() => _saving = false);
       return;
     }
@@ -213,8 +225,16 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _showMessage('Preferences updated.');
       Navigator.of(context).pop(true);
     } else {
-      // Rebuilds AuthGate, which now finds saved preferences and shows Home.
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+      // When embedded in AuthGate, refresh its database check. When opened as
+      // a standalone route, take the user directly to Home after saving.
+      final onCompleted = widget.onCompleted;
+      if (onCompleted != null) {
+        onCompleted();
+      } else {
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// A problem the user can fix, with a message that is safe to show.
@@ -53,6 +54,25 @@ class AccountService {
   SupabaseClient get _client => _clientOverride ?? Supabase.instance.client;
 
   static const _avatarBucket = 'profile-avatars';
+  static const _pendingEmailChangeKey = 'pending_email_change';
+
+  /// Called by AuthGate after Supabase processes the email-change link.
+  /// Returns true only after the signed-in user's email matches the requested
+  /// address, so opening the request email alone never looks like success.
+  static Future<bool> consumeConfirmedEmailChange() async {
+    final currentEmail = Supabase.instance.client.auth.currentUser?.email;
+    if (currentEmail == null) return false;
+
+    final preferences = await SharedPreferences.getInstance();
+    final pendingEmail = preferences.getString(_pendingEmailChangeKey);
+    if (pendingEmail == null ||
+        pendingEmail.trim().toLowerCase() != currentEmail.trim().toLowerCase()) {
+      return false;
+    }
+
+    await preferences.remove(_pendingEmailChangeKey);
+    return true;
+  }
 
   User get _user {
     final user = _client.auth.currentUser;
@@ -158,12 +178,17 @@ class AccountService {
     return loadPersonalInfo();
   }
 
-  /// Supabase emails a confirmation link to the new address. The email only
-  /// changes after the link is opened.
+  /// Supabase sends the required email confirmation(s). With Secure email
+  /// change enabled, both the current and new addresses must be confirmed.
   Future<void> changeEmail(String newEmail) async {
     _user;
     try {
-      await _client.auth.updateUser(UserAttributes(email: newEmail));
+      await _client.auth.updateUser(
+        UserAttributes(email: newEmail),
+        emailRedirectTo: 'io.supabase.anotara://email-change-callback/',
+      );
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_pendingEmailChangeKey, newEmail.trim());
     } on AuthException catch (e) {
       debugPrint('Email change failed: $e');
       final msg = e.message.toLowerCase();
