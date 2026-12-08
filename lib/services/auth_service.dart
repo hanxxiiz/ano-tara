@@ -14,8 +14,10 @@ import 'package:anotara/services/preferences_service.dart';
 import 'package:anotara/screens/home_screen.dart';
 import 'package:anotara/screens/onboarding/onboarding_flow.dart'; // adjust to your path
 
-class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key, this.homeBuilder});
+
+  final WidgetBuilder? homeBuilder;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -129,14 +131,19 @@ class _AuthGateState extends State<AuthGate> {
         final session = snapshot.data?.session ?? supabase.auth.currentSession;
         if (session == null) return const StartScreen();
         // key = user id, so the check re-runs only when the user changes
-        return OnboardingCheck(key: ValueKey(session.user.id));
+        return OnboardingCheck(
+          key: ValueKey(session.user.id),
+          homeBuilder: homeBuilder,
+        );
       },
     );
   }
 }
 
 class OnboardingCheck extends StatefulWidget {
-  const OnboardingCheck({super.key});
+  const OnboardingCheck({super.key, this.homeBuilder});
+
+  final WidgetBuilder? homeBuilder;
 
   @override
   State<OnboardingCheck> createState() => _OnboardingCheckState();

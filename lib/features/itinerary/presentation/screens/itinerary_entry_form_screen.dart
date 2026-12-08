@@ -162,6 +162,17 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
           destination: widget.destination,
           placeService: widget.placeService,
           entryType: _type,
+          initialPlace: _placeName == null
+              ? null
+              : PlaceResult(
+                  id: 'entry-location',
+                  name: _placeName!,
+                  address: _address,
+                  latitude: _lat,
+                  longitude: _lng,
+                  rating: _rating,
+                  openingHours: _openingHours,
+                ),
         ),
       ),
     );

@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:anotara/app_routes.dart';
 import 'package:anotara/components/atoms/app_icon.dart';
+import 'package:anotara/components/organisms/floating_messaging_layout.dart';
+import 'package:anotara/components/organisms/messages_shortcut_sheet.dart';
 import 'package:anotara/components/molecules/app_chat_message.dart';
 import 'package:anotara/components/molecules/app_message_composer.dart';
 import 'package:anotara/components/molecules/floating_messages_button.dart';
@@ -265,25 +268,187 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No messages yet'), findsOneWidget);
-    expect(find.text('Say hello'), findsOneWidget);
+    expect(find.text('Say hello'), findsNothing);
+    expect(find.byType(AppMessageComposer), findsOneWidget);
   });
 
-  testWidgets('FloatingMessagesButton opens the Messages shortcut overlay',
-      (tester) async {
+  testWidgets('Consecutive bubbles connect along the sender edge', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          floatingActionButton: FloatingMessagesButton(),
+          body: Column(
+            children: [
+              for (final isMe in [true, false])
+                for (final (first, last) in [
+                  (true, false),
+                  (false, false),
+                  (false, true),
+                  (true, true),
+                ])
+                  AppChatMessage(
+                    key: ValueKey((isMe, first, last)),
+                    text: 'Message',
+                    isMe: isMe,
+                    showAvatar: false,
+                    isFirstInGroup: first,
+                    isLastInGroup: last,
+                  ),
+            ],
+          ),
         ),
       ),
     );
 
-    await tester.tap(find.byType(FloatingMessagesButton));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    const rounded = Radius.circular(16);
+    const connected = Radius.circular(6);
+    for (final isMe in [true, false]) {
+      for (final (first, last) in [
+        (true, false),
+        (false, false),
+        (false, true),
+        (true, true),
+      ]) {
+        final bubble = find.byKey(ValueKey((isMe, first, last)));
+        final container = tester.widget<Container>(
+          find.descendant(of: bubble, matching: find.byType(Container)),
+        );
+        final decoration = container.decoration! as BoxDecoration;
+        final corners = decoration.borderRadius! as BorderRadius;
+        expect(
+          isMe ? corners.topRight : corners.topLeft,
+          first ? rounded : connected,
+        );
+        expect(
+          isMe ? corners.bottomRight : corners.bottomLeft,
+          last ? rounded : connected,
+        );
+        expect(isMe ? corners.topLeft : corners.topRight, rounded);
+        expect(isMe ? corners.bottomLeft : corners.bottomRight, rounded);
+      }
+    }
+  });
 
-    expect(find.text('Messages'), findsOneWidget);
-    expect(find.byTooltip('Open full Messages screen'), findsOneWidget);
-    expect(find.byTooltip('Close'), findsOneWidget);
+  testWidgets('Messaging stays anchored across tabs and panel transitions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 540));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final navigator = GlobalKey<NavigatorState>();
+    final observer = MessagingRouteObserver();
+    var pageTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        navigatorObservers: [observer],
+        initialRoute: AppRoutes.home,
+        routes: {
+          for (final route in [
+            AppRoutes.home,
+            AppRoutes.trips,
+            AppRoutes.groups,
+            AppRoutes.profile,
+            AppRoutes.settings,
+          ])
+            route: (_) => Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: TextButton(
+                  onPressed: () => pageTaps++,
+                  child: const Text('Page action'),
+                ),
+              ),
+            ),
+        },
+        builder: (context, child) => ValueListenableBuilder(
+          valueListenable: observer.topRoute,
+          builder: (context, route, _) => FloatingMessagingLayout(
+            visible: isMessagingTab(route),
+            navigatorKey: navigator,
+            child: child!,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.byType(FloatingMessagesButton);
+    final panel = find.byType(MessagesShortcutPanel);
+    final anchor = tester.getRect(button);
+    final buttonElement = tester.element(button);
+
+    for (final route in [
+      AppRoutes.trips,
+      AppRoutes.groups,
+      AppRoutes.profile,
+    ]) {
+      navigator.currentState!.pushNamed(route);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.getRect(button), anchor);
+      expect(tester.element(button), same(buttonElement));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getRect(button), anchor);
+    await tester.pump(const Duration(milliseconds: 180));
+    final loadingRect = tester.getRect(panel);
+    await tester.pumpAndSettle();
+
+    final panelRect = tester.getRect(panel);
+    expect(panelRect, loadingRect);
+    expect(panelRect.bottom, closeTo(anchor.top - 8, .01));
+    expect(panelRect.right, anchor.right);
+    expect(panelRect.left, greaterThanOrEqualTo(16));
+    expect(panelRect.top, greaterThanOrEqualTo(16));
+    final panelElement = tester.element(panel);
+    final search = find.descendant(of: panel, matching: find.byType(TextField));
+    await tester.enterText(search, 'Sample search');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Expand Messages panel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    final growingHeight = tester.getSize(panel).height;
+    expect(growingHeight, greaterThan(panelRect.height));
+    await tester.pumpAndSettle();
+
+    final expandedRect = tester.getRect(panel);
+    expect(expandedRect.height, greaterThan(growingHeight));
+    expect(expandedRect.bottom, panelRect.bottom);
+    expect(expandedRect.top, greaterThanOrEqualTo(16));
+    expect(tester.element(panel), same(panelElement));
+    expect(tester.widget<TextField>(search).controller!.text, 'Sample search');
+    expect(tester.getRect(button), anchor);
+
+    await tester.tap(find.byTooltip('Collapse Messages panel'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(panel), panelRect);
+    expect(tester.element(panel), same(panelElement));
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(panel, findsOneWidget);
+    expect(tester.getRect(button), anchor);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Page action'));
+    await tester.pumpAndSettle();
+    expect(pageTaps, 1);
+    expect(panel, findsNothing);
+
+    navigator.currentState!.pushNamed(AppRoutes.settings);
+    await tester.pumpAndSettle();
+    expect(button, findsNothing);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(button), anchor);
   });
 }

@@ -9,6 +9,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../itinerary/data/place_service.dart';
 import '../../../itinerary/presentation/widgets/itinerary_map.dart';
+import '../../../itinerary/presentation/widgets/place_search_overlay.dart';
 
 /// Select Destination: map with a search bar and a "Selected Location"
 /// sheet. Pops with the confirmed [PlaceResult], or null on Cancel / back.
@@ -61,7 +62,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
   Future<void> _loadPopular() async {
     try {
       final list = await _service.popularDestinations();
-      if (mounted) setState(() => _popular = list);
+      if (mounted) setState(() => _popular = uniquePlaces(list));
     } catch (_) {
       if (mounted) {
         showAppToast(
@@ -90,7 +91,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
     try {
       final results = await _service.search('', text);
       if (!mounted || token != _token) return;
-      setState(() => _results = results);
+      setState(() => _results = uniquePlaces(results));
     } catch (_) {
       if (mounted && token == _token) {
         showAppToast(
@@ -103,6 +104,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
 
   void _select(PlaceResult place) {
     FocusScope.of(context).unfocus();
+    _token++;
     setState(() {
       _selected = place;
       _showResults = false;
@@ -112,16 +114,10 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selected;
-    final pins = <PlaceResult>[
-      ..._popular,
-      for (final r in _results)
-        if (!_popular.any((p) => p.id == r.id)) r,
-      if (selected != null &&
-          selected.hasCoordinates &&
-          !_popular.any((p) => p.id == selected.id) &&
-          !_results.any((r) => r.id == selected.id))
-        selected,
-    ].where((p) => p.hasCoordinates).toList();
+    final pins = uniquePlaces([
+      ?selected,
+      if (selected == null || _showResults) ...[..._results, ..._popular],
+    ]).where((p) => p.hasCoordinates).toList();
     final focus = selected != null && selected.hasCoordinates;
     final typed = _query.text.trim();
 
@@ -149,6 +145,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                           latitude: p.latitude!,
                           longitude: p.longitude!,
                           label: p.name,
+                          neobrutalist: true,
                         ),
                     ],
                     onPinTap: (pin) =>
@@ -162,7 +159,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _SearchBar(
+                      PlaceSearchBar(
                         controller: _query,
                         hint: 'Search a $_noun',
                         onChanged: _onQueryChanged,
@@ -173,7 +170,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                       ),
                       if (_showResults) ...[
                         const SizedBox(height: 8),
-                        _ResultsCard(
+                        PlaceSearchResults(
                           results: _results,
                           noun: _noun,
                           typed: typed,
@@ -195,187 +192,6 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
             onCancel: () => Navigator.of(context).pop(),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SearchBar extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  const _SearchBar({
-    required this.controller,
-    required this.hint,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 52,
-      decoration: BoxDecoration(
-        color: AppColors.secondaryLight,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.secondaryDark, width: 2),
-        boxShadow: const [
-          BoxShadow(
-            color: AppColors.secondaryDark,
-            offset: Offset(0, 4),
-            blurRadius: 0,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 14),
-          const Icon(
-            Iconsax.search_normal_1,
-            size: 20,
-            color: AppColors.secondaryDark,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              key: const ValueKey('destination-search'),
-              controller: controller,
-              onChanged: onChanged,
-              textInputAction: TextInputAction.search,
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.secondaryDark,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                hintText: hint,
-                hintStyle: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.shayne,
-                ),
-              ),
-            ),
-          ),
-          if (controller.text.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear search',
-              onPressed: onClear,
-              icon: const Icon(
-                Icons.close_rounded,
-                size: 18,
-                color: AppColors.secondaryDark,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ResultsCard extends StatelessWidget {
-  final List<PlaceResult> results;
-  final String typed;
-  final String noun;
-  final ValueChanged<PlaceResult> onSelect;
-
-  const _ResultsCard({
-    required this.results,
-    required this.typed,
-    required this.noun,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = <Widget>[
-      for (final place in results.take(5))
-        _ResultRow(
-          icon: Iconsax.location5,
-          title: place.name,
-          subtitle: place.address,
-          onTap: () => onSelect(place),
-        ),
-      if (typed.isNotEmpty)
-        _ResultRow(
-          icon: Iconsax.edit_25,
-          title: 'Use "$typed"',
-          subtitle: 'Set as a custom $noun',
-          onTap: () => onSelect(PlaceResult.custom(typed)),
-        ),
-    ];
-
-    return Container(
-      constraints: const BoxConstraints(maxHeight: 280),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.secondaryDark, width: 2),
-      ),
-      child: ListView.separated(
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        itemCount: rows.length,
-        separatorBuilder: (_, _) =>
-            const Divider(height: 1, color: AppColors.borderLight),
-        itemBuilder: (_, i) => rows[i],
-      ),
-    );
-  }
-}
-
-class _ResultRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _ResultRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            AppIcon(icon, size: 18, color: AppColors.primaryOrange),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.titleMedium.copyWith(
-                      color: AppColors.secondaryDark,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  if (subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.slate,
-                        fontSize: 11,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

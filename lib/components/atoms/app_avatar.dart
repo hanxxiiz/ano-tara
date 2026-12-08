@@ -17,6 +17,8 @@ class AppAvatar extends StatelessWidget {
   final Color? backgroundColor;
   final Color? textColor;
   final bool hasBorder;
+  final bool showShadow;
+  final double borderWidth;
 
   const AppAvatar({
     super.key,
@@ -27,6 +29,8 @@ class AppAvatar extends StatelessWidget {
     this.backgroundColor,
     this.textColor,
     this.hasBorder = false,
+    this.showShadow = true,
+    this.borderWidth = 2.0,
   });
 
   factory AppAvatar.group({double size = 56.0, String? imageUrl}) {
@@ -89,13 +93,21 @@ class AppAvatar extends StatelessWidget {
     // it can't be loaded.
     Widget content = Center(child: childWidget);
     final link = imageUrl;
-    if (link != null && link.isNotEmpty && type != AppAvatarType.initials) {
+    if (link != null &&
+        link.trim().isNotEmpty &&
+        type != AppAvatarType.initials) {
       content = ClipOval(
         child: Image.network(
           link,
+          width: size,
+          height: size,
           fit: BoxFit.cover,
-          loadingBuilder: (context, child, progress) =>
-              progress == null ? child : Center(child: childWidget),
+          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          gaplessPlayback: true,
+          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
+              frame != null || wasSynchronouslyLoaded
+              ? child
+              : Center(child: childWidget),
           errorBuilder: (context, error, stack) => Center(child: childWidget),
         ),
       );
@@ -108,7 +120,7 @@ class AppAvatar extends StatelessWidget {
         color: bg,
         shape: BoxShape.circle,
         border: hasBorder
-            ? Border.all(color: AppColors.secondaryDark, width: 2.0)
+            ? Border.all(color: AppColors.secondaryDark, width: borderWidth)
             : null,
         boxShadow: hasOffsetShadow
             ? const [

@@ -5,46 +5,27 @@ import '../../core/constants/app_typography.dart';
 import '../../features/group_chat/presentation/state/group_messages_store.dart';
 import '../../features/group_chat/models/group_chat_models.dart';
 import '../../features/group_chat/presentation/screens/group_chat_screen.dart';
-import '../../features/group_chat/presentation/screens/messages_list_screen.dart';
 import '../molecules/message_thread_tile.dart';
 
-/// Opens the Group Messages list shortcut overlay matching Figma
-/// "05.20 · Group messages — list shortcut.png".
-Future<void> showMessagesShortcutSheet(BuildContext context) {
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close Messages',
-    barrierColor: AppColors.secondaryDark.withValues(alpha: 0.35),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (dialogContext, _, _) {
-      return const _MessagesShortcutDialog();
-    },
-    transitionBuilder: (context, animation, _, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
-}
+class MessagesShortcutPanel extends StatefulWidget {
+  const MessagesShortcutPanel({
+    super.key,
+    required this.onClose,
+    required this.isExpanded,
+    required this.onToggleExpanded,
+    required this.navigator,
+  });
 
-class _MessagesShortcutDialog extends StatefulWidget {
-  const _MessagesShortcutDialog();
+  final VoidCallback onClose;
+  final bool isExpanded;
+  final VoidCallback onToggleExpanded;
+  final NavigatorState navigator;
 
   @override
-  State<_MessagesShortcutDialog> createState() =>
-      _MessagesShortcutDialogState();
+  State<MessagesShortcutPanel> createState() => _MessagesShortcutPanelState();
 }
 
-class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
+class _MessagesShortcutPanelState extends State<MessagesShortcutPanel> {
   final GroupMessagesStore _store = GroupMessagesStore.instance;
   final TextEditingController _searchController = TextEditingController();
 
@@ -56,8 +37,11 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
   void initState() {
     super.initState();
     _store.addListener(_onStoreChanged);
-    _store.watchThreads();
-    _loadThreads();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _store.watchThreads();
+      _loadThreads();
+    });
   }
 
   Future<void> _loadThreads() async {
@@ -92,22 +76,11 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
     }).toList();
   }
 
-  void _expandToFullScreen() {
-    final navigator = Navigator.of(context);
-    navigator.pop();
-    navigator.push(
-      MaterialPageRoute(builder: (_) => const MessagesListScreen()),
-    );
-  }
-
   void _openThread(GroupMessageThread thread) {
     _store.markAsRead(thread.id);
-    final navigator = Navigator.of(context);
-    navigator.pop();
-    navigator.push(
-      MaterialPageRoute(
-        builder: (_) => GroupChatScreen(threadId: thread.id),
-      ),
+    widget.onClose();
+    widget.navigator.push(
+      MaterialPageRoute(builder: (_) => GroupChatScreen(threadId: thread.id)),
     );
   }
 
@@ -121,37 +94,27 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
   @override
   Widget build(BuildContext context) {
     final threads = _filteredThreads;
-    final media = MediaQuery.of(context);
-
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              constraints: BoxConstraints(
-                maxWidth: 420,
-                maxHeight: media.size.height * 0.72,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: AppColors.secondaryDark,
-                    offset: Offset(0, 4),
-                    blurRadius: 0,
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.secondaryDark,
+              offset: Offset(0, 4),
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
+        child: CustomScrollView(
+          primary: false,
+          slivers: [
+            SliverToBoxAdapter(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 children: [
                   // Header: "Messages" + Expand + Close
                   Row(
@@ -172,10 +135,14 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
                           minHeight: 40,
                         ),
                         child: IconButton(
-                          tooltip: 'Open full Messages screen',
-                          onPressed: _expandToFullScreen,
-                          icon: const Icon(
-                            Icons.open_in_full_rounded,
+                          tooltip: widget.isExpanded
+                              ? 'Collapse Messages panel'
+                              : 'Expand Messages panel',
+                          onPressed: widget.onToggleExpanded,
+                          icon: Icon(
+                            widget.isExpanded
+                                ? Icons.close_fullscreen_rounded
+                                : Icons.open_in_full_rounded,
                             color: AppColors.secondaryDark,
                             size: 20,
                           ),
@@ -189,7 +156,7 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
                         ),
                         child: IconButton(
                           tooltip: 'Close',
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: widget.onClose,
                           icon: const Icon(
                             Icons.close_rounded,
                             color: AppColors.secondaryDark,
@@ -200,7 +167,7 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
 
                   // Search bar
                   GroupMessagesSearchBar(
@@ -209,88 +176,80 @@ class _MessagesShortcutDialogState extends State<_MessagesShortcutDialog> {
                     onChanged: (value) => setState(() => _query = value),
                   ),
                   const SizedBox(height: 14),
-
-                  // Thread list / Loading / Empty
-                  Flexible(
-                    child: _isLoading
-                        ? ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: 4,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 10),
-                            itemBuilder: (_, _) =>
-                                const MessageThreadTileSkeleton(),
-                          )
-                        : _loadFailed
-                            ? Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 24,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'Could not load group messages.',
-                                      textAlign: TextAlign.center,
-                                      style: AppTypography.bodySmall,
-                                    ),
-                                    TextButton(
-                                      onPressed: _loadThreads,
-                                      child: const Text('Try again'),
-                                    ),
-                                  ],
-                                ),
-                              )
-                        : threads.isEmpty
-                            ? Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 32),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Iconsax.search_normal,
-                                      size: 32,
-                                      color: AppColors.shayne,
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      _query.trim().isNotEmpty
-                                          ? 'No groups found'
-                                          : 'No messages yet',
-                                      style: AppTypography.titleLarge.copyWith(
-                                        color: AppColors.secondaryDark,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _query.trim().isNotEmpty
-                                          ? 'Try a different group name.'
-                                          : 'Your group chats will appear here.',
-                                      style: AppTypography.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : ListView.separated(
-                                shrinkWrap: true,
-                                itemCount: threads.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (context, index) {
-                                  final thread = threads[index];
-                                  return MessageThreadTile(
-                                    thread: thread,
-                                    onTap: () => _openThread(thread),
-                                  );
-                                },
-                              ),
-                  ),
                 ],
               ),
             ),
-          ),
+            if (_isLoading)
+              SliverList.separated(
+                itemCount: 4,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, _) => const MessageThreadTileSkeleton(),
+              )
+            else if (_loadFailed)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Could not load group messages.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.bodySmall,
+                      ),
+                      TextButton(
+                        onPressed: _loadThreads,
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (threads.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Iconsax.search_normal,
+                        size: 32,
+                        color: AppColors.shayne,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _query.trim().isNotEmpty
+                            ? 'No groups found'
+                            : 'No messages yet',
+                        style: AppTypography.titleLarge.copyWith(
+                          color: AppColors.secondaryDark,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _query.trim().isNotEmpty
+                            ? 'Try a different group name.'
+                            : 'Your group chats will appear here.',
+                        style: AppTypography.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              SliverList.separated(
+                itemCount: threads.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final thread = threads[index];
+                  return MessageThreadTile(
+                    thread: thread,
+                    onTap: () => _openThread(thread),
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );

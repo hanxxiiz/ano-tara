@@ -8,7 +8,7 @@ const _pillIdle = Color(0xFFE9E6E6);
 /// Border/placeholder color of the "Please specify..." boxes.
 const _notesBorder = Color(0xFF868097);
 
-/// One pill per step with the current step filled, plus "n/total" underneath.
+/// Progress pills with the current step filled, plus the step count underneath.
 class StepProgress extends StatelessWidget {
   const StepProgress({super.key, required this.current, required this.total});
 

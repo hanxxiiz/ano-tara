@@ -9,7 +9,6 @@ class MemberPreferences {
     num? budgetMin,
     num? budgetMax,
     this.travelPace,
-    this.availableDays = const [],
     this.notes = '',
   }) : assert((budgetMin == null) == (budgetMax == null)),
        assert(budgetMin == null || budgetMin >= 0),
@@ -34,9 +33,6 @@ class MemberPreferences {
 
   /// One of [TravelPace.values] names, or null if not picked yet.
   final String? travelPace;
-
-  /// Legacy value read from older rows. Preference saves leave it untouched.
-  final List<String> availableDays;
   final String notes;
 
   static const Set<String> _activityOptions = {
@@ -77,7 +73,6 @@ class MemberPreferences {
     num? budgetMin,
     num? budgetMax,
     String? travelPace,
-    List<String>? availableDays,
     String? notes,
   }) => MemberPreferences(
     activities: activities ?? this.activities,
@@ -99,7 +94,6 @@ class MemberPreferences {
             ? this.budgetMax
             : _budgetMax),
     travelPace: travelPace ?? this.travelPace,
-    availableDays: availableDays ?? this.availableDays,
     notes: notes ?? this.notes,
   );
 
@@ -127,8 +121,6 @@ class MemberPreferences {
       budgetMin: minimum ?? maximum ?? legacyBudget,
       budgetMax: maximum ?? minimum ?? legacyBudget,
       travelPace: map['travel_pace'] as String?,
-      // Keep reads compatible with older records that still have this column.
-      availableDays: list('usual_free_days'),
       notes: map['notes'] as String? ?? '',
     );
   }

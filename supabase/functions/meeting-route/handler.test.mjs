@@ -171,3 +171,55 @@ test('in-flight member routes are discarded on revocation, arrival or newer GPS 
     assert.equal(body.route, null);
   }
 });
+
+function destinationContext() {
+  const context = memberContext();
+  context.map.trip_ends_at = '2026-12-05T05:00:00Z';
+  return context;
+}
+
+test('route to a member uses viewer GPS as origin and the authorized member as destination', async () => {
+  const app = setup({ map: destinationContext() });
+  const response = await app.request({ target_member_id: memberId });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.target_member_id, memberId);
+  assert.equal(body.target_captured_at, destinationContext().member.captured_at);
+  assert.equal(body.valid_until, '2026-12-05T01:00:30.000Z');
+  assert.equal(body.travel_mode, 'car');
+  assert.match(app.fetches[0][0].pathname, /11,123:11.01,123.01/);
+  assert.equal(app.calls[0].name, 'anotara_claim_member_destination_route');
+  assert.equal(app.calls[1].name, 'anotara_get_member_destination_context');
+  assert.ok(!JSON.stringify(body).includes('secret'));
+});
+
+test('hidden destinations and changed member samples return no direct route', async () => {
+  const hidden = setup({ map: { ...destinationContext(), member: null } });
+  assert.equal((await (await hidden.request({ target_member_id: memberId })).json()).route, null);
+  assert.equal(hidden.fetches.length, 0);
+  for (const member of [null, { ...destinationContext().member, captured_at: '2026-12-05T01:00:05Z' }]) {
+    const app = setup({ map: destinationContext(), latest: { ...destinationContext(), member } });
+    assert.equal((await (await app.request({ target_member_id: memberId })).json()).route, null);
+  }
+});
+
+test('direct member requests reject invalid IDs, missing origins and destination overrides', async () => {
+  const app = setup();
+  for (const input of [{ target_member_id: 'bad' }, { target_member_id: memberId, latitude: null },
+    { target_member_id: memberId, destination: [1, 2] }, { target_member_id: memberId, member_id: memberId }]) {
+    assert.equal((await app.request(input)).status, 400);
+  }
+  assert.equal(app.fetches.length, 0);
+});
+
+test('self directions use the authorized current place and discard a changed activity', async () => {
+  const context = destinationContext();
+  context.map.phase = 'itinerary';
+  const app = setup({ map: context });
+  const response = await app.request({ to_current_place: true });
+  assert.equal(response.status, 200);
+  assert.equal(app.calls[0].name, 'anotara_claim_place_route');
+  assert.equal(app.calls[1].name, 'anotara_get_place_route_context');
+  const changed = setup({ map: context, latest: { ...context, member: { ...context.member, captured_at: 'new-place' } } });
+  assert.equal((await (await changed.request({ to_current_place: true })).json()).route, null);
+});

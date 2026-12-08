@@ -4,6 +4,7 @@ import 'package:iconsax/iconsax.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/molecules/app_toast.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
+import 'package:anotara/components/organisms/floating_messaging_layout.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
@@ -188,7 +189,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           color: AppColors.primaryNavy,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(
+              bottom: FloatingMessagingLayout.contentClearance,
+            ),
             children: [
               ProfileHeader(
                 summary: summary,
