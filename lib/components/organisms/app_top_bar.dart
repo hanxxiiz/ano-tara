@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
@@ -34,7 +34,11 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       leadingWidget = ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 44.0, minHeight: 44.0),
         child: IconButton(
-          icon: const Icon(Iconsax.arrow_left, color: AppColors.chucky, size: 22),
+          icon: const Icon(
+            Iconsax.arrow_left,
+            color: AppColors.secondaryDark,
+            size: 22,
+          ),
           onPressed: onBackPressed ?? () => Navigator.of(context).maybePop(),
           splashRadius: 22,
         ),
@@ -45,6 +49,13 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: backgroundColor,
       elevation: 0,
       scrolledUnderElevation: 0,
+      // Light gray divider under the bar, shared with every other top bar.
+      shape: const Border(
+        bottom: BorderSide(
+          color: AppTypography.topBarDividerColor,
+          width: AppTypography.topBarDividerThickness,
+        ),
+      ),
       leading: leadingWidget,
       titleSpacing: showBackButton ? 0 : 20,
       title: title != null
@@ -54,24 +65,18 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
               children: [
                 Text(
                   title!,
-                  style: AppTypography.h4.copyWith(color: AppColors.chucky),
+                  style: AppTypography.topBarTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    style: AppTypography.bodySmall,
-                  ),
+                  Text(subtitle!, style: AppTypography.bodySmall),
                 ],
               ],
             )
           : null,
-      actions: actions != null
-          ? [
-              ...actions!,
-              const SizedBox(width: 8),
-            ]
-          : null,
+      actions: actions != null ? [...actions!, const SizedBox(width: 8)] : null,
     );
   }
 }

@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../atoms/app_button.dart';
 import '../atoms/app_icon.dart';
-import '../../main.dart';
-import '../../screens/auth/login_screen.dart';
+import '../../app_routes.dart';
 
 /// Reusable non-scrollable top navigation bar matching Ano Tara Figma designs.
 /// Pinned at the top of Scaffold so profile, notifications, and settings NEVER scroll with page content.
@@ -50,72 +48,6 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   bool _isNotifPressed = false;
   bool _isSettingsPressed = false;
   int? _activeRightIndex; // 0 = notification, 1 = settings
-
-  void _showSettingsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border.all(color: AppColors.secondaryDark, width: 2.0),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.secondaryDark,
-                blurRadius: 0,
-                offset: Offset(0, -3),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.secondaryDark.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Settings',
-                style: AppTypography.titleLarge.copyWith(
-                  color: AppColors.secondaryDark,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
-              ),
-              const SizedBox(height: 20),
-              AppButton(
-                text: 'Log Out',
-                variant: AppButtonVariant.destructive,
-                iconLeading: const Icon(
-                  Iconsax.logout,
-                  color: AppColors.white,
-                  size: 20,
-                ),
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await supabase.auth.signOut();
-                  if (context.mounted) {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                      (route) => false,
-                    );
-                  }
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 
   Future<void> _handleBackTapUp(BuildContext context) async {
     if (!_isBackPressed) {
@@ -173,28 +105,39 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
     if (widget.onSettingsTap != null) {
       widget.onSettingsTap!();
     } else if (context.mounted) {
-      _showSettingsSheet(context);
+      Navigator.of(context).pushNamed(AppRoutes.settings);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool notifHighlighted = widget.isNotificationSelected ||
+    final bool notifHighlighted =
+        widget.isNotificationSelected ||
         _isNotifPressed ||
         _activeRightIndex == 0;
-    final bool settingsHighlighted = widget.isSettingsSelected ||
+    final bool settingsHighlighted =
+        widget.isSettingsSelected ||
         _isSettingsPressed ||
         _activeRightIndex == 1;
 
-    final Color notifColor =
-        notifHighlighted ? AppColors.primaryNavy : AppColors.shayne;
-    final Color settingsColor =
-        settingsHighlighted ? AppColors.primaryNavy : AppColors.shayne;
+    final Color notifColor = notifHighlighted
+        ? AppColors.primaryNavy
+        : AppColors.shayne;
+    final Color settingsColor = settingsHighlighted
+        ? AppColors.primaryNavy
+        : AppColors.shayne;
 
     return AppBar(
       backgroundColor: widget.backgroundColor,
       elevation: 0,
       scrolledUnderElevation: 0,
+      // Light gray divider under the bar, shared with every other top bar.
+      shape: const Border(
+        bottom: BorderSide(
+          color: AppTypography.topBarDividerColor,
+          width: AppTypography.topBarDividerThickness,
+        ),
+      ),
       automaticallyImplyLeading: false,
       titleSpacing: 20,
       title: Row(
@@ -273,8 +216,10 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
                 onTapUp: (_) => _handleNotifTapUp(context),
                 onTapCancel: () => setState(() => _isNotifPressed = false),
                 child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 44.0, minHeight: 44.0),
+                  constraints: const BoxConstraints(
+                    minWidth: 44.0,
+                    minHeight: 44.0,
+                  ),
                   child: AnimatedScale(
                     scale: _isNotifPressed
                         ? 0.90
@@ -293,13 +238,15 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
                               duration: const Duration(milliseconds: 200),
                               transitionBuilder: (child, animation) =>
                                   ScaleTransition(
-                                scale: Tween<double>(begin: 0.88, end: 1.0)
-                                    .animate(animation),
-                                child: FadeTransition(
-                                  opacity: animation,
-                                  child: child,
-                                ),
-                              ),
+                                    scale: Tween<double>(
+                                      begin: 0.88,
+                                      end: 1.0,
+                                    ).animate(animation),
+                                    child: FadeTransition(
+                                      opacity: animation,
+                                      child: child,
+                                    ),
+                                  ),
                               child: AppIcon(
                                 Iconsax.notification5,
                                 key: ValueKey('topbar_notif_$notifHighlighted'),
@@ -334,8 +281,10 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
                 onTapUp: (_) => _handleSettingsTapUp(context),
                 onTapCancel: () => setState(() => _isSettingsPressed = false),
                 child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(minWidth: 44.0, minHeight: 44.0),
+                  constraints: const BoxConstraints(
+                    minWidth: 44.0,
+                    minHeight: 44.0,
+                  ),
                   child: AnimatedScale(
                     scale: _isSettingsPressed
                         ? 0.90
@@ -351,17 +300,20 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
                           duration: const Duration(milliseconds: 200),
                           transitionBuilder: (child, animation) =>
                               ScaleTransition(
-                            scale: Tween<double>(begin: 0.88, end: 1.0)
-                                .animate(animation),
-                            child: FadeTransition(
-                              opacity: animation,
-                              child: child,
-                            ),
-                          ),
+                                scale: Tween<double>(
+                                  begin: 0.88,
+                                  end: 1.0,
+                                ).animate(animation),
+                                child: FadeTransition(
+                                  opacity: animation,
+                                  child: child,
+                                ),
+                              ),
                           child: AppIcon(
                             Iconsax.setting_25,
                             key: ValueKey(
-                                'topbar_settings_$settingsHighlighted'),
+                              'topbar_settings_$settingsHighlighted',
+                            ),
                             color: settingsColor,
                             size: 26,
                           ),

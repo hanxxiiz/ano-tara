@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
+import '../../services/account_service.dart';
 import '../atoms/app_button.dart';
 import '../atoms/app_input_field.dart';
 
@@ -34,12 +35,14 @@ class _DeleteAccountModalState extends State<DeleteAccountModal> {
     try {
       await widget.onDelete(_password.text);
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
-      if (mounted)
+    } catch (e) {
+      if (mounted) {
         setState(
-          () => _error =
-              'Unable to delete your account. Please try again or contact support.',
+          () => _error = e is AccountException
+              ? e.message
+              : 'Unable to delete your account. Please try again or contact support.',
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -89,6 +92,7 @@ class _DeleteAccountModalState extends State<DeleteAccountModal> {
                 child: Divider(),
               ),
               AppInputField(
+                key: const ValueKey('delete-password'),
                 label: 'CONFIRM YOUR PASSWORD',
                 hint: 'Enter your password',
                 controller: _password,
@@ -98,6 +102,7 @@ class _DeleteAccountModalState extends State<DeleteAccountModal> {
               ),
               const SizedBox(height: 32),
               AppButton(
+                key: const ValueKey('delete-confirm'),
                 text: 'Delete Account',
                 variant: AppButtonVariant.destructive,
                 isLoading: _busy,

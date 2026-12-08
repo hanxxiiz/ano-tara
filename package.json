@@ -1,0 +1,30 @@
+{
+  "name": "ano-tara",
+  "version": "1.0.0",
+  "description": "A new Flutter project.",
+  "main": "index.js",
+  "directories": {
+    "lib": "lib",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:live-location": "node --test --test-isolation=none supabase/functions/meeting-route/handler.test.mjs supabase/tests/live_trip_map.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hanxxiiz/ano-tara.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/hanxxiiz/ano-tara/issues"
+  },
+  "homepage": "https://github.com/hanxxiiz/ano-tara#readme",
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "supabase": "3.2.0"
+  }
+}

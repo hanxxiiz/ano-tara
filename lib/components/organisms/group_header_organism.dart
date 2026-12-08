@@ -1,104 +1,272 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_avatar.dart';
 import '../atoms/app_button.dart';
 
-/// O02 Group header organism matching Figma "03 Organisms" board:
-/// Recipe: Avatar + identity + organizer badge + member count + CTA.
-/// Accepts data as parameters for reusability across screens.
+/// O02 Group header organism matching Figma "05.03 Group details":
+/// Recipe: Yellow band with the role badge in its top-right corner, a large
+/// group avatar overlapping the band, the name and member tokens beside it,
+/// then the Plan a Trip CTA + organizer-only actions menu.
 class GroupHeaderOrganism extends StatelessWidget {
   final String groupName;
-  final String roleLabel;
-  final int memberCount;
+  final bool isOrganizer;
+  final List<String> memberNames;
   final VoidCallback? onPlanTripTap;
-  final bool showMemberTokens;
-  final bool isLoading;
+
+  /// Opens Group Actions. Only rendered for organizers.
+  final VoidCallback? onMenuTap;
+
+  /// Name whose first letter fills the avatar when there is no photo.
+  /// Defaults to [groupName].
+  final String? avatarName;
+  final String? photoUrl;
 
   const GroupHeaderOrganism({
     super.key,
     required this.groupName,
-    this.roleLabel = 'Organizer',
-    this.memberCount = 7,
+    this.isOrganizer = false,
+    this.memberNames = const [],
     this.onPlanTripTap,
-    this.showMemberTokens = true,
-    this.isLoading = false,
+    this.onMenuTap,
+    this.avatarName,
+    this.photoUrl,
   });
+
+  static const double _bandHeight = 48;
+  static const double _avatarSize = 88;
+  static const double _sidePadding = 21;
+  static const double _buttonHeight = 40;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: AppColors.semanticYellow,
-        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 4),
+            blurRadius: 0,
+          ),
+        ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Group Avatar Atom (86px orange circle with 2px border & hard shadow)
-              AppAvatar.group(size: 86),
-              const SizedBox(width: 16),
-              Expanded(
+              Container(
+                height: _bandHeight,
+                decoration: const BoxDecoration(
+                  color: AppColors.semanticYellow,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: AppColors.secondaryDark,
+                      width: 2,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  _sidePadding + _avatarSize + 16,
+                  12,
+                  14,
+                  0,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       groupName,
-                      style: AppTypography.h3.copyWith(
-                        color: AppColors.secondaryDark,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.h2.copyWith(
                         fontWeight: FontWeight.w800,
-                        fontSize: 20,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-                      decoration: BoxDecoration(
                         color: AppColors.secondaryDark,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        roleLabel,
-                        style: AppTypography.badge.copyWith(
-                          color: AppColors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11.5,
-                        ),
+                        height: 1.25,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    if (showMemberTokens) ...[
-                      const AppMemberTokenCluster(extraCount: 3, size: 17),
-                      const SizedBox(height: 4),
-                    ],
-                    Text(
-                      '$memberCount members',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.secondaryDark,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 11.5,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: AppInitialsTokenRow(
+                        names: memberNames,
+                        maxVisible: 4,
+                        size: 26,
                       ),
                     ),
                   ],
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  _sidePadding,
+                  20,
+                  _sidePadding,
+                  22,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        text: 'Plan a Trip',
+                        variant: AppButtonVariant.secondary,
+                        size: AppButtonSize.small,
+                        customHeight: _buttonHeight,
+                        borderRadius: 12,
+                        iconLeading: const Icon(
+                          Icons.add_rounded,
+                          size: 20,
+                          color: AppColors.secondaryDark,
+                        ),
+                        onPressed: onPlanTripTap ?? () {},
+                      ),
+                    ),
+                    if (isOrganizer) ...[
+                      const SizedBox(width: 12),
+                      _MenuButton(onTap: onMenuTap),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 14),
-          AppButton(
-            text: 'Plan a Trip',
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.small,
-            isLoading: isLoading,
-            onPressed: onPlanTripTap ?? () {},
+          Positioned(
+            top: 10,
+            right: 12,
+            child: _RoleBadge(isOrganizer: isOrganizer),
+          ),
+          Positioned(
+            left: _sidePadding,
+            top: _bandHeight - 20,
+            child: _GroupAvatar(
+              name: avatarName ?? groupName,
+              photoUrl: photoUrl,
+              size: _avatarSize,
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RoleBadge extends StatelessWidget {
+  final bool isOrganizer;
+
+  const _RoleBadge({required this.isOrganizer});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isOrganizer ? AppColors.primaryOrange : AppColors.primaryNavy,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        isOrganizer ? 'Organizer' : 'Member',
+        style: AppTypography.badge.copyWith(
+          color: AppColors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0,
+        ),
+      ),
+    );
+  }
+}
+
+/// Same size, color and press animation as the "Plan a Trip" button.
+class _MenuButton extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const _MenuButton({this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Group actions',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AppButton(
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.small,
+        customHeight: GroupHeaderOrganism._buttonHeight,
+        borderRadius: 12,
+        width: 48,
+        isFullWidth: false,
+        iconLeading: const Icon(
+          Iconsax.more,
+          size: 20,
+          color: AppColors.secondaryDark,
+        ),
+        onPressed: onTap ?? () {},
+      ),
+    );
+  }
+}
+
+/// Round group avatar: the photo when there is one, otherwise the group
+/// name's capitalized first letter.
+class _GroupAvatar extends StatelessWidget {
+  const _GroupAvatar({required this.name, required this.size, this.photoUrl});
+
+  final String name;
+  final String? photoUrl;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? ''
+        : trimmed.characters.first.toUpperCase();
+    final letter = Center(
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontFamily: 'Urbanist',
+          color: AppColors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: size * 0.44,
+          height: 1,
+        ),
+      ),
+    );
+    final url = photoUrl;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
+        color: AppColors.primaryOrange,
+        shape: BoxShape.circle,
+        border: Border.fromBorderSide(
+          BorderSide(color: AppColors.secondaryDark, width: 2),
+        ),
+        boxShadow: [
+          BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 3)),
+        ],
+      ),
+      child: url == null || url.isEmpty
+          ? letter
+          : Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => letter,
+            ),
     );
   }
 }

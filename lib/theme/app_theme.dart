@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/slide_page_route.dart';
+
 /// App typography font families.
 class AppFonts {
   AppFonts._();
@@ -49,7 +51,7 @@ class AppTokens {
   static const double sectionSpacing = 22.0;
 }
 
-const String? kAppFontFamily = AppFonts.urbanist;
+const String kAppFontFamily = AppFonts.urbanist;
 
 ThemeData buildAppTheme() {
   return ThemeData(
@@ -62,6 +64,15 @@ ThemeData buildAppTheme() {
       secondary: AppColors.promotionalBanner,
       error: AppColors.promotionalBanner,
     ),
-    textSelectionTheme: const TextSelectionThemeData(cursorColor: AppColors.primaryDarkAccent),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: AppColors.primaryDarkAccent,
+    ),
+    // Every pushed screen slides in from the right and back out to the right.
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final platform in TargetPlatform.values)
+          platform: const SlidePageTransitionsBuilder(),
+      },
+    ),
   );
 }

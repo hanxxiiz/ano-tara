@@ -1,26 +1,40 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/services.dart';
+import 'package:iconsax/iconsax.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../../app_routes.dart';
-import '../../core/constants/app_colors.dart';
 import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/atoms/app_input_field.dart';
 import '../../components/molecules/settings_card.dart';
 import '../../components/organisms/app_top_bar.dart';
 import '../../components/organisms/delete_account_modal.dart';
+import '../../core/constants/app_colors.dart';
+import '../../services/account_service.dart';
+
+// Settings, Personal Information, Account and Security, Change Email,
+// Change Password, Delete Account and Help & Support (Figma "Settings").
+// First version by hanxxiiz; connected to Supabase in task 6.
+
+/// Contact details shown by Help & Support > Contact Support.
+const supportPhone = '09420696767';
+const supportEmail = 'barathrum_support@gmail.com';
 
 void _message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
+/// Shared page layout: title bar, scrolling content, button pinned low.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
     required this.title,
-    required this.children,
+    required this.content,
     this.footer,
   });
   final String title;
-  final List<Widget> children;
+  final List<Widget> content;
   final Widget? footer;
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -38,7 +52,7 @@ class SettingsPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ...children,
+                  ...content,
                   if (footer != null) ...[
                     const SizedBox(height: 32),
                     const Spacer(),
@@ -61,6 +75,7 @@ Widget _heading(String text) => Padding(
     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
   ),
 );
+
 Widget _intro(String title, String subtitle) => Padding(
   padding: const EdgeInsets.only(bottom: 30),
   child: Column(
@@ -75,15 +90,21 @@ Widget _intro(String title, String subtitle) => Padding(
     ],
   ),
 );
-Widget _link(
-  BuildContext context,
-  String title,
-  String subtitle,
-  String route,
-) => Padding(
+
+Widget _linkCard({
+  Key? key,
+  required String title,
+  required String subtitle,
+  required VoidCallback onTap,
+  Color color = Colors.white,
+  Color textColor = AppColors.secondaryDark,
+  bool chevron = true,
+}) => Padding(
   padding: const EdgeInsets.only(bottom: 20),
   child: SettingsCard(
-    onTap: () => Navigator.pushNamed(context, route),
+    key: key,
+    color: color,
+    onTap: onTap,
     child: Row(
       children: [
         Expanded(
@@ -92,393 +113,643 @@ Widget _link(
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
+                  color: textColor,
                 ),
               ),
               const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(fontSize: 12)),
+              Text(subtitle, style: TextStyle(fontSize: 12, color: textColor)),
             ],
           ),
         ),
-        const Icon(Icons.chevron_right, size: 22),
+        if (chevron) Icon(Icons.chevron_right, size: 22, color: textColor),
       ],
     ),
   ),
 );
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+/// Red text under a form for errors from the server (wrong password,
+/// username taken, no connection...).
+Widget _formError(String? error) => error == null
+    ? const SizedBox.shrink()
+    : Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          error,
+          key: const ValueKey('form-error'),
+          style: const TextStyle(
+            color: AppColors.semanticRed,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, this.service});
+  final AccountService? service;
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final AccountService _service = widget.service ?? AccountService();
+  bool _busy = false;
+
+  Future<void> _logOut() async {
+    setState(() => _busy = true);
+    await _service.signOut();
+    if (!mounted) return;
+    Navigator.of(
+      context,
+    ).pushNamedAndRemoveUntil(AppRoutes.welcome, (_) => false);
+  }
+
   @override
   Widget build(BuildContext context) => SettingsPage(
     title: 'Settings',
-    children: [
+    content: [
       _heading('ACCOUNT'),
-      _link(
-        context,
-        'Personal Information',
-        'Edit name, username and photo',
-        AppRoutes.personalInformation,
+      _linkCard(
+        key: const ValueKey('settings-personal'),
+        title: 'Personal Information',
+        subtitle: 'Edit name, username and photo',
+        onTap: () =>
+            Navigator.pushNamed(context, AppRoutes.personalInformation),
       ),
-      _link(
-        context,
-        'Account & Security',
-        'Email, password and account deletion',
-        AppRoutes.accountSecurity,
+      _linkCard(
+        key: const ValueKey('settings-security'),
+        title: 'Account & Security',
+        subtitle: 'Email, password and account deletion',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.accountSecurity),
       ),
-      _link(
-        context,
-        'Manage Subscription',
-        'Plan and billing options',
-        AppRoutes.subscription,
+      _linkCard(
+        key: const ValueKey('settings-subscription'),
+        title: 'Manage Subscription',
+        subtitle: 'Plan and billing options',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.subscription),
       ),
       const SizedBox(height: 12),
       _heading('GENERAL'),
       const SizedBox(height: 6),
-      _link(
-        context,
-        'Help & Support',
-        'Get help and contact support',
-        AppRoutes.helpSupport,
+      _linkCard(
+        key: const ValueKey('settings-help'),
+        title: 'Help & Support',
+        subtitle: 'Get help and contact support',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.helpSupport),
       ),
     ],
     footer: AppButton(
+      key: const ValueKey('settings-logout'),
       text: 'Log Out',
       variant: AppButtonVariant.destructive,
-      iconTrailing: const Icon(Icons.logout, color: Colors.white),
-      onPressed: () async {
-        try {
-          await Supabase.instance.client.auth.signOut();
-          if (context.mounted)
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              AppRoutes.welcome,
-              (_) => false,
-            );
-        } catch (_) {
-          if (context.mounted)
-            _message(context, 'Unable to log out. Please try again.');
-        }
-      },
+      isLoading: _busy,
+      iconTrailing: const Icon(Iconsax.logout, color: Colors.white),
+      onPressed: _logOut,
     ),
   );
 }
 
+// ---------------------------------------------------------------------------
+// Account and Security
+// ---------------------------------------------------------------------------
+
 class AccountSecurityScreen extends StatelessWidget {
-  const AccountSecurityScreen({super.key});
+  const AccountSecurityScreen({super.key, this.service});
+  final AccountService? service;
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final accounts = service ?? AccountService();
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DeleteAccountModal(onDelete: accounts.deleteAccount),
+    );
+    if (deleted == true && context.mounted) {
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.welcome, (_) => false);
+      _message(context, 'Your account has been deleted.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => SettingsPage(
     title: 'Account and Security',
-    children: [
+    content: [
       _heading('ACCOUNT MANAGEMENT'),
-      _link(
-        context,
-        'Change Email Address',
-        'Update your email address.',
-        AppRoutes.changeEmail,
+      _linkCard(
+        key: const ValueKey('security-email'),
+        title: 'Change Email Address',
+        subtitle: 'Update your email address.',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.changeEmail),
       ),
-      _link(
-        context,
-        'Change Password',
-        'Update your account password.',
-        AppRoutes.changePassword,
+      _linkCard(
+        key: const ValueKey('security-password'),
+        title: 'Change Password',
+        subtitle: 'Update your account password.',
+        onTap: () => Navigator.pushNamed(context, AppRoutes.changePassword),
       ),
-      SettingsCard(
+      _linkCard(
+        key: const ValueKey('security-delete'),
+        title: 'Delete Account',
+        subtitle: 'Permanently remove your account',
         color: AppColors.primaryOrange,
-        onTap: () => showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => DeleteAccountModal(
-            onDelete: (_) async {
-              // Requires a server-side endpoint that verifies the password and deletes
-              // the authenticated user and associated data. Never use an admin key here.
-              throw UnsupportedError(
-                'Account deletion endpoint is not configured.',
-              );
-            },
-          ),
-        ),
-        child: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Delete Account',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Permanently remove your account',
-              style: TextStyle(color: Colors.white, fontSize: 12),
-            ),
-          ],
-        ),
+        textColor: Colors.white,
+        chevron: false,
+        onTap: () => _confirmDelete(context),
       ),
     ],
   );
 }
 
-enum SettingsFormType { personal, email, password }
+// ---------------------------------------------------------------------------
+// Personal Information
+// ---------------------------------------------------------------------------
 
-class SettingsFormScreen extends StatefulWidget {
-  const SettingsFormScreen({super.key, required this.type});
-  final SettingsFormType type;
-  @override
-  State<SettingsFormScreen> createState() => _SettingsFormScreenState();
+final _usernamePattern = RegExp(r'^[a-z0-9._]{3,30}$');
+
+String? validateName(String? value, String label) {
+  final v = (value ?? '').trim();
+  if (v.isEmpty) return 'Enter your $label.';
+  if (v.length > 50) return '$label must be 50 characters or fewer.';
+  return null;
 }
 
-class _SettingsFormScreenState extends State<SettingsFormScreen> {
-  final _form = GlobalKey<FormState>();
-  final _fields = List.generate(3, (_) => TextEditingController());
-  bool _busy = false;
-  final _visible = [false, false, false];
-  String? _avatar;
-  User? get _user {
-    try {
-      return Supabase.instance.client.auth.currentUser;
-    } catch (_) {
-      return null;
-    }
+String? validateUsername(String? value) {
+  final v = (value ?? '').trim().toLowerCase();
+  if (v.isEmpty) return 'Enter a username.';
+  if (!_usernamePattern.hasMatch(v)) {
+    return 'Use 3–30 letters, numbers, dots or underscores (no spaces).';
   }
+  return null;
+}
 
-  bool get _personal => widget.type == SettingsFormType.personal;
-  bool get _email => widget.type == SettingsFormType.email;
+class PersonalInformationScreen extends StatefulWidget {
+  const PersonalInformationScreen({super.key, this.service, this.pickPhoto});
+  final AccountService? service;
+
+  /// Lets tests supply a photo without opening the gallery.
+  final Future<AvatarUpload?> Function()? pickPhoto;
+
+  @override
+  State<PersonalInformationScreen> createState() =>
+      _PersonalInformationScreenState();
+}
+
+class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
+  late final AccountService _service = widget.service ?? AccountService();
+  final _form = GlobalKey<FormState>();
+  final _first = TextEditingController();
+  final _last = TextEditingController();
+  final _username = TextEditingController();
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+  String? _avatarUrl;
+  AvatarUpload? _newPhoto;
+
   @override
   void initState() {
     super.initState();
-    final user = _user;
-    if (_personal) {
-      final data = user?.userMetadata;
-      _fields[0].text = data?['first_name'] as String? ?? '';
-      _fields[1].text = data?['last_name'] as String? ?? '';
-      _fields[2].text = data?['username'] as String? ?? '';
-      _avatar = data?['avatar_url'] as String?;
-    } else if (_email) {
-      _fields[0].text = user?.email ?? '';
-    }
+    _load();
   }
 
   @override
   void dispose() {
-    for (final field in _fields) {
-      field.dispose();
-    }
+    _first.dispose();
+    _last.dispose();
+    _username.dispose();
     super.dispose();
   }
 
-  Future<void> _editPhoto() async {
-    final controller = TextEditingController(text: _avatar);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit profile photo'),
-        content: AppInputField(
-          label: 'Photo URL',
-          hint: 'https://…',
-          controller: controller,
-          keyboardType: TextInputType.url,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final value = controller.text.trim();
-              final uri = Uri.tryParse(value);
-              if (value.isNotEmpty &&
-                  (uri == null || uri.scheme != 'https' || uri.host.isEmpty)) {
-                _message(context, 'Enter a valid HTTPS photo URL.');
-                return;
-              }
-              Navigator.pop(context, value);
-            },
-            child: const Text('Use photo'),
-          ),
-        ],
-      ),
+  Future<void> _load() async {
+    try {
+      final info = await _service.loadPersonalInfo();
+      if (!mounted) return;
+      _first.text = info.firstName;
+      _last.text = info.lastName;
+      _username.text = info.username;
+      _avatarUrl = info.avatarUrl;
+    } catch (e) {
+      _error = e is AccountException
+          ? e.message
+          : "We couldn't load your details. Check your connection.";
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<AvatarUpload?> _pickFromGallery() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 640,
+      maxHeight: 640,
+      imageQuality: 85,
     );
-    // The dialog route finishes its closing animation before its field is disposed.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    controller.dispose();
-    if (result != null && mounted)
-      setState(() => _avatar = result.isEmpty ? null : result);
+    if (file == null) return null;
+    final ext = file.name.split('.').last.toLowerCase();
+    final extension = ext == 'jpeg' ? 'jpg' : ext;
+    if (!['jpg', 'png', 'webp'].contains(extension)) {
+      throw const AccountException('Choose a JPG, PNG or WEBP photo.');
+    }
+    return AvatarUpload(bytes: await file.readAsBytes(), extension: extension);
+  }
+
+  Future<void> _choosePhoto() async {
+    try {
+      final photo = await (widget.pickPhoto ?? _pickFromGallery)();
+      if (photo != null && mounted) {
+        setState(() {
+          _newPhoto = photo;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e is AccountException
+              ? e.message
+              : "We couldn't open your photos.",
+        );
+      }
+    }
   }
 
   Future<void> _save() async {
+    setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      final auth = Supabase.instance.client.auth;
-      if (_user == null) throw StateError('Not signed in');
-      if (_personal) {
-        await auth.updateUser(
-          UserAttributes(
-            data: {
-              'first_name': _fields[0].text.trim(),
-              'last_name': _fields[1].text.trim(),
-              'username': _fields[2].text.trim(),
-              'avatar_url': _avatar,
-            },
-          ),
-        );
-      } else if (_email) {
-        await auth.updateUser(UserAttributes(email: _fields[1].text.trim()));
-      } else {
-        await auth.signInWithPassword(
-          email: _user!.email!,
-          password: _fields[0].text,
-        );
-        await auth.updateUser(UserAttributes(password: _fields[1].text));
-      }
+      final info = await _service.savePersonalInfo(
+        firstName: _first.text.trim(),
+        lastName: _last.text.trim(),
+        username: _username.text.trim(),
+        photo: _newPhoto,
+      );
+      if (!mounted) return;
+      setState(() {
+        _avatarUrl = info.avatarUrl;
+        _newPhoto = null;
+      });
+      _message(context, 'Your changes were saved.');
+    } catch (e) {
       if (mounted) {
-        _message(
-          context,
-          _email
-              ? 'Check your email to confirm the address change.'
-              : 'Changes saved.',
+        setState(
+          () => _error = e is AccountException
+              ? e.message
+              : "We couldn't save your changes. Please try again.",
         );
-        if (!_personal && !_email) {
-          for (final field in _fields) {
-            field.clear();
-          }
-        }
       }
-    } catch (_) {
-      if (mounted)
-        _message(
-          context,
-          'Unable to save changes. Check your details and try again.',
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _avatar() {
+    final photo = _newPhoto;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (photo != null)
+          Container(
+            width: 106,
+            height: 106,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.secondaryDark, width: 2),
+              image: DecorationImage(
+                image: MemoryImage(photo.bytes),
+                fit: BoxFit.cover,
+              ),
+            ),
+          )
+        else
+          AppAvatar(
+            size: 106,
+            imageUrl: _avatarUrl,
+            hasBorder: true,
+            backgroundColor: AppColors.secondaryLight,
+          ),
+        Positioned(
+          right: -6,
+          bottom: -6,
+          child: IconButton.filled(
+            key: const ValueKey('edit-photo'),
+            onPressed: _busy || _loading ? null : _choosePhoto,
+            tooltip: 'Change profile photo',
+            style: IconButton.styleFrom(
+              backgroundColor: AppColors.primaryNavy,
+              side: const BorderSide(color: AppColors.secondaryDark, width: 2),
+            ),
+            icon: const Icon(Iconsax.edit_25, size: 18, color: Colors.white),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsPage(
+    title: 'Personal Information',
+    content: [
+      _intro(
+        'Edit Personal Information',
+        'Update your name, username, and profile photo.',
+      ),
+      if (_loading)
+        const Center(child: CircularProgressIndicator())
+      else ...[
+        Center(child: _avatar()),
+        const SizedBox(height: 30),
+        Form(
+          key: _form,
+          child: Column(
+            children: [
+              AppInputField(
+                key: const ValueKey('first-name'),
+                label: 'First Name',
+                controller: _first,
+                isEnabled: !_busy,
+                validator: (v) => validateName(v, 'first name'),
+              ),
+              const SizedBox(height: 22),
+              AppInputField(
+                key: const ValueKey('last-name'),
+                label: 'Last Name',
+                controller: _last,
+                isEnabled: !_busy,
+                validator: (v) => validateName(v, 'last name'),
+              ),
+              const SizedBox(height: 22),
+              AppInputField(
+                key: const ValueKey('username'),
+                label: 'Username',
+                controller: _username,
+                isEnabled: !_busy,
+                validator: validateUsername,
+              ),
+            ],
+          ),
+        ),
+        _formError(_error),
+      ],
+    ],
+    footer: AppButton(
+      key: const ValueKey('save-changes'),
+      text: 'Save Changes',
+      isLoading: _busy,
+      isDisabled: _loading,
+      onPressed: _save,
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Change Email
+// ---------------------------------------------------------------------------
+
+final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+
+class ChangeEmailScreen extends StatefulWidget {
+  const ChangeEmailScreen({super.key, this.service});
+  final AccountService? service;
+  @override
+  State<ChangeEmailScreen> createState() => _ChangeEmailScreenState();
+}
+
+class _ChangeEmailScreenState extends State<ChangeEmailScreen> {
+  late final AccountService _service = widget.service ?? AccountService();
+  final _form = GlobalKey<FormState>();
+  late final _current = TextEditingController(text: _service.currentEmail);
+  final _new = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _sentTo;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _new.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _error = null);
+    if (!_form.currentState!.validate()) return;
+    final email = _new.text.trim();
+    setState(() => _busy = true);
+    try {
+      await _service.changeEmail(email);
+      if (mounted) setState(() => _sentTo = email);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e is AccountException
+              ? e.message
+              : "We couldn't change your email. Please try again.",
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final labels = _personal
-        ? ['First Name', 'Last Name', 'Username']
-        : _email
-        ? ['Current Email', 'New Email']
-        : ['Current Password', 'New Password', 'Confirm New Password'];
-    return SettingsPage(
-      title: _personal ? 'Personal Information' : 'Account and Security',
-      children: [
-        _intro(
-          _personal
-              ? 'Edit Personal Information'
-              : _email
-              ? 'Edit Email Address'
-              : 'Change Password',
-          _personal
-              ? 'Update your name, username, and profile photo.'
-              : _email
-              ? 'Update your email address and confirm the new one.'
-              : 'Enter your current password and choose a new one.',
-        ),
-        if (_personal) ...[
-          Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                AppAvatar(
-                  size: 106,
-                  imageUrl: _avatar,
-                  hasBorder: true,
-                  backgroundColor: AppColors.secondaryLight,
-                ),
-                Positioned(
-                  right: -6,
-                  bottom: -6,
-                  child: IconButton.filled(
-                    onPressed: _busy ? null : _editPhoto,
-                    tooltip: 'Edit profile photo',
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.primaryNavy,
-                      side: const BorderSide(
-                        color: AppColors.secondaryDark,
-                        width: 2,
-                      ),
-                    ),
-                    icon: const Icon(Icons.edit, size: 20),
-                  ),
-                ),
-              ],
+  Widget build(BuildContext context) => SettingsPage(
+    title: 'Account and Security',
+    content: [
+      _intro(
+        'Edit Email Address',
+        'Update your email address and confirm the new one.',
+      ),
+      Form(
+        key: _form,
+        child: Column(
+          children: [
+            AppInputField(
+              key: const ValueKey('current-email'),
+              label: 'Current Email',
+              controller: _current,
+              isReadOnly: true,
             ),
+            const SizedBox(height: 22),
+            AppInputField(
+              key: const ValueKey('new-email'),
+              label: 'New Email',
+              hint: 'newemail@example.com',
+              controller: _new,
+              isEnabled: !_busy,
+              keyboardType: TextInputType.emailAddress,
+              validator: (value) {
+                final v = (value ?? '').trim();
+                if (v.isEmpty) return 'Enter your new email address.';
+                if (!_emailPattern.hasMatch(v)) {
+                  return 'Enter a valid email address, like name@example.com.';
+                }
+                if (v.toLowerCase() == _current.text.trim().toLowerCase()) {
+                  return 'This is already your email. Enter a different one.';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      _formError(_error),
+      if (_sentTo != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'We sent a confirmation link to $_sentTo. Your email changes '
+            'after you open that link.',
+            key: const ValueKey('email-sent'),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 30),
-        ],
-        Form(
-          key: _form,
-          child: Column(
-            children: List.generate(
-              labels.length,
-              (i) => Padding(
+        ),
+    ],
+    footer: AppButton(
+      key: const ValueKey('save-changes'),
+      text: 'Save Changes',
+      isLoading: _busy,
+      onPressed: _save,
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Change Password
+// ---------------------------------------------------------------------------
+
+class ChangePasswordScreen extends StatefulWidget {
+  const ChangePasswordScreen({super.key, this.service});
+  final AccountService? service;
+  @override
+  State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
+}
+
+class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
+  late final AccountService _service = widget.service ?? AccountService();
+  final _form = GlobalKey<FormState>();
+  final _fields = List.generate(3, (_) => TextEditingController());
+  final _visible = [false, false, false];
+  bool _busy = false;
+  String? _error;
+
+  static const _labels = [
+    'Current Password',
+    'New Password',
+    'Confirm New Password',
+  ];
+  static const _keys = ['current-password', 'new-password', 'confirm-password'];
+
+  @override
+  void dispose() {
+    for (final f in _fields) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _validate(int i, String? value) {
+    final v = value ?? '';
+    if (v.isEmpty) {
+      return i == 0
+          ? 'Enter your current password.'
+          : i == 1
+          ? 'Enter a new password.'
+          : 'Type your new password again.';
+    }
+    if (i == 1) {
+      if (v.length < 8) return 'Use at least 8 characters.';
+      if (v == _fields[0].text) {
+        return 'Your new password must be different from the current one.';
+      }
+    }
+    if (i == 2 && v != _fields[1].text) return 'Passwords do not match.';
+    return null;
+  }
+
+  Future<void> _save() async {
+    setState(() => _error = null);
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      await _service.changePassword(
+        currentPassword: _fields[0].text,
+        newPassword: _fields[1].text,
+      );
+      if (!mounted) return;
+      for (final f in _fields) {
+        f.clear();
+      }
+      _message(context, 'Your password was changed.');
+      Navigator.of(context).maybePop();
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = e is AccountException
+              ? e.message
+              : "We couldn't change your password. Please try again.",
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsPage(
+    title: 'Account and Security',
+    content: [
+      _intro(
+        'Change Password',
+        'Enter your current password and choose a new one.',
+      ),
+      Form(
+        key: _form,
+        child: Column(
+          children: [
+            for (var i = 0; i < 3; i++)
+              Padding(
                 padding: const EdgeInsets.only(bottom: 22),
                 child: AppInputField(
-                  label: labels[i],
+                  key: ValueKey(_keys[i]),
+                  label: _labels[i],
                   controller: _fields[i],
                   isEnabled: !_busy,
-                  isReadOnly: _email && i == 0,
-                  keyboardType: _email
-                      ? TextInputType.emailAddress
-                      : TextInputType.text,
-                  isPassword: !_personal && !_email && !_visible[i],
-                  suffixIcon: !_personal && !_email
-                      ? IconButton(
-                          tooltip: _visible[i]
-                              ? 'Hide password'
-                              : 'Show password',
-                          onPressed: () =>
-                              setState(() => _visible[i] = !_visible[i]),
-                          icon: Icon(
-                            _visible[i]
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                        )
-                      : null,
-                  validator: (value) {
-                    if ((value ?? '').trim().isEmpty)
-                      return 'This field is required.';
-                    if (_email &&
-                        !RegExp(
-                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                        ).hasMatch(value!.trim()))
-                      return 'Enter a valid email address.';
-                    if (_email &&
-                        i == 1 &&
-                        value!.trim() == _fields[0].text.trim())
-                      return 'Enter a different email address.';
-                    if (!_personal && !_email && i == 1 && value!.length < 8)
-                      return 'Use at least 8 characters.';
-                    if (!_personal &&
-                        !_email &&
-                        i == 2 &&
-                        value != _fields[1].text)
-                      return 'Passwords do not match.';
-                    return null;
-                  },
+                  isPassword: !_visible[i],
+                  suffixIcon: IconButton(
+                    key: ValueKey('${_keys[i]}-toggle'),
+                    tooltip: _visible[i] ? 'Hide password' : 'Show password',
+                    onPressed: () => setState(() => _visible[i] = !_visible[i]),
+                    icon: Icon(_visible[i] ? Iconsax.eye : Iconsax.eye_slash),
+                  ),
+                  validator: (v) => _validate(i, v),
                 ),
               ),
-            ),
-          ),
+          ],
         ),
-      ],
-      footer: AppButton(
-        text: 'Save Changes',
-        isLoading: _busy,
-        onPressed: _save,
       ),
-    );
-  }
+      _formError(_error),
+    ],
+    footer: AppButton(
+      key: const ValueKey('save-changes'),
+      text: 'Save Changes',
+      isLoading: _busy,
+      onPressed: _save,
+    ),
+  );
 }
+
+// ---------------------------------------------------------------------------
+// Help & Support
+// ---------------------------------------------------------------------------
 
 class HelpSupportScreen extends StatefulWidget {
   const HelpSupportScreen({super.key});
@@ -496,14 +767,78 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   ];
   static const _answers = [
     'Go to Settings → Account & Security → Change Password, then follow the instructions to update it.',
-    'Payment confirmation may take time. Check with your payment provider before attempting another payment.',
-    'Open Settings → Manage Subscription to check plan and billing availability.',
-    'Open your group and use its invitation option to invite new members.',
+    'Payment confirmation may take time. Keep the QR screen open and tap "Check status". If the QR expires, your plan is not changed and you can generate a new QR.',
+    'Go to Settings → Manage Subscription → View upgrade plans, then choose Trip Pass or Plus. Only group organizers can buy a plan.',
+    'Open your group and use its invite option to share the group code or invite new members.',
   ];
+
+  Future<void> _contact(Uri uri, String copyText) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      await Clipboard.setData(ClipboardData(text: copyText));
+      if (mounted) _message(context, 'Copied $copyText');
+    }
+  }
+
+  void _showContact() => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: AppColors.secondaryDark, width: 2),
+      ),
+      title: const Text('Contact Support'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Our team will get back to you as soon as possible.'),
+          const SizedBox(height: 12),
+          ListTile(
+            key: const ValueKey('support-phone'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Iconsax.call, color: AppColors.primaryNavy),
+            title: const Text(supportPhone),
+            subtitle: const Text('Call or text us'),
+            onTap: () =>
+                _contact(Uri(scheme: 'tel', path: supportPhone), supportPhone),
+          ),
+          ListTile(
+            key: const ValueKey('support-email'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Iconsax.sms, color: AppColors.primaryNavy),
+            title: const Text(supportEmail),
+            subtitle: const Text('Email us'),
+            onTap: () => _contact(
+              Uri(
+                scheme: 'mailto',
+                path: supportEmail,
+                query: 'subject=Ano Tara support',
+              ),
+              supportEmail,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => SettingsPage(
     title: 'Help & Support',
-    children: [
+    content: [
       _intro('How can we help?', 'Tap a question to view the answer.'),
       _heading('FREQUENTLY ASKED QUESTIONS'),
       ...List.generate(
@@ -563,46 +898,12 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
             ),
             const Divider(height: 28),
             AppButton(
+              key: const ValueKey('contact-support'),
               text: 'Contact Support',
               size: AppButtonSize.small,
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => const AlertDialog(
-                  title: Text('Contact Support'),
-                  content: Text(
-                    'Support contact details are not available yet. Please check back later.',
-                  ),
-                ),
-              ),
+              onPressed: _showContact,
             ),
             const SizedBox(height: 12),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
-class SubscriptionScreen extends StatelessWidget {
-  const SubscriptionScreen({super.key});
-  @override
-  Widget build(BuildContext context) => SettingsPage(
-    title: 'Manage Subscription',
-    children: [
-      _intro(
-        'Plan and billing',
-        'Manage your subscription and payment details.',
-      ),
-      const SettingsCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Subscription information unavailable',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            SizedBox(height: 8),
-            Text('Plan and billing management has not been connected yet.'),
           ],
         ),
       ),

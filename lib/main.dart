@@ -1,18 +1,27 @@
-import 'screens/settings/settings_screens.dart';
 import 'package:flutter/material.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
-import 'screens/auth/start_screen.dart';
+import 'core/theme/slide_page_route.dart';
+import 'features/itinerary/data/tomtom_service.dart';
+import 'features/trips/presentation/screens/trips_list_screen.dart';
+import 'features/profile/presentation/screens/profile_screen.dart';
+import 'features/profile/presentation/screens/subscription_screen.dart';
+import 'features/group_chat/presentation/screens/messages_list_screen.dart';
+import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/notifications_screen.dart';
-import 'core/routes/app_routes.dart' as core_routes;
-import 'theme/app_theme.dart';
-
 import 'screens/onboarding/onboarding_flow.dart';
+import 'screens/settings/settings_screens.dart';
+import 'screens/view_trip_members_screen.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await TomTomService.loadLocalConfiguration();
 
   await Supabase.initialize(
     url: 'https://mfeoezkjndigezqrcehh.supabase.co',
@@ -29,41 +38,39 @@ class AnoTaraApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Exclude '/' from routes table since 'home' property is specified
-    final Map<String, WidgetBuilder> appRoutes = {
-      for (final entry in core_routes.AppRoutes.routes.entries)
-        if (entry.key != Navigator.defaultRouteName) entry.key: entry.value,
-
-      AppRoutes.onboarding: (_) => const OnboardingFlow(),
-      AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
-      AppRoutes.home: (_) => const HomeScreen(),
-      AppRoutes.settings: (_) => const SettingsScreen(),
-      AppRoutes.personalInformation: (_) =>
-          const SettingsFormScreen(type: SettingsFormType.personal),
-      AppRoutes.accountSecurity: (_) => const AccountSecurityScreen(),
-      AppRoutes.changeEmail: (_) =>
-          const SettingsFormScreen(type: SettingsFormType.email),
-      AppRoutes.changePassword: (_) =>
-          const SettingsFormScreen(type: SettingsFormType.password),
-      AppRoutes.subscription: (_) => const SubscriptionScreen(),
-      AppRoutes.helpSupport: (_) => const HelpSupportScreen(),
-      AppRoutes.notifications: (_) => const NotificationsScreen(),
-    };
-
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Ano Tara',
       theme: buildAppTheme(),
-      home: const StartScreen(),
-      routes: appRoutes,
+      home: const AuthGate(),
+      // The four main tabs switch with no page transition.
       onGenerateRoute: (settings) {
-        if (settings.name == Navigator.defaultRouteName) {
-          return MaterialPageRoute(
-            builder: (_) => const StartScreen(),
-            settings: settings,
-          );
-        }
-        return core_routes.AppRoutes.onGenerateRoute(settings);
+        final WidgetBuilder? builder = switch (settings.name) {
+          AppRoutes.home => (_) => const HomeScreen(),
+          AppRoutes.trips => (_) => const TripsListScreen(),
+          AppRoutes.groups => (_) => const GroupsListScreen(),
+          AppRoutes.profile => (_) => const ProfileScreen(),
+          _ => null,
+        };
+        if (builder == null) return null;
+        return InstantPageRoute<void>(settings: settings, builder: builder);
+      },
+      routes: {
+        AppRoutes.createTrip: (_) =>
+            const GroupsListScreen(selectGroupForTrip: true),
+        AppRoutes.onboarding: (_) => const OnboardingFlow(),
+        AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
+        AppRoutes.notifications: (_) => const NotificationsScreen(),
+        AppRoutes.subscription: (_) => const SubscriptionScreen(),
+        AppRoutes.settings: (_) => const SettingsScreen(),
+        AppRoutes.personalInformation: (_) =>
+            const PersonalInformationScreen(),
+        AppRoutes.accountSecurity: (_) => const AccountSecurityScreen(),
+        AppRoutes.changeEmail: (_) => const ChangeEmailScreen(),
+        AppRoutes.changePassword: (_) => const ChangePasswordScreen(),
+        AppRoutes.helpSupport: (_) => const HelpSupportScreen(),
+        AppRoutes.messages: (_) => const MessagesListScreen(),
+        AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),
       },
     );
   }

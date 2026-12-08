@@ -31,6 +31,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/node_modules/
 /coverage/
 
 # Symbolication related
@@ -43,3 +44,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Widget Preview related
+.widget_preview/
+
+# Local client configuration and optional build-define overrides.
+/tomtom.local.json
+/assets/config/tomtom.local.json
