@@ -3,6 +3,7 @@ import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/atoms/app_button.dart';
+import '../../../../components/molecules/app_description_card.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -465,7 +466,15 @@ class _HeroTripCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TripMapBanner(status: trip.status, height: 78),
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            clipBehavior: Clip.antiAlias,
+            child: TripMapBanner(
+              status: trip.status,
+              height: 78,
+              imageAsset: 'assets/cover.png',
+            ),
+          ),
           Container(
             height: 1.8,
             width: double.infinity,
@@ -536,45 +545,11 @@ class _HeroTripCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // ABOUT THIS TRIP box
-                Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(minHeight: 84),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.8,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ABOUT THIS TRIP',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.shayne,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        trip.description.isNotEmpty
-                            ? trip.description
-                            : 'No trip description added yet.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
+                AppDescriptionCard(
+                  label: 'ABOUT THIS TRIP',
+                  description: trip.description.isNotEmpty
+                      ? trip.description
+                      : 'No trip description added yet.',
                 ),
               ],
             ),

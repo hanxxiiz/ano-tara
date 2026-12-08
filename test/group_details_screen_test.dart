@@ -58,7 +58,7 @@ void main() {
     expect(find.text('Delete Group'), findsOneWidget);
   });
 
-  testWidgets('selected trip replaces the group name in the header', (
+  testWidgets('selected trip keeps the group name pill above its title', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375, 812);
@@ -81,11 +81,12 @@ void main() {
       matching: find.text(text),
     );
     expect(inHeader('Baguio Retreat'), findsOneWidget);
-    expect(inHeader('The Group'), findsNothing);
+    expect(inHeader('The Group'), findsOneWidget);
 
     await tester.tap(find.text('Siargao Getaway'));
     await tester.pumpAndSettle();
     expect(inHeader('Siargao Getaway'), findsOneWidget);
+    expect(inHeader('The Group'), findsOneWidget);
     expect(find.text('Group Actions'), findsNothing);
   });
 

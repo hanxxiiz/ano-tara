@@ -81,13 +81,41 @@ void main() {
     expect(find.text('Relaxed'), findsOneWidget);
   });
 
+  testWidgets('Profile photo edit button shows its existing feedback', (
+    tester,
+  ) async {
+    await pumpApp(tester, ProfileScreen(repository: repo));
+
+    final editButton = find.byIcon(Iconsax.edit_25);
+    expect(editButton, findsOneWidget);
+    await tapAndSettle(tester, editButton);
+
+    expect(find.text('Photo editing is coming soon.'), findsOneWidget);
+  });
+
+  testWidgets('Profile can open subscription management', (tester) async {
+    await pumpApp(tester, ProfileScreen(repository: repo));
+
+    expect(find.text('Manage Subscription Plan'), findsOneWidget);
+    await tapAndSettle(
+      tester,
+      find.byKey(const ValueKey('manage-subscription')),
+    );
+
+    expect(find.byType(SubscriptionScreen), findsOneWidget);
+    expect(find.text('Manage Subscription'), findsOneWidget);
+  });
+
   testWidgets('Subscription screen has no fabricated plan details', (
     tester,
   ) async {
     await pumpApp(tester, const SubscriptionScreen());
     expect(find.byType(SubscriptionScreen), findsOneWidget);
     expect(find.text('Manage Subscription'), findsOneWidget);
-    expect(find.text('No subscription details'), findsOneWidget);
+    expect(
+      find.text('Usage is unavailable right now. Pull down to try again.'),
+      findsOneWidget,
+    );
     expect(find.text('Plus Plan'), findsNothing);
   });
 

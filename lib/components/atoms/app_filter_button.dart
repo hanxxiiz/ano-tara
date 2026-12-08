@@ -27,47 +27,54 @@ class AppFilterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: AppTapBounce(
-        onTap: onTap,
-        semanticLabel: semanticLabel ?? label,
-        builder: (context, pressed) => Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE9E7E7),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(kFilterIcon, size: 16, color: AppColors.secondaryDark),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontFamily: 'Urbanist',
+    return Align(
+      alignment: Alignment.centerLeft,
+      widthFactor: 1,
+      child: SizedBox(
+        height: 36,
+        child: AppTapBounce(
+          onTap: onTap,
+          semanticLabel: semanticLabel ?? label,
+          builder: (context, pressed) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE9E7E7),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.secondaryDark, width: 1.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  kFilterIcon,
+                  size: 16,
                   color: AppColors.secondaryDark,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
                 ),
-              ),
-              if (hasActiveFilters) ...[
-                const SizedBox(width: 6),
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryOrange,
-                    shape: BoxShape.circle,
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Urbanist',
+                    color: AppColors.secondaryDark,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (hasActiveFilters) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryOrange,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

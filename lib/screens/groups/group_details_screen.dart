@@ -329,7 +329,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   /// 08.01 Create Trip → ready screen; shows the new trip afterwards.
   Future<void> _planTrip() async {
     final result = await Navigator.of(context).push<CreateTripResult>(
-      SmoothPageRoute(page: CreateTripScreen(group: _group)),
+      SlideUpPageRoute(page: CreateTripScreen(group: _group)),
     );
     if (result == null || !mounted) return;
     setState(() {
@@ -367,8 +367,9 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 13, 16, 24),
           children: [
             GroupHeaderOrganism(
-              // The selected trip takes over the header; otherwise the group.
+              // Keep the owning group visible when the selected trip is the title.
               groupName: _focusedTrip?.title ?? _group.name,
+              groupPillName: _focusedTrip == null ? null : _group.name,
               description: _focusedTrip?.description ?? _group.description,
               aboutLabel: _focusedTrip == null
                   ? 'ABOUT THIS GROUP'
@@ -445,7 +446,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         ),
       ),
       bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
+        currentIndex: 3,
         onCreateTrip: _planTrip,
       ),
     );
@@ -641,6 +642,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
               padding: const EdgeInsets.only(bottom: 14),
               child: GroupTripCard(
                 trip: trip,
+                groupName: _group.name,
                 onTap: () => setState(() => _focusedTripId = trip.id),
                 onArrowTap: _group.isOrganizer ? _openGroupActions : null,
               ),
