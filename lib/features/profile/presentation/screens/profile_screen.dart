@@ -10,17 +10,25 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
 import '../../../../models/member_preferences.dart';
 import '../../../../screens/onboarding/onboarding_steps.dart' show formatPeso;
+import '../../../schedule/data/schedule_repository.dart';
+import '../../../schedule/domain/schedule_models.dart';
+import '../../../schedule/presentation/screens/my_schedule_screen.dart';
 import '../../data/profile_repository.dart';
 import '../widgets/preference_category.dart';
 import '../widgets/profile_widgets.dart';
 import 'preference_detail_screens.dart';
 import 'preference_screens.dart';
 
-/// 12.01 — avatar, stats, subscription management and the preferences list.
+/// 12.01 — avatar, stats, schedule entry, subscription management and preferences.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, this.repository});
+  const ProfileScreen({
+    super.key,
+    this.repository,
+    this.scheduleRepository,
+  });
 
   final ProfileRepository? repository;
+  final ScheduleRepository? scheduleRepository;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -29,18 +37,24 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late final ProfileRepository _repo =
       widget.repository ?? ProfileRepository.instance;
+  late final ScheduleRepository _scheduleRepo =
+      widget.scheduleRepository ?? ScheduleRepository.instance;
 
   /// True until saved preferences have been fetched once.
   bool _loading = true;
 
   Future<void> _refresh() async {
-    await _repo.load(force: true);
+    await Future.wait([
+      _repo.load(force: true),
+      _scheduleRepo.load(force: true),
+    ]);
     if (mounted) setState(() {});
   }
 
   @override
   void initState() {
     super.initState();
+    _scheduleRepo.load();
     _repo.load().whenComplete(() {
       if (mounted) setState(() => _loading = false);
     });
@@ -141,6 +155,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ProfileStatsCard(summary: summary),
+                    const SizedBox(height: 28),
+                    const ProfileSectionTitle('Schedule'),
+                    const SizedBox(height: 14),
+                    ValueListenableBuilder<ScheduleSummary>(
+                      valueListenable: _scheduleRepo.summaryNotifier,
+                      builder: (context, schedule, _) => ProfileScheduleCard(
+                        pendingCount: schedule.pendingCount,
+                        clashCount: schedule.clashingInviteCount,
+                        onTap: () {
+                          if (widget.scheduleRepository != null) {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => MyScheduleScreen(
+                                  repository: _scheduleRepo,
+                                ),
+                              ),
+                            );
+                          } else {
+                            Navigator.of(
+                              context,
+                            ).pushNamed(AppRoutes.mySchedule);
+                          }
+                        },
+                      ),
+                    ),
                     const SizedBox(height: 28),
                     const ProfileSectionTitle('Manage Subscription Plan'),
                     const SizedBox(height: 14),

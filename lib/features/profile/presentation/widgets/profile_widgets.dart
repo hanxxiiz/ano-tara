@@ -284,6 +284,142 @@ class ProfileSectionTitle extends StatelessWidget {
       Text(text, style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700));
 }
 
+/// Entry-point card on the Profile screen leading to My Schedule.
+class ProfileScheduleCard extends StatelessWidget {
+  const ProfileScheduleCard({
+    super.key,
+    required this.pendingCount,
+    required this.clashCount,
+    required this.onTap,
+  });
+
+  final int pendingCount;
+  final int clashCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: _ink, width: 2),
+        boxShadow: _hardShadow,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey('profile-my-schedule'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryNavy,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: const AppIcon(
+                    Iconsax.calendar_1,
+                    size: 24,
+                    color: AppColors.white,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'My Schedule',
+                        style: AppTypography.titleLarge.copyWith(
+                          color: _ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      if (pendingCount > 0 || clashCount > 0)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            if (pendingCount > 0)
+                              _ScheduleEntryPill(
+                                label:
+                                    '$pendingCount ${pendingCount == 1 ? 'invite' : 'invites'}',
+                                backgroundColor: AppColors.highlightYellow,
+                                textColor: const Color(0xFF7A5900),
+                              ),
+                            if (clashCount > 0)
+                              _ScheduleEntryPill(
+                                label: '$clashCount clash',
+                                backgroundColor: const Color(0xFFFCE3DA),
+                                textColor: const Color(0xFFC73D1C),
+                              ),
+                          ],
+                        )
+                      else
+                        Text(
+                          'View your trips calendar',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.slate,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 24,
+                  color: _ink,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleEntryPill extends StatelessWidget {
+  const _ScheduleEntryPill({
+    required this.label,
+    required this.backgroundColor,
+    required this.textColor,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.badge.copyWith(
+          color: textColor,
+          fontSize: 11.5,
+          letterSpacing: 0,
+        ),
+      ),
+    );
+  }
+}
+
 /// One row of the Preferences card.
 class ProfilePreferenceItem {
   const ProfilePreferenceItem({

@@ -14,6 +14,8 @@ import 'features/itinerary/data/tomtom_service.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';
+import 'features/schedule/presentation/screens/my_schedule_screen.dart';
+import 'features/schedule/presentation/screens/trip_invites_screen.dart';
 import 'features/group_chat/presentation/screens/messages_list_screen.dart';
 import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
@@ -140,6 +142,8 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
         AppRoutes.subscription: (_) => const SubscriptionScreen(),
+        AppRoutes.mySchedule: (_) => const MyScheduleScreen(),
+        AppRoutes.tripInvites: (_) => const TripInvitesScreen(),
         AppRoutes.settings: (_) => const SettingsScreen(),
         AppRoutes.personalInformation: (_) =>
             const PersonalInformationScreen(),
