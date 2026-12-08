@@ -18,12 +18,15 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>anotara</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
 			<string>io.supabase.anotara</string>
+			<string>anotara-checkout</string>
 			</array>
 		</dict>
 	</array>
