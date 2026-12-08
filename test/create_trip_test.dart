@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:anotara/components/atoms/app_button.dart';
 import 'package:anotara/features/itinerary/data/place_service.dart';
 import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
+import 'package:anotara/features/trips/data/trip_repository.dart';
 import 'package:anotara/features/trips/presentation/screens/create_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/edit_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/widgets/trip_form_widgets.dart';
@@ -129,7 +130,28 @@ void main() {
 
   testWidgets('creating a trip opens the ready screen', (tester) async {
     useTallPhone(tester);
-    final popped = await pushFromHost(tester, CreateTripScreen(group: _group));
+    final popped = await pushFromHost(
+      tester,
+      CreateTripScreen(
+        group: _group,
+        onCreateTrip:
+            ({
+              required groupId,
+              required name,
+              required startDay,
+              required endDay,
+              description,
+              destination,
+              destinationLatitude,
+              destinationLongitude,
+              meetingPlace,
+              meetingAddress,
+              meetingLatitude,
+              meetingLongitude,
+              inviteeIds = const [],
+            }) async => const TripCreateResult('new-trip', []),
+      ),
+    );
 
     await tester.enterText(field('trip-name'), 'Siargao Getaway');
 
@@ -213,7 +235,22 @@ void main() {
     final trip = _group.trips.first;
     final popped = await pushFromHost(
       tester,
-      EditTripScreen.forGroup(group: _group, trip: trip),
+      EditTripScreen.forGroup(
+        group: _group,
+        trip: trip,
+        onUpdateTrip:
+            ({
+              required tripId,
+              required name,
+              required startDay,
+              required endDay,
+              required destination,
+              required meetingPlace,
+              required description,
+              destinationLatitude,
+              destinationLongitude,
+            }) async {},
+      ),
     );
 
     expect(find.text('Edit Trip'), findsOneWidget);

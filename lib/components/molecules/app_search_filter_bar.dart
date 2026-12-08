@@ -3,6 +3,7 @@ import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_icon.dart';
+import '../atoms/app_tap_bounce.dart';
 
 /// M02 Search & filter molecule:
 /// Recipe: A02 Search icon + A04 Input + A08 Filter action.
@@ -85,35 +86,29 @@ class AppSearchFilterBar extends StatelessWidget {
         if (showFilterButton) ...[
           const SizedBox(width: 14),
           // Filter Button (min 44x44px tap target)
-          Semantics(
-            button: true,
-            label: 'Filter',
-            child: GestureDetector(
-              onTap: onFilterTap,
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: AppColors.semanticYellow,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
+          AppTapBounce(
+            onTap: onFilterTap,
+            semanticLabel: 'Filter',
+            builder: (context, pressed) => Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: AppColors.semanticYellow,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+                boxShadow: [
+                  BoxShadow(
                     color: AppColors.secondaryDark,
-                    width: 2.0,
+                    offset: Offset(0, pressed ? 2 : 4),
+                    blurRadius: 0,
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: AppColors.secondaryDark,
-                      offset: Offset(0, 4),
-                      blurRadius: 0,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: AppIcon(
-                    Iconsax.filter5,
-                    color: AppColors.secondaryDark,
-                    size: 24,
-                  ),
+                ],
+              ),
+              child: const Center(
+                child: AppIcon(
+                  Iconsax.filter5,
+                  color: AppColors.secondaryDark,
+                  size: 24,
                 ),
               ),
             ),

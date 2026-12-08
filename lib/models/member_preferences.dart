@@ -30,8 +30,40 @@ class MemberPreferences {
 
   /// One of [TravelPace.values] names, or null if not picked yet.
   final String? travelPace;
+  /// Legacy value read from older rows. The current Supabase schema no longer
+  /// stores this field, so [toMap] intentionally omits it.
   final List<String> availableDays;
   final String notes;
+
+  static const Set<String> _activityOptions = {
+    'Beaches',
+    'Food Trips',
+    'Sightseeing',
+    'Hiking',
+    'Museums',
+    'Shopping',
+    'Nightlife',
+    'Nature Trips',
+  };
+
+  static const Set<String> _dietaryOptions = {
+    'Gluten-free',
+    'Vegan',
+    'Pescatarian',
+    'Keto',
+    'Vegetarian',
+  };
+
+  static const Set<String> _allergyOptions = {
+    'Seafood',
+    'Peanuts',
+    'Dairy',
+    'Gluten',
+    'Eggs',
+    'Shellfish',
+    'Soy',
+    'Sesame',
+  };
 
   MemberPreferences copyWith({
     List<String>? activities,
@@ -61,8 +93,17 @@ class MemberPreferences {
 
   factory MemberPreferences.fromMap(Map<String, dynamic> map) {
     List<String> list(String key) => (map[key] as List<dynamic>? ?? const [])
-        .map((e) => e.toString())
+        .map((value) => value.toString())
         .toList();
+
+    String? other(String key) {
+      final value = map[key]?.toString().trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    final otherInterests = other('other_interests');
+    final otherDietary = other('other_dietary_preference');
+    final otherAllergy = other('other_allergy');
 
     return MemberPreferences(
       activities: list('preferred_activities'),
@@ -77,6 +118,7 @@ class MemberPreferences {
           (map['budget_preference'] as num?) ??
           2000,
       travelPace: map['travel_pace'] as String?,
+      // Keep reads compatible with older records that still have this column.
       availableDays: list('usual_free_days'),
       notes: map['notes'] as String? ?? '',
     );

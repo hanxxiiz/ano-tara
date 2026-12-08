@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'atoms/app_tap_bounce.dart';
 import 'atoms/app_icon.dart';
 
 /// NotificationTile component matching Figma `04.01 · Notifications — all activity`.
@@ -36,20 +37,17 @@ class NotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return AppTapBounce(
       onTap: onTap,
-      child: Container(
+      builder: (context, pressed) => Container(
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: darkNavy,
-            width: 2.0,
-          ),
-          boxShadow: const [
+          border: Border.all(color: darkNavy, width: 2.0),
+          boxShadow: [
             BoxShadow(
               color: darkNavy,
-              offset: Offset(0, 4),
+              offset: Offset(0, pressed ? 2 : 4),
               blurRadius: 0,
             ),
           ],
@@ -71,11 +69,7 @@ class NotificationTile extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Center(
-                        child: AppIcon(
-                          icon,
-                          color: Colors.white,
-                          size: 28,
-                        ),
+                        child: AppIcon(icon, color: Colors.white, size: 28),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -140,10 +134,7 @@ class NotificationTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: unreadIndicatorColor,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: darkNavy,
-                      width: 1.5,
-                    ),
+                    border: Border.all(color: darkNavy, width: 1.5),
                   ),
                 ),
               ),

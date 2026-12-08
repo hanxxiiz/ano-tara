@@ -7,6 +7,7 @@ import '../components/invitation_tile.dart';
 import '../components/organisms/app_top_bar.dart';
 import '../models/notification_models.dart';
 import '../theme/app_theme.dart';
+import '../core/theme/slide_page_route.dart';
 import 'invitation_result_screen.dart';
 
 /// Group Invitation detail screen matching the Figma design.
@@ -15,10 +16,19 @@ class GroupInvitationScreen extends StatelessWidget {
     super.key,
     required this.invitation,
     this.onRespond,
+    this.submit,
+    this.onViewGroup,
   });
 
   final InvitationItem invitation;
   final ValueChanged<InvitationStatus>? onRespond;
+
+  /// Talks to the server. If it throws, the screen shows the message and stays.
+  final Future<void> Function(InvitationStatus decision)? submit;
+
+  /// Runs when "View Group" is tapped on the accepted screen. [context] belongs
+  /// to that screen, so the callback can replace it with the group's page.
+  final Future<void> Function(BuildContext context)? onViewGroup;
 
   static const Color darkNavy = Color(0xFF10052F);
   static const Color inkText = Color(0xFF0F0331);
@@ -37,14 +47,33 @@ class GroupInvitationScreen extends StatelessWidget {
     }
   }
 
-  void _handleRespond(BuildContext context, InvitationStatus decision) {
+  Future<void> _handleRespond(
+    BuildContext context,
+    InvitationStatus decision,
+  ) async {
+    try {
+      await submit?.call(decision);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(e.toString())));
+      return;
+    }
+    if (!context.mounted) return;
     onRespond?.call(decision);
+    final accepted = decision == InvitationStatus.accepted;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => InvitationResultScreen(
-          invitationType: InvitationType.group,
-          accepted: decision == InvitationStatus.accepted,
-          targetName: invitation.title,
+      SlidePageRoute(
+        page: Builder(
+          builder: (resultContext) => InvitationResultScreen(
+            invitationType: InvitationType.group,
+            accepted: accepted,
+            targetName: invitation.title,
+            onPrimaryAction: accepted && onViewGroup != null
+                ? () => onViewGroup!(resultContext)
+                : null,
+          ),
         ),
       ),
     );
@@ -61,7 +90,6 @@ class GroupInvitationScreen extends StatelessWidget {
         top: false,
         child: Column(
           children: [
-            Container(height: 1, color: darkNavy),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -249,36 +277,44 @@ class GroupInvitationScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
-
-                    // Action Buttons
-                    if (isPending) ...[
-                      AppButton(
-                        text: 'Accept Invitation',
-                        variant: AppButtonVariant.primaryNavy,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () =>
-                            _handleRespond(context, InvitationStatus.accepted),
-                      ),
-                      const SizedBox(height: 10),
-                      AppButton(
-                        text: 'Decline',
-                        variant: AppButtonVariant.secondary,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () =>
-                            _handleRespond(context, InvitationStatus.declined),
-                      ),
-                    ] else
-                      AppButton(
-                        text: 'Back to Invitations',
-                        variant: AppButtonVariant.primaryNavy,
-                        customHeight: 48,
-                        borderRadius: 14,
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
                   ],
                 ),
+              ),
+            ),
+            // Buttons sit at the bottom edge, outside the scrolling content.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isPending) ...[
+                    AppButton(
+                      text: 'Accept Invitation',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () =>
+                          _handleRespond(context, InvitationStatus.accepted),
+                    ),
+                    const SizedBox(height: 10),
+                    AppButton(
+                      text: 'Decline',
+                      variant: AppButtonVariant.secondary,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () =>
+                          _handleRespond(context, InvitationStatus.declined),
+                    ),
+                  ] else
+                    AppButton(
+                      text: 'Back to Invitations',
+                      variant: AppButtonVariant.primaryNavy,
+                      customHeight: 48,
+                      borderRadius: 14,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                ],
               ),
             ),
           ],
@@ -289,10 +325,7 @@ class GroupInvitationScreen extends StatelessWidget {
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-  });
+  const _DetailRow({required this.label, required this.value});
 
   final String label;
   final String value;

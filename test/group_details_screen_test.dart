@@ -58,7 +58,7 @@ void main() {
     expect(find.text('Delete Group'), findsOneWidget);
   });
 
-  testWidgets('selected trip replaces the group name in the header', (
+  testWidgets('selected trip keeps the group name pill above its title', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375, 812);
@@ -81,11 +81,12 @@ void main() {
       matching: find.text(text),
     );
     expect(inHeader('Baguio Retreat'), findsOneWidget);
-    expect(inHeader('The Group'), findsNothing);
+    expect(inHeader('The Group'), findsOneWidget);
 
     await tester.tap(find.text('Siargao Getaway'));
     await tester.pumpAndSettle();
     expect(inHeader('Siargao Getaway'), findsOneWidget);
+    expect(inHeader('The Group'), findsOneWidget);
     expect(find.text('Group Actions'), findsNothing);
   });
 
@@ -153,10 +154,20 @@ void main() {
     await tester.pumpAndSettle();
 
     final day4 = RegExp(r'^[A-Za-z]+ 4, ');
-    expect(find.text('All'), findsOneWidget);
+    expect(find.text('All members'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel(RegExp('^Filter availability')));
-    await tester.pumpAndSettle();
+    Future<void> openFilter() async {
+      await tester.tap(find.bySemanticsLabel(RegExp('^Filter availability')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> apply() async {
+      await tester.tap(find.text('Apply Filters'));
+      await tester.pumpAndSettle();
+    }
+
+    await openFilter();
+    expect(find.text('Filter Availability'), findsOneWidget);
     expect(find.byType(AvailabilityMemberFilterPanel), findsOneWidget);
     // Pending invitees can't mark dates, so they aren't listed.
     expect(find.bySemanticsLabel('Louielyn Abella'), findsNothing);
@@ -164,16 +175,19 @@ void main() {
     // Carla is free on the 4th; unticking her drops her from the count.
     await tester.tap(find.bySemanticsLabel('Carla Santos'));
     await tester.pumpAndSettle();
-    expect(find.text('All'), findsNothing);
+    await apply();
+    expect(find.text('All members'), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('${day4.pattern}2 of 5 available\$')),
       findsOneWidget,
     );
 
     // Ticking her again goes back to "All".
+    await openFilter();
     await tester.tap(find.bySemanticsLabel('Carla Santos'));
     await tester.pumpAndSettle();
-    expect(find.text('All'), findsOneWidget);
+    await apply();
+    expect(find.text('All members'), findsOneWidget);
     expect(
       find.bySemanticsLabel(RegExp('${day4.pattern}3 of 6 available\$')),
       findsOneWidget,
@@ -248,8 +262,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Share Group Code'), findsOneWidget);
+    // The header avatar also shows an initial, so only look in the sheet.
     for (final char in 'BTN73'.split('')) {
-      expect(find.text(char), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(char),
+        ),
+        findsOneWidget,
+      );
     }
   });
 

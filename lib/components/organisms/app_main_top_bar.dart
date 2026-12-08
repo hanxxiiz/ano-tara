@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
+import '../../app_routes.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../atoms/app_button.dart';
 import '../atoms/app_icon.dart';
-import '../../main.dart';
-import '../../screens/auth/login_screen.dart';
+import '../../app_routes.dart';
 
 /// Reusable non-scrollable top navigation bar matching Ano Tara Figma designs.
 /// Pinned at the top of Scaffold so profile, notifications, and settings NEVER scroll with page content.
@@ -20,8 +19,6 @@ class AppMainTopBar extends StatefulWidget implements PreferredSizeWidget {
   final VoidCallback? onNotificationTap;
   final VoidCallback? onSettingsTap;
   final bool hasUnreadNotifications;
-  final bool isNotificationSelected;
-  final bool isSettingsSelected;
   final Color backgroundColor;
 
   const AppMainTopBar({
@@ -32,8 +29,6 @@ class AppMainTopBar extends StatefulWidget implements PreferredSizeWidget {
     this.onNotificationTap,
     this.onSettingsTap,
     this.hasUnreadNotifications = false,
-    this.isNotificationSelected = false,
-    this.isSettingsSelected = false,
     this.backgroundColor = AppColors.white,
   });
 
@@ -49,73 +44,6 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   bool _isProfilePressed = false;
   bool _isNotifPressed = false;
   bool _isSettingsPressed = false;
-  int? _activeRightIndex; // 0 = notification, 1 = settings
-
-  void _showSettingsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border.all(color: AppColors.secondaryDark, width: 2.0),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.secondaryDark,
-                blurRadius: 0,
-                offset: Offset(0, -3),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.secondaryDark.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Settings',
-                style: AppTypography.titleLarge.copyWith(
-                  color: AppColors.secondaryDark,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
-              ),
-              const SizedBox(height: 20),
-              AppButton(
-                text: 'Log Out',
-                variant: AppButtonVariant.destructive,
-                iconLeading: const Icon(
-                  Iconsax.logout,
-                  color: AppColors.white,
-                  size: 20,
-                ),
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await supabase.auth.signOut();
-                  if (context.mounted) {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                      (route) => false,
-                    );
-                  }
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 
   Future<void> _handleBackTapUp(BuildContext context) async {
     if (!_isBackPressed) {
@@ -148,10 +76,7 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   }
 
   Future<void> _handleNotifTapUp(BuildContext context) async {
-    setState(() {
-      _isNotifPressed = true;
-      _activeRightIndex = _activeRightIndex == 0 ? null : 0;
-    });
+    setState(() => _isNotifPressed = true);
     await Future<void>.delayed(const Duration(milliseconds: 140));
     if (mounted) {
       setState(() => _isNotifPressed = false);
@@ -162,10 +87,7 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
   }
 
   Future<void> _handleSettingsTapUp(BuildContext context) async {
-    setState(() {
-      _isSettingsPressed = true;
-      _activeRightIndex = _activeRightIndex == 1 ? null : 1;
-    });
+    setState(() => _isSettingsPressed = true);
     await Future<void>.delayed(const Duration(milliseconds: 140));
     if (mounted) {
       setState(() => _isSettingsPressed = false);
@@ -173,20 +95,17 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
     if (widget.onSettingsTap != null) {
       widget.onSettingsTap!();
     } else if (context.mounted) {
-      _showSettingsSheet(context);
+      Navigator.of(context).pushNamed(AppRoutes.settings);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final routeName = ModalRoute.of(context)?.settings.name;
     final bool notifHighlighted =
-        widget.isNotificationSelected ||
-        _isNotifPressed ||
-        _activeRightIndex == 0;
+        routeName == AppRoutes.notifications || _isNotifPressed;
     final bool settingsHighlighted =
-        widget.isSettingsSelected ||
-        _isSettingsPressed ||
-        _activeRightIndex == 1;
+        (routeName?.startsWith('/settings') ?? false) || _isSettingsPressed;
 
     final Color notifColor = notifHighlighted
         ? AppColors.primaryNavy
@@ -199,6 +118,13 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
       backgroundColor: widget.backgroundColor,
       elevation: 0,
       scrolledUnderElevation: 0,
+      // Light gray divider under the bar, shared with every other top bar.
+      shape: const Border(
+        bottom: BorderSide(
+          color: AppTypography.topBarDividerColor,
+          width: AppTypography.topBarDividerThickness,
+        ),
+      ),
       automaticallyImplyLeading: false,
       titleSpacing: 20,
       title: Row(

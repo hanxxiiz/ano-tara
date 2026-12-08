@@ -66,16 +66,9 @@ void main() {
               'created_at': '2026-01-01T00:00:00Z',
             },
           };
-        case '/rest/v1/trip_members':
-          expect(request.url.queryParameters['user_id'], 'eq.user-1');
-          data = [
-            {'trip_id': 'real-trip'},
-          ];
-        case '/rest/v1/group_members':
-          data = [
-            {'group_id': 'group-1', 'role': 'organizer'},
-          ];
-        case '/rest/v1/trips':
+        case '/rest/v1/rpc/anotara_refresh_trip_statuses':
+          data = 0;
+        case '/rest/v1/rpc/anotara_my_trips':
           data = [
             {
               'id': 'real-trip',
@@ -85,7 +78,8 @@ void main() {
               'starts_at': '2026-12-01T04:00:00Z',
               'ends_at': '2026-12-02T04:00:00Z',
               'destination_name': 'Cebu',
-              'groups': {'name': 'Friends'},
+              'group_name': 'Friends',
+              'is_organizer': true,
             },
           ];
         default:

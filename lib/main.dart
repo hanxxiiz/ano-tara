@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
+import 'services/checkout_return.dart';
+import 'features/subscription/presentation/screens/payment_method_screen.dart';
 import 'package:flutter/material.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/services/auth_service.dart';
 
 import 'app_routes.dart';
+import 'core/theme/slide_page_route.dart';
 import 'features/itinerary/data/tomtom_service.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
@@ -13,6 +19,7 @@ import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/onboarding/onboarding_flow.dart';
+import 'screens/settings/settings_screens.dart';
 import 'screens/view_trip_members_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -31,27 +38,125 @@ Future<void> main() async {
 
 final supabase = Supabase.instance.client;
 
-class AnoTaraApp extends StatelessWidget {
+class AnoTaraApp extends StatefulWidget {
   const AnoTaraApp({super.key});
+
+  @override
+  State<AnoTaraApp> createState() => _AnoTaraAppState();
+}
+
+class _AnoTaraAppState extends State<AnoTaraApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  StreamSubscription<Uri>? _links;
+  StreamSubscription<AuthState>? _auth;
+  String? _pendingReturn;
+  @override
+  void initState() {
+    super.initState();
+    _auth = supabase.auth.onAuthStateChange.listen((_) => _flushReturn());
+    if (kIsWeb) {
+      _receiveReturn(Uri.base);
+    } else {
+      try {
+        final links = AppLinks();
+        _links = links.uriLinkStream.listen(_receiveReturn, onError: (_) {});
+        links
+            .getInitialLink()
+            .then((uri) {
+              if (uri != null && mounted) _receiveReturn(uri);
+            })
+            .catchError((_) {});
+      } catch (_) {
+        /* Unsupported desktop or test platform. */
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _flushReturn());
+  }
+
+  void _receiveReturn(Uri uri) {
+    final id = checkoutReturnPaymentId(uri);
+    if (id == null || !mounted) return;
+    _pendingReturn = id;
+    _flushReturn();
+  }
+
+  void _flushReturn() {
+    if (!mounted ||
+        _pendingReturn == null ||
+        supabase.auth.currentSession == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _pendingReturn == null ||
+          _navigator.currentState == null ||
+          supabase.auth.currentSession == null) {
+        return;
+      }
+      final id = _pendingReturn!;
+      _pendingReturn = null;
+      _navigator.currentState!.pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: '/payment-return'),
+          builder: (_) => PaymentMethodScreen(paymentId: id),
+        ),
+        (route) => route.isFirst,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    _auth?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigator,
+      initialRoute: '/',
       debugShowCheckedModeBanner: false,
       title: 'Ano Tara',
       theme: buildAppTheme(),
       home: const AuthGate(),
+      // The four main tabs switch with no page transition.
+      onGenerateRoute: (settings) {
+        final WidgetBuilder? builder = switch (settings.name) {
+          AppRoutes.home => (_) => const HomeScreen(),
+          AppRoutes.trips => (_) => const TripsListScreen(),
+          AppRoutes.groups => (_) => const GroupsListScreen(),
+          AppRoutes.profile => (_) => const ProfileScreen(),
+          _ => null,
+        };
+        if (builder != null) {
+          return InstantPageRoute<void>(settings: settings, builder: builder);
+        }
+        final page = switch (settings.name) {
+          AppRoutes.settings => const SettingsScreen(),
+          AppRoutes.personalInformation => const PersonalInformationScreen(),
+          AppRoutes.accountSecurity => const AccountSecurityScreen(),
+          AppRoutes.changeEmail => const ChangeEmailScreen(),
+          AppRoutes.changePassword => const ChangePasswordScreen(),
+          AppRoutes.helpSupport => const HelpSupportScreen(),
+          AppRoutes.subscription => const SubscriptionScreen(),
+          _ => null,
+        };
+        return page == null
+            ? null
+            : SlidePageRoute<void>(
+                page: page,
+                settings: settings,
+                slideRight: true,
+              );
+      },
       routes: {
-        AppRoutes.home: (_) => const HomeScreen(),
         AppRoutes.createTrip: (_) =>
             const GroupsListScreen(selectGroupForTrip: true),
-        AppRoutes.groups: (_) => const GroupsListScreen(),
         AppRoutes.onboarding: (_) => const OnboardingFlow(),
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
-        AppRoutes.trips: (_) => const TripsListScreen(),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
-        AppRoutes.profile: (_) => const ProfileScreen(),
-        AppRoutes.subscription: (_) => const SubscriptionScreen(),
         AppRoutes.messages: (_) => const MessagesListScreen(),
         AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),
       },

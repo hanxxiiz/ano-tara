@@ -1,9 +1,5 @@
 /// Invitation response status for a trip participant.
-enum TripResponseStatus {
-  going,
-  notGoing,
-  pending,
-}
+enum TripResponseStatus { going, notGoing, pending }
 
 extension TripResponseStatusLabel on TripResponseStatus {
   String get label {
@@ -19,12 +15,7 @@ extension TripResponseStatusLabel on TripResponseStatus {
 }
 
 /// Filter options for the Invitation Responses list.
-enum TripResponseFilter {
-  all,
-  going,
-  notGoing,
-  pending,
-}
+enum TripResponseFilter { all, going, notGoing, pending }
 
 extension TripResponseFilterLabel on TripResponseFilter {
   String get label {
@@ -93,68 +84,3 @@ class TripParticipant {
     );
   }
 }
-
-/// Default seed participants matching Figma screens 07.07 and 07.09.
-const List<TripParticipant> defaultTripParticipants = [
-  TripParticipant(
-    id: 'p-1',
-    name: 'Louielyn Abella',
-    username: 'blackxswann',
-    status: TripResponseStatus.going,
-  ),
-  TripParticipant(
-    id: 'p-2',
-    name: 'Hannah S. Labandero',
-    username: 'hannah.l',
-    status: TripResponseStatus.going,
-  ),
-  TripParticipant(
-    id: 'p-3',
-    name: 'Carla Santos',
-    username: 'carla.s',
-    status: TripResponseStatus.notGoing,
-  ),
-  TripParticipant(
-    id: 'p-4',
-    name: 'Jessa',
-    username: 'jessa.c',
-    status: TripResponseStatus.pending,
-    isNudged: true,
-  ),
-  TripParticipant(
-    id: 'p-5',
-    name: 'Nico',
-    username: 'nico.t',
-    status: TripResponseStatus.pending,
-  ),
-  TripParticipant(
-    id: 'p-6',
-    name: 'Ana',
-    username: 'ana.p',
-    status: TripResponseStatus.pending,
-  ),
-  TripParticipant(
-    id: 'p-7',
-    name: 'Mika',
-    username: 'mika.s',
-    status: TripResponseStatus.pending,
-  ),
-  TripParticipant(
-    id: 'p-8',
-    name: 'Paolo',
-    username: 'paolo.r',
-    status: TripResponseStatus.pending,
-  ),
-  TripParticipant(
-    id: 'p-9',
-    name: 'Ella',
-    username: 'ella.b',
-    status: TripResponseStatus.pending,
-  ),
-  TripParticipant(
-    id: 'p-10',
-    name: 'John',
-    username: 'john.m',
-    status: TripResponseStatus.pending,
-  ),
-];

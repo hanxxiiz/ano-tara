@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../atoms/app_icon.dart';
+import '../atoms/app_avatar.dart';
 
 /// Compact group entry with the same press feedback as AppButton.
 class GroupTile extends StatefulWidget {
-  const GroupTile({super.key, required this.name, this.onTap});
+  const GroupTile({super.key, required this.name, this.onTap, this.avatarUrl});
   final String name;
   final VoidCallback? onTap;
+  final String? avatarUrl;
 
   @override
   State<GroupTile> createState() => _GroupTileState();
@@ -16,6 +16,11 @@ class GroupTile extends StatefulWidget {
 
 class _GroupTileState extends State<GroupTile> {
   bool _isPressed = false;
+
+  String get _initial {
+    final name = widget.name.trim();
+    return name.isEmpty ? '' : name.characters.first.toUpperCase();
+  }
 
   Future<void> _handleTapUp(TapUpDetails details) async {
     setState(() => _isPressed = true);
@@ -65,19 +70,18 @@ class _GroupTileState extends State<GroupTile> {
                       color: AppColors.secondaryDark,
                       width: 2,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.secondaryDark,
-                        offset: Offset(0, _isPressed ? 2 : 4),
-                        blurRadius: 0,
-                      ),
-                    ],
                   ),
-                  child: const Center(
-                    child: AppIcon(
-                      Iconsax.profile_2user5,
-                      size: 30,
-                      color: Color(0xFFF4773D),
+                  child: AppGroupPhoto(
+                    url: widget.avatarUrl,
+                    borderRadius: BorderRadius.circular(14),
+                    fallback: Center(
+                      child: Text(
+                        _initial,
+                        style: AppTypography.h2.copyWith(
+                          color: const Color(0xFFF4773D),
+                          fontSize: 40,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -91,7 +95,7 @@ class _GroupTileState extends State<GroupTile> {
                   fontWeight: FontWeight.w700,
                 ),
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ],

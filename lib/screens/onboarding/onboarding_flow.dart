@@ -1,39 +1,55 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/member_preferences.dart';
+import '../../components/molecules/app_toast.dart';
+import '../../core/theme/slide_page_route.dart';
 import '../../services/preferences_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/auth_widgets.dart';
 import '../../widgets/onboarding_widgets.dart';
+import '../../app_routes.dart';
 import 'onboarding_steps.dart';
 
-/// The 7-step onboarding questionnaire.
+/// The 6-step onboarding questionnaire.
 ///
 /// After sign up it ends at Home. With [editing] set, it loads the saved
 /// answers first and pops back with `true` once they are saved.
 class OnboardingFlow extends StatefulWidget {
-  const OnboardingFlow({super.key, this.editing = false, this.service});
+  const OnboardingFlow({
+    super.key,
+    this.editing = false,
+    this.service,
+    this.onCompleted,
+  });
 
   final bool editing;
   final PreferencesService? service;
+  final VoidCallback? onCompleted;
 
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const _stepCount = 7;
+  static const _stepCount = 6;
 
   late final PreferencesService _service =
       widget.service ?? PreferencesService();
 
   int _step = 0;
+
+  /// Direction of the last step change, for the slide transition.
+  bool _forward = true;
   bool _loading = false;
   bool _saving = false;
 
   final _activities = <String>{};
   final _dietary = <String>{};
   final _allergies = <String>{};
+
+  /// No longer asked during onboarding; kept so editing preserves any days
+  /// saved earlier.
   final _days = <String>{};
   num _budgetMin = 2000;
   num _budgetMax = 10000;
@@ -147,8 +163,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         if (_activities.isEmpty) return 'Pick at least one activity.';
       case 4:
         if (_pace == null) return 'Choose a travel pace.';
-      case 5:
-        if (_days.isEmpty) return 'Pick at least one day.';
     }
     return null;
   }
@@ -160,8 +174,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       return;
     }
     FocusScope.of(context).unfocus();
+    // The step's problem is resolved, so clear any warning toast.
+    hideAppToast();
     if (_step < _stepCount - 1) {
-      setState(() => _step++);
+      setState(() {
+        _forward = true;
+        _step++;
+      });
     } else {
       _finish();
     }
@@ -169,8 +188,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   void _back() {
     FocusScope.of(context).unfocus();
+    hideAppToast();
     if (_step > 0) {
-      setState(() => _step--);
+      setState(() {
+        _forward = false;
+        _step--;
+      });
     } else {
       Navigator.of(context).maybePop();
     }
@@ -187,7 +210,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       return;
     } catch (e) {
       debugPrint('SAVE FAILED: $e');
-      _showMessage("Couldn't save your answers. Please try again.");
+      _showMessage(
+        kDebugMode
+            ? 'Save failed: $e'
+            : "Couldn't save your answers. Please try again.",
+      );
       if (mounted) setState(() => _saving = false);
       return;
     }
@@ -202,23 +229,22 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _showMessage('Preferences updated.');
       Navigator.of(context).pop(true);
     } else {
-      // Rebuilds AuthGate, which now finds saved preferences and shows Home.
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+      // When embedded in AuthGate, refresh its database check. When opened as
+      // a standalone route, take the user directly to Home after saving.
+      final onCompleted = widget.onCompleted;
+      if (onCompleted != null) {
+        onCompleted();
+      } else {
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
+      }
     }
   }
 
   void _showMessage(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      // Floats above the Next button so it never blocks it.
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(24, 0, 24, 96),
-        ),
-      );
+    showAppToast(context, text);
   }
 
   Widget _currentStep() {
@@ -247,7 +273,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         }),
       ),
       4 => PaceStep(pace: _pace, onChanged: (v) => setState(() => _pace = v)),
-      5 => DaysStep(selected: _days, onToggle: (v) => _toggle(_days, v)),
       _ => NotesStep(controller: _notes),
     };
   }
@@ -256,6 +281,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget build(BuildContext context) {
     final canGoBack = _step > 0 || Navigator.of(context).canPop();
     final isLast = _step == _stepCount - 1;
+    // While the keyboard is up, Next moves into the scrolling content so it
+    // never sits on top of the field being typed in.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final nextButton = AppButton(
+      label: isLast ? 'Finish' : 'Next',
+      loading: _saving,
+      onPressed: _next,
+    );
 
     return PopScope(
       // System back moves to the previous question instead of leaving.
@@ -297,24 +330,37 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     ),
                     Expanded(
                       child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: KeyedSubtree(
-                            key: ValueKey(_step),
-                            child: _currentStep(),
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            DirectionalSlideSwitcher(
+                              forward: _forward,
+                              child: KeyedSubtree(
+                                key: ValueKey(_step),
+                                // Bottom room keeps the last item's drop
+                                // shadow inside the slide clip.
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _currentStep(),
+                                ),
+                              ),
+                            ),
+                            if (keyboardOpen) ...[
+                              const SizedBox(height: 20),
+                              nextButton,
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: AppButton(
-                        label: isLast ? 'Finish' : 'Next',
-                        loading: _saving,
-                        onPressed: _next,
+                    if (!keyboardOpen)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: nextButton,
                       ),
-                    ),
                   ],
                 ),
         ),

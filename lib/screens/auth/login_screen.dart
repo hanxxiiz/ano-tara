@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:io';
 
 import 'dart:async';
 import '../../app_routes.dart';
+import '../../components/molecules/app_toast.dart';
 import '../../widgets/auth_widgets.dart';
 import 'forgot_password_screen.dart';
 import 'sign_up_screen.dart';
@@ -11,7 +13,9 @@ import 'validators.dart';
 import 'package:anotara/main.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.confirmationMessage});
+
+  final String? confirmationMessage;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -46,9 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
   //temporaray notification for erros and other
   void _show(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg, type: AppToastType.error);
   }
 
   // Turn Supabase auth errors into plain-language messages.
@@ -82,18 +84,16 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
-      final response = await supabase.auth.signInWithPassword(
+      await supabase.auth.signInWithPassword(
         email: _email.text.trim(),
         password: _password.text,
       );
 
       if (!mounted) return;
 
-      if (response.user != null) {
-        Navigator.of(
-          context,
-        ).pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
-      }
+      // AuthGate now has the session and will choose onboarding or home based
+      // on the member's saved preferences. The auth listener below returns to
+      // that gate instead of forcing every account straight to Home.
     } on AuthException catch (e) {
       _show(_friendlyAuthError(e));
     } on SocketException {
@@ -135,6 +135,22 @@ class _LoginScreenState extends State<LoginScreen> {
         const LogoBadge(),
         const SizedBox(height: 24),
         const AuthHeader(title: 'Welcome Back'),
+        if (widget.confirmationMessage != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF7EF),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              widget.confirmationMessage!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF176B3A)),
+            ),
+          ),
+        ],
         const SizedBox(height: 28),
         Form(
           key: _formKey,
@@ -165,9 +181,9 @@ class _LoginScreenState extends State<LoginScreen> {
           alignment: Alignment.centerRight,
           child: TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.black),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(SlidePageRoute(page: const ForgotPasswordScreen())),
             child: const Text(
               'Forgot password?',
               style: TextStyle(fontSize: 14),
@@ -176,10 +192,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 20),
         AppButton(label: 'Log In', loading: _loading, onPressed: _logIn),
-        const OrDivider(),
+        const SizedBox(height: 14),
         AppButton(
           label: 'Continue with Google',
-          icon: Icons.person,
+          leading: const GoogleMonoIcon(),
           variant: AppButtonVariant.secondary,
           loading: _googleLoading,
           onPressed: _continueWithGoogle,
@@ -188,9 +204,9 @@ class _LoginScreenState extends State<LoginScreen> {
         FooterPrompt(
           prompt: "Don't have an account?",
           action: 'Sign Up',
-          onTap: () => Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const SignUpScreen()),
-          ),
+          onTap: () => Navigator.of(
+            context,
+          ).pushReplacement(SlidePageRoute(page: const SignUpScreen())),
         ),
       ],
     );

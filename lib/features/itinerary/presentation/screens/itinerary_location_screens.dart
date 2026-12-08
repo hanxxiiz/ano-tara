@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -26,14 +27,13 @@ PreferredSizeWidget itineraryAppBar(
       icon: const Icon(Iconsax.arrow_left, color: AppColors.secondaryDark),
       onPressed: () => Navigator.of(context).maybePop(),
     ),
-    title: Text(
-      title,
-      style: AppTypography.h3.copyWith(color: AppColors.secondaryDark),
-    ),
+    title: Text(title, style: AppTypography.topBarTitle),
     actions: actions,
-    bottom: const PreferredSize(
-      preferredSize: Size.fromHeight(1),
-      child: Divider(height: 1, thickness: 1, color: AppColors.secondaryDark),
+    shape: const Border(
+      bottom: BorderSide(
+        color: AppTypography.topBarDividerColor,
+        width: AppTypography.topBarDividerThickness,
+      ),
     ),
   );
 }
@@ -80,12 +80,9 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
       if (mounted) setState(() => _topPicks = picks);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not load places. Check your TomTom key and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Could not load places. Check your TomTom key and connection.',
         );
       }
     }
@@ -128,12 +125,9 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
       setState(() => _results = results);
     } catch (_) {
       if (mounted && token == _searchToken) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Place search failed. Check your TomTom key and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Place search failed. Check your TomTom key and connection.',
         );
       }
     }
@@ -194,8 +188,12 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
                 pins: pins,
                 onPinTap: selected != null
                     ? null
-                    : (pin) =>
-                          _select([..._shown, ..._badgePlaces].firstWhere((p) => p.id == pin.id)),
+                    : (pin) => _select(
+                        [
+                          ..._shown,
+                          ..._badgePlaces,
+                        ].firstWhere((p) => p.id == pin.id),
+                      ),
               ),
             ),
             Positioned(
@@ -274,12 +272,21 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
           openingHours: place.openingHours,
         ),
         const SizedBox(height: 12),
-        Text('Phone: ${place.phone?.isNotEmpty == true ? place.phone : 'Not available'}',
-            style: AppTypography.bodySmall),
+        Text(
+          'Phone: ${place.phone?.isNotEmpty == true ? place.phone : 'Not available'}',
+          style: AppTypography.bodySmall,
+        ),
         const SizedBox(height: 8),
-        Text('Opening hours (local time, next 7 days)', style: AppTypography.bodySmall),
-        Text(place.openingHours.isEmpty ? 'Not available' : place.openingHours.join('\n'),
-            style: AppTypography.bodySmall),
+        Text(
+          'Opening hours (local time, next 7 days)',
+          style: AppTypography.bodySmall,
+        ),
+        Text(
+          place.openingHours.isEmpty
+              ? 'Not available'
+              : place.openingHours.join('\n'),
+          style: AppTypography.bodySmall,
+        ),
         const SizedBox(height: 20),
         AppButton(
           text: 'Confirm Location',
@@ -467,11 +474,15 @@ class ViewInMapScreen extends StatelessWidget {
   Future<List<String>> _loadHours() async {
     if (openingHours.isNotEmpty) return openingHours;
     try {
-      final places = await (placeService ?? defaultPlaceService).search(address, placeName);
+      final places = await (placeService ?? defaultPlaceService).search(
+        address,
+        placeName,
+      );
       for (final place in places) {
         if (place.name.toLowerCase() == placeName.toLowerCase() &&
             place.hasCoordinates &&
-            distanceKm(latitude, longitude, place.latitude!, place.longitude!) < 0.2) {
+            distanceKm(latitude, longitude, place.latitude!, place.longitude!) <
+                0.2) {
           return place.openingHours;
         }
       }
@@ -513,7 +524,8 @@ class ViewInMapScreen extends StatelessWidget {
                 FutureBuilder<List<String>>(
                   future: _loadHours(),
                   builder: (context, snapshot) => PlaceCard(
-                    name: placeName, address: address,
+                    name: placeName,
+                    address: address,
                     openingHours: snapshot.data ?? openingHours,
                   ),
                 ),
