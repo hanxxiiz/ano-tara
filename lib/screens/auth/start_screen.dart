@@ -1,10 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../components/atoms/app_button.dart';
 import '../../core/theme/slide_page_route.dart';
 import '../../core/constants/app_colors.dart';
-import '../../features/schedule/presentation/dev_schedule_preview.dart';
 import 'login_screen.dart';
 import 'sign_up_screen.dart';
 
@@ -49,16 +47,6 @@ class StartScreen extends StatelessWidget {
                   context,
                 ).push(SlidePageRoute(page: const LoginScreen())),
               ),
-              // TODO(remove): Temporary My Schedule preview shortcut (debug only).
-              if (kDebugMode) ...[
-                const SizedBox(height: 12),
-                AppButton(
-                  text: 'Preview My Schedule (Temp)',
-                  customHeight: 44,
-                  variant: AppButtonVariant.ghost,
-                  onPressed: () => openTempSchedulePreview(context),
-                ),
-              ],
             ],
           ),
         ),

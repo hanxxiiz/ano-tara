@@ -54,7 +54,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _scheduleRepo.load();
+    _scheduleRepo.load(force: true);
     _repo.load().whenComplete(() {
       if (mounted) setState(() => _loading = false);
     });
@@ -182,13 +182,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 28),
                     const ProfileSectionTitle('Manage Subscription Plan'),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     ManageSubscriptionCard(
                       onManageSubscription: () => Navigator.of(
                         context,
                       ).pushNamed(AppRoutes.subscription),
                     ),
-                    const SizedBox(height: 34),
+                    const SizedBox(height: 24),
                     const ProfileSectionTitle('Preferences'),
                     const SizedBox(height: 14),
                     if (_loading)

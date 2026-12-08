@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../trips/data/trip_mappers.dart';
+import '../../groups/presentation/widgets/data/group_repository.dart';
 import '../../trips/data/trip_repository.dart';
 import '../domain/schedule_models.dart';
-import 'dev_schedule_samples.dart';
 
 typedef FetchScheduleTrips = Future<List<TripModel>> Function();
 typedef FetchScheduleInvitations =
@@ -12,8 +13,9 @@ typedef FetchScheduleInvitations =
 typedef RespondScheduleInvite =
     Future<String> Function(String tripId, {required bool accept});
 
-/// Loads and caches the signed-in user's accepted trips and pending invites
-/// for the My Schedule calendar and Trip Invites screens.
+enum ScheduleLoadState { loading, ready, failed }
+
+/// Shares the signed-in member's schedule between Profile and both schedule screens.
 class ScheduleRepository {
   ScheduleRepository({
     FetchScheduleTrips? fetchTrips,
@@ -29,83 +31,96 @@ class ScheduleRepository {
   final FetchScheduleInvitations? _fetchInvitations;
   final RespondScheduleInvite? _respondToInvitation;
 
-  final ValueNotifier<ScheduleSummary> summaryNotifier =
-      ValueNotifier<ScheduleSummary>(ScheduleSummary());
+  final summaryNotifier = ValueNotifier<ScheduleSummary>(ScheduleSummary());
+  final loadState = ValueNotifier(ScheduleLoadState.loading);
 
   bool _loaded = false;
   int _generation = 0;
-
-  // TODO(remove): sample-data support (debug only, real repository only).
-  final Map<String, String> _sampleResponses = {};
-  bool get _useSamples =>
-      kDebugMode && kUseScheduleSampleData && !_hasInjectedBackend;
+  String? _memberId;
+  int _watchers = 0;
+  Timer? _refreshTimer;
+  StreamSubscription<AuthState>? _authSubscription;
 
   bool get _hasInjectedBackend =>
       _fetchTrips != null || _fetchInvitations != null;
 
-  bool get _supabaseAvailable {
+  SupabaseClient? get _client {
     try {
-      return Supabase.instance.client.auth.currentUser != null;
+      return Supabase.instance.client;
     } catch (_) {
-      return false;
+      return null;
     }
   }
+
+  /// Refreshes on local changes immediately and checks for remote changes while
+  /// either schedule screen is mounted.
+  VoidCallback watch() {
+    final client = _hasInjectedBackend ? null : _client;
+    if (client != null && _watchers++ == 0) {
+      TripRepository.instance.tripsNotifier.addListener(_refresh);
+      GroupRepository.changes.addListener(_refresh);
+      _authSubscription = client.auth.onAuthStateChange.listen((_) {
+        if (client.auth.currentUser?.id != _memberId) _refresh();
+      });
+      _refreshTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _refresh(),
+      );
+    }
+    _refresh();
+    return () {
+      if (client == null || --_watchers != 0) return;
+      TripRepository.instance.tripsNotifier.removeListener(_refresh);
+      GroupRepository.changes.removeListener(_refresh);
+      unawaited(_authSubscription?.cancel());
+      _refreshTimer?.cancel();
+    };
+  }
+
+  void _refresh() => unawaited(load(force: true));
 
   Future<ScheduleSummary> load({bool force = false}) async {
-    if (_loaded && !force) return summaryNotifier.value;
-    if (!_hasInjectedBackend && !_supabaseAvailable) {
-      // TODO(remove): sample data for previewing without a session.
-      if (_useSamples) {
-        _loaded = true;
-        summaryNotifier.value = buildSummary(
-          trips: demoScheduleTrips(responses: _sampleResponses),
-          invitationRows: demoScheduleInvites(),
-        );
-      }
-      return summaryNotifier.value;
+    // A screen can start a load from initState while another route is building.
+    await Future<void>.value();
+    final memberId = _client?.auth.currentUser?.id;
+    if (_memberId != memberId) {
+      _memberId = memberId;
+      clear();
     }
+    if (_loaded && !force) return summaryNotifier.value;
 
-    final gen = ++_generation;
-    _loaded = true;
-
+    final generation = ++_generation;
+    if (!_loaded) loadState.value = ScheduleLoadState.loading;
     try {
-      final (fetchedTrips, fetchedInvites) = await (
-        _fetchTrips != null
-            ? _fetchTrips()
-            : TripRepository.instance.fetchTrips(),
-        _fetchInvitations != null
-            ? _fetchInvitations()
-            : TripRepository.instance.myInvitations(),
+      if (!_hasInjectedBackend && memberId == null) {
+        throw StateError('Sign in to view your schedule.');
+      }
+      final (trips, invites) = await (
+        _fetchTrips?.call() ?? TripRepository.instance.fetchTrips(),
+        _fetchInvitations?.call() ?? TripRepository.instance.myInvitations(),
       ).wait;
 
-      if (gen != _generation) return summaryNotifier.value;
-
-      // TODO(remove): sample data merged into the real schedule (debug only).
-      final trips = [
-        ...fetchedTrips,
-        if (_useSamples) ...demoScheduleTrips(responses: _sampleResponses),
-      ];
-      final inviteRows = [
-        ...fetchedInvites,
-        if (_useSamples) ...demoScheduleInvites(),
-      ];
-
-      final summary = buildSummary(trips: trips, invitationRows: inviteRows);
-      summaryNotifier.value = summary;
-      return summary;
-    } catch (e) {
-      debugPrint('Schedule load skipped: $e');
-      return summaryNotifier.value;
+      if (generation == _generation &&
+          _client?.auth.currentUser?.id == memberId) {
+        summaryNotifier.value = buildSummary(
+          trips: trips,
+          invitationRows: invites,
+          memberId: memberId,
+        );
+        _loaded = true;
+        loadState.value = ScheduleLoadState.ready;
+      }
+    } catch (error) {
+      debugPrint('Schedule load failed: $error');
+      if (generation == _generation &&
+          _client?.auth.currentUser?.id == memberId) {
+        loadState.value = ScheduleLoadState.failed;
+      }
     }
+    return summaryNotifier.value;
   }
 
-  /// Accepts or declines a pending trip invitation, then refreshes [summaryNotifier].
   Future<String> respondToInvite(String tripId, {required bool accept}) async {
-    if (_useSamples && tripId.startsWith(kDemoTripPrefix)) {
-      _sampleResponses[tripId] = accept ? 'going' : 'not_going';
-      await load(force: true);
-      return accept ? 'accepted' : 'declined';
-    }
     final result = _respondToInvitation != null
         ? await _respondToInvitation(tripId, accept: accept)
         : await TripRepository.instance.respondToInvitation(
@@ -120,12 +135,15 @@ class ScheduleRepository {
     _loaded = false;
     _generation++;
     summaryNotifier.value = ScheduleSummary();
+    loadState.value = ScheduleLoadState.loading;
   }
 
-  /// Combines trip rows and pending invitation metadata into a [ScheduleSummary].
+  /// Trip rows supply the current membership response and dates for every trip.
+  /// The invitation feed adds names when it has a matching row.
   static ScheduleSummary buildSummary({
     required List<TripModel> trips,
     required List<Map<String, dynamic>> invitationRows,
+    String? memberId,
   }) {
     final inviteByTripId = <String, Map<String, dynamic>>{
       for (final row in invitationRows)
@@ -137,12 +155,14 @@ class ScheduleRepository {
     for (final trip in trips) {
       if (trip.status == TripStatus.cancelled) continue;
       final start = trip.startsAt;
-      final end = trip.endsAt ?? trip.startsAt;
-      if (start == null || end == null) continue;
+      final end = trip.endsAt;
+      if (start == null || end == null || end.isBefore(start)) continue;
 
       final response = trip.myResponse;
       if (response != 'going' && response != 'pending') continue;
-      if (response == 'pending' && trip.status == TripStatus.completed) {
+      if (response == 'pending' &&
+          (trip.status == TripStatus.completed ||
+              trip.createdById == memberId)) {
         continue;
       }
 
@@ -178,52 +198,6 @@ class ScheduleRepository {
         inviterName: inviter,
         goingCount: trip.goingCount,
         participantCount: trip.participantCount,
-      );
-    }
-
-    // Safety net: ensure any pending invitation returned by myInvitations()
-    // that was not present in fetchTrips() is still included.
-    for (final row in invitationRows) {
-      final tripId = row['trip_id'] as String?;
-      if (tripId == null || mapped.containsKey(tripId)) continue;
-      final response = row['my_response'] as String?;
-      if (response != 'pending') continue;
-
-      final rawStatus = row['trip_status'] as String? ?? 'upcoming';
-      final tripStatus = TripStatus.values.firstWhere(
-        (s) => s.name == rawStatus,
-        orElse: () => TripStatus.upcoming,
-      );
-      if (tripStatus == TripStatus.cancelled ||
-          tripStatus == TripStatus.completed) {
-        continue;
-      }
-
-      final start = tripDay(row['starts_at']);
-      final end = tripDay(row['ends_at']) ?? start;
-      if (start == null || end == null) continue;
-
-      mapped[tripId] = ScheduleTrip(
-        id: tripId,
-        name: (row['trip_name'] as String?) ?? 'Untitled Trip',
-        groupId: (row['group_id'] as String?) ?? '',
-        groupName: (row['group_name'] as String?) ?? '',
-        destination: (row['destination_name'] as String?) ?? '',
-        startsAt: start,
-        endsAt: end,
-        status: ScheduleTripStatus.pending,
-        tripStatus: tripStatus,
-        organizerName: _fullName(
-          row['organizer_first_name'],
-          row['organizer_last_name'],
-          row['organizer_username'],
-        ),
-        inviterName: _fullName(
-          row['inviter_first_name'],
-          row['inviter_last_name'],
-          row['inviter_username'],
-        ),
-        goingCount: (row['going_count'] as num?)?.toInt() ?? 0,
       );
     }
 

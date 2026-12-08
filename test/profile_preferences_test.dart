@@ -6,6 +6,7 @@ import 'package:anotara/features/profile/presentation/screens/preference_screens
 import 'package:anotara/features/profile/presentation/screens/profile_screen.dart';
 import 'package:anotara/features/profile/presentation/screens/subscription_screen.dart';
 import 'package:anotara/features/profile/presentation/widgets/preference_category.dart';
+import 'package:anotara/features/profile/presentation/widgets/profile_widgets.dart';
 import 'package:anotara/models/member_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,9 +62,13 @@ void main() {
     expect(find.text('@'), findsNothing);
     expect(find.text('0'), findsNWidgets(3));
     expect(find.text('Active Trips'), findsOneWidget);
-    expect(find.byIcon(Iconsax.airplane5), findsOneWidget);
-    expect(find.byIcon(Iconsax.people5), findsOneWidget);
-    expect(find.byIcon(Iconsax.clock), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ProfileStatsCard),
+        matching: find.byType(Icon),
+      ),
+      findsNothing,
+    );
     expect(find.text('Plus Plan'), findsNothing);
     expect(find.text('Current Plan'), findsNothing);
     for (final title in [

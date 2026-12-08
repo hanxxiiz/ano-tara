@@ -185,17 +185,15 @@ class ScheduleConflict {
 class ScheduleSummary {
   ScheduleSummary({List<ScheduleTrip> trips = const []})
     : trips = List.unmodifiable(
-        [...trips.where((t) => t.tripStatus != TripStatus.cancelled)]..sort((
-          a,
-          b,
-        ) {
-          final byStart = a.startsAt.compareTo(b.startsAt);
-          if (byStart != 0) return byStart;
-          if (a.status != b.status) {
-            return a.isGoing ? -1 : 1;
-          }
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        }),
+        [...trips.where((t) => t.tripStatus != TripStatus.cancelled)]
+          ..sort((a, b) {
+            final byStart = a.startsAt.compareTo(b.startsAt);
+            if (byStart != 0) return byStart;
+            if (a.status != b.status) {
+              return a.isGoing ? -1 : 1;
+            }
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          }),
       );
 
   final List<ScheduleTrip> trips;
@@ -221,7 +219,7 @@ class ScheduleSummary {
     if (pending == null) return const [];
 
     final conflicts = <ScheduleConflict>[];
-    for (final going in activeGoingTrips) {
+    for (final going in goingTrips) {
       if (going.id == pending.id) continue;
       final overlap = pending.overlapWith(going);
       if (overlap != null) {
@@ -293,8 +291,7 @@ class ScheduleSummary {
         .where((t) => t.coversDay(day))
         .length;
     if (activeGoingCount >= 2) return true;
-    if (activeGoingCount == 0) return false;
-    return pendingInvites.any((t) => t.coversDay(day));
+    return hasGoingOnDay(day) && hasPendingOnDay(day);
   }
 
   /// Active upcoming/ongoing going and pending trips ending on or after [today].

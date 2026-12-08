@@ -3,6 +3,7 @@ import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/molecules/app_empty_state.dart';
+import '../../../../components/molecules/app_segmented_tabs.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -12,7 +13,7 @@ import '../../data/schedule_repository.dart';
 import '../../domain/schedule_models.dart';
 import '../widgets/schedule_widgets.dart';
 
-enum _InvitesFilter { clashes, fit, all }
+enum _InvitesFilter { clashes, fits }
 
 /// Full review list of pending trip invitations grouped by conflict status and month.
 class TripInvitesScreen extends StatefulWidget {
@@ -28,17 +29,20 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
   late final ScheduleRepository _repo =
       widget.repository ?? ScheduleRepository.instance;
 
-  late _InvitesFilter _filter;
+  _InvitesFilter? _selectedFilter;
   String? _busyTripId;
+  late final VoidCallback _stopWatching;
 
   @override
   void initState() {
     super.initState();
-    final initial = _repo.summaryNotifier.value;
-    _filter = initial.clashingInviteCount > 0
-        ? _InvitesFilter.clashes
-        : _InvitesFilter.all;
-    _repo.load();
+    _stopWatching = _repo.watch();
+  }
+
+  @override
+  void dispose() {
+    _stopWatching();
+    super.dispose();
   }
 
   Future<void> _respond(ScheduleTrip trip, bool accept) async {
@@ -80,18 +84,20 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
       body: ValueListenableBuilder<ScheduleSummary>(
         valueListenable: _repo.summaryNotifier,
         builder: (context, summary, _) {
-          final filtered = switch (_filter) {
+          final filter =
+              _selectedFilter ??
+              (summary.clashingInviteCount > 0
+                  ? _InvitesFilter.clashes
+                  : _InvitesFilter.fits);
+          final filtered = switch (filter) {
             _InvitesFilter.clashes => summary.clashingInvites,
-            _InvitesFilter.fit => summary.fittingInvites,
-            _InvitesFilter.all => summary.pendingInvites,
+            _InvitesFilter.fits => summary.fittingInvites,
           };
 
-          final helperText = switch (_filter) {
+          final helperText = switch (filter) {
             _InvitesFilter.clashes =>
               'Answer these first \u2014 they overlap trips you\u2019re going on.',
-            _InvitesFilter.fit => 'These dates are free on your schedule.',
-            _InvitesFilter.all =>
-              'All pending trip invitations waiting for your answer.',
+            _InvitesFilter.fits => 'These dates are free on your schedule.',
           };
 
           final grouped = <DateTime, List<ScheduleTrip>>{};
@@ -107,6 +113,10 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
               children: [
+                ScheduleLoadFeedback(
+                  repository: _repo,
+                  retryLabel: "Couldn't load your invitations. Retry",
+                ),
                 Text(
                   'Waiting on You',
                   style: AppTypography.h4.copyWith(
@@ -117,15 +127,15 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
                 const SizedBox(height: 12),
                 _WaitingOnYouBanner(summary: summary),
                 const SizedBox(height: 16),
-                _InvitesTabs(
-                  labels: [
-                    'Clashes ${summary.clashingInviteCount}',
-                    'Fit ${summary.fittingInviteCount}',
-                    'All ${summary.pendingCount}',
-                  ],
-                  selectedIndex: _filter.index,
-                  onChanged: (i) =>
-                      setState(() => _filter = _InvitesFilter.values[i]),
+                AppSegmentedTabs<_InvitesFilter>(
+                  tabs: _InvitesFilter.values,
+                  selectedTab: filter,
+                  labelBuilder: (tab) => switch (tab) {
+                    _InvitesFilter.clashes =>
+                      'Clashes ${summary.clashingInviteCount}',
+                    _InvitesFilter.fits => 'Fits ${summary.fittingInviteCount}',
+                  },
+                  onTabChanged: (tab) => setState(() => _selectedFilter = tab),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -137,17 +147,23 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (filtered.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: AppEmptyState(
-                      icon: Iconsax.calendar_tick,
-                      title: summary.pendingCount == 0
-                          ? 'All caught up!'
-                          : 'Nothing in this filter',
-                      message: summary.pendingCount == 0
-                          ? 'You have no pending trip invitations right now.'
-                          : 'Try switching tabs to see your other invitations.',
-                    ),
+                  ValueListenableBuilder<ScheduleLoadState>(
+                    valueListenable: _repo.loadState,
+                    builder: (context, state, _) =>
+                        state == ScheduleLoadState.ready
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: AppEmptyState(
+                              icon: Iconsax.calendar_tick,
+                              title: summary.pendingCount == 0
+                                  ? 'All caught up!'
+                                  : 'Nothing in this filter',
+                              message: summary.pendingCount == 0
+                                  ? 'You have no pending trip invitations right now.'
+                                  : 'Try switching tabs to see your other invitations.',
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   )
                 else
                   for (final entry in grouped.entries) ...[
@@ -174,77 +190,6 @@ class _TripInvitesScreenState extends State<TripInvitesScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-/// Three-segment filter with vertical dividers, as in the design.
-class _InvitesTabs extends StatelessWidget {
-  const _InvitesTabs({
-    required this.labels,
-    required this.selectedIndex,
-    required this.onChanged,
-  });
-
-  final List<String> labels;
-  final int selectedIndex;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 46,
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.secondaryDark, width: 2),
-        boxShadow: const [
-          BoxShadow(
-            color: AppColors.secondaryDark,
-            offset: Offset(0, 3),
-            blurRadius: 0,
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(i),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: i == selectedIndex
-                        ? AppColors.primaryNavy
-                        : AppColors.white,
-                    border: i > 0
-                        ? const Border(
-                            left: BorderSide(
-                              color: AppColors.secondaryDark,
-                              width: 1.5,
-                            ),
-                          )
-                        : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    labels[i],
-                    maxLines: 1,
-                    style: AppTypography.titleMedium.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: i == selectedIndex
-                          ? AppColors.white
-                          : AppColors.secondaryDark,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -418,114 +363,106 @@ class _InviteReviewTile extends StatelessWidget {
         ? ' \u00b7 from ${invite.inviterFirstName}'
         : '';
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: onTap,
-            child: ScheduleCalendarBadge(
+    return InkWell(
+      key: ValueKey('schedule-invite-${invite.id}'),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ScheduleCalendarBadge(
               date: invite.startsAt,
               headerColor: AppColors.primaryOrange,
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GestureDetector(
-                  onTap: onTap,
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        invite.name,
-                        style: AppTypography.titleLarge.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontWeight: FontWeight.w800,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    invite.name,
+                    style: AppTypography.titleLarge.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${invite.groupName} \u00b7 ${invite.dateRangeLabel}$fromPart',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.slate,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  if (firstConflict != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFCE3DA),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'Clashes with ${firstConflict.goingTrip.name}',
+                        style: AppTypography.badge.copyWith(
+                          color: const Color(0xFFC73D1C),
+                          fontSize: 11.5,
+                          letterSpacing: 0,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${invite.groupName} \u00b7 ${invite.dateRangeLabel}$fromPart',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.slate,
-                          fontSize: 12.5,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppButton(
+                          text: 'Decline',
+                          variant: AppButtonVariant.secondary,
+                          size: AppButtonSize.small,
+                          customHeight: 40,
+                          borderRadius: 12,
+                          isDisabled: isBusy,
+                          onPressed: onDecline,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: AppButton(
+                          text: 'Accept',
+                          variant: AppButtonVariant.primaryOrange,
+                          size: AppButtonSize.small,
+                          customHeight: 40,
+                          borderRadius: 12,
+                          isLoading: isBusy,
+                          onPressed: onAccept,
                         ),
                       ),
                     ],
                   ),
-                ),
-                if (firstConflict != null) ...[
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFCE3DA),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: onSeeOnCalendar,
                     child: Text(
-                      'Clashes with ${firstConflict.goingTrip.name}',
-                      style: AppTypography.badge.copyWith(
-                        color: const Color(0xFFC73D1C),
-                        fontSize: 11.5,
-                        letterSpacing: 0,
+                      'See on calendar',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.primaryNavy,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppColors.primaryNavy,
                       ),
                     ),
                   ),
                 ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppButton(
-                        text: 'Decline',
-                        variant: AppButtonVariant.secondary,
-                        size: AppButtonSize.small,
-                        customHeight: 40,
-                        borderRadius: 12,
-                        isDisabled: isBusy,
-                        onPressed: onDecline,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: AppButton(
-                        text: 'Accept',
-                        variant: AppButtonVariant.primaryOrange,
-                        size: AppButtonSize.small,
-                        customHeight: 40,
-                        borderRadius: 12,
-                        isLoading: isBusy,
-                        onPressed: onAccept,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: onSeeOnCalendar,
-                  child: Text(
-                    'See on calendar',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.primaryNavy,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12.5,
-                      decoration: TextDecoration.underline,
-                      decorationColor: AppColors.primaryNavy,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

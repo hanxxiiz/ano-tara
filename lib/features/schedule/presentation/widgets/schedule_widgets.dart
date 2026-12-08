@@ -6,6 +6,7 @@ import '../../../../components/molecules/app_toast.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../trips/data/trip_repository.dart';
+import '../../data/schedule_repository.dart';
 import '../../domain/schedule_models.dart';
 
 const Color _ink = AppColors.secondaryDark;
@@ -20,6 +21,37 @@ const List<BoxShadow> _hardShadow = [
 ];
 
 enum ScheduleBadgeKind { going, clash, pending }
+
+class ScheduleLoadFeedback extends StatelessWidget {
+  const ScheduleLoadFeedback({
+    super.key,
+    required this.repository,
+    required this.retryLabel,
+  });
+
+  final ScheduleRepository repository;
+  final String retryLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ScheduleLoadState>(
+      valueListenable: repository.loadState,
+      builder: (context, state, _) => switch (state) {
+        ScheduleLoadState.loading => const LinearProgressIndicator(
+          color: AppColors.primaryNavy,
+          semanticsLabel: 'Loading schedule',
+        ),
+        ScheduleLoadState.failed => Center(
+          child: TextButton(
+            onPressed: () => repository.load(force: true),
+            child: Text(retryLabel),
+          ),
+        ),
+        ScheduleLoadState.ready => const SizedBox.shrink(),
+      },
+    );
+  }
+}
 
 /// Compact status pill (`Going`, `Clash`, `Pending`).
 class ScheduleStatusPill extends StatelessWidget {
@@ -191,6 +223,7 @@ class ScheduleCalendarCard extends StatelessWidget {
     required this.today,
     required this.selectedDay,
     required this.summary,
+    this.availableDays = const {},
     required this.showGoing,
     required this.showPending,
     required this.onToggleGoing,
@@ -205,6 +238,7 @@ class ScheduleCalendarCard extends StatelessWidget {
   final DateTime today;
   final DateTime? selectedDay;
   final ScheduleSummary summary;
+  final Set<DateTime> availableDays;
   final bool showGoing;
   final bool showPending;
   final VoidCallback onToggleGoing;
@@ -325,6 +359,25 @@ class ScheduleCalendarCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (availableDays.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.check_circle,
+                      color: AppColors.semanticGreen,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Available',
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.carla,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
           const SizedBox(height: 14),
@@ -415,6 +468,7 @@ class ScheduleCalendarCard extends StatelessWidget {
                             isToday: isToday,
                             isSelected: isSelected,
                             isClash: isClash,
+                            isAvailable: availableDays.contains(cellDate),
                             hasGoing: hasGoing,
                             hasPending: hasPending,
                             connectGoingLeft: connectGoingLeft,
@@ -569,6 +623,7 @@ class _CalendarDayCell extends StatelessWidget {
     required this.isToday,
     required this.isSelected,
     required this.isClash,
+    required this.isAvailable,
     required this.hasGoing,
     required this.hasPending,
     required this.connectGoingLeft,
@@ -584,6 +639,7 @@ class _CalendarDayCell extends StatelessWidget {
   final bool isToday;
   final bool isSelected;
   final bool isClash;
+  final bool isAvailable;
   final bool hasGoing;
   final bool hasPending;
   final bool connectGoingLeft;
@@ -601,7 +657,9 @@ class _CalendarDayCell extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '${shortMonthUpper(date.month)} ${date.day}',
+      label:
+          '${shortMonthUpper(date.month)} ${date.day}'
+          '${isAvailable ? ', marked available' : ''}',
       child: GestureDetector(
         key: ValueKey(
           'schedule-day-${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
@@ -678,6 +736,16 @@ class _CalendarDayCell extends StatelessWidget {
                   const SizedBox(height: 4),
                 ],
               ),
+              if (isAvailable)
+                const Positioned(
+                  top: 2,
+                  left: 2,
+                  child: Icon(
+                    Icons.check_circle,
+                    color: AppColors.semanticGreen,
+                    size: 12,
+                  ),
+                ),
               // Multi-pending invite count badge (e.g. "2")
               if (pendingBadgeCount >= 2)
                 Positioned(
@@ -749,6 +817,7 @@ Future<void> showScheduleDaySheet({
   required BuildContext context,
   required DateTime day,
   required ScheduleSummary summary,
+  bool isAvailable = false,
   required Future<void> Function(ScheduleTrip trip, bool accept) onRespond,
   required ValueChanged<ScheduleTrip> onOpenGoingTrip,
   required ValueChanged<ScheduleTrip> onOpenPendingTrip,
@@ -761,6 +830,7 @@ Future<void> showScheduleDaySheet({
       return _ScheduleDaySheetContent(
         day: scheduleDateOnly(day),
         summary: summary,
+        isAvailable: isAvailable,
         onRespond: (trip, accept) async {
           Navigator.of(sheetContext).pop();
           await onRespond(trip, accept);
@@ -782,6 +852,7 @@ class _ScheduleDaySheetContent extends StatelessWidget {
   const _ScheduleDaySheetContent({
     required this.day,
     required this.summary,
+    required this.isAvailable,
     required this.onRespond,
     required this.onOpenGoingTrip,
     required this.onOpenPendingTrip,
@@ -789,6 +860,7 @@ class _ScheduleDaySheetContent extends StatelessWidget {
 
   final DateTime day;
   final ScheduleSummary summary;
+  final bool isAvailable;
   final Future<void> Function(ScheduleTrip trip, bool accept) onRespond;
   final ValueChanged<ScheduleTrip> onOpenGoingTrip;
   final ValueChanged<ScheduleTrip> onOpenPendingTrip;
@@ -1006,6 +1078,17 @@ class _ScheduleDaySheetContent extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 14),
+              if (isAvailable)
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.check_circle,
+                    color: AppColors.semanticGreen,
+                  ),
+                  title: Text(
+                    'You marked this date available in a group calendar.',
+                  ),
+                ),
               if (trips.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(20),
@@ -1789,14 +1872,14 @@ class _TimelineLegendItem extends StatelessWidget {
   }
 }
 
-
 /// Handles accepting or declining a pending invite with clash confirmation and toast feedback.
 Future<void> executeScheduleInviteResponse({
   required BuildContext context,
   required ScheduleTrip trip,
   required ScheduleSummary summary,
   required bool accept,
-  required Future<String> Function(String tripId, {required bool accept}) respond,
+  required Future<String> Function(String tripId, {required bool accept})
+  respond,
 }) async {
   if (accept) {
     final conflicts = summary.conflictsForPending(trip.id);

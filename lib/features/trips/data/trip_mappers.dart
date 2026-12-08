@@ -34,8 +34,9 @@ String tripEndInstant(DateTime day) => DateTime.utc(
 
 /// The Manila calendar day of a database timestamp (date part only).
 DateTime? tripDay(Object? value) {
-  if (value == null) return null;
-  final wall = DateTime.parse(value as String).toUtc().add(_manila);
+  final parsed = value is String ? DateTime.tryParse(value) : null;
+  if (parsed == null) return null;
+  final wall = parsed.toUtc().add(_manila);
   return DateTime(wall.year, wall.month, wall.day);
 }
 

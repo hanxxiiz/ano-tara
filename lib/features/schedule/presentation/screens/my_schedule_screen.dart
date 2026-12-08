@@ -5,6 +5,8 @@ import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../core/theme/slide_page_route.dart';
+import '../../../../screens/groups/availability_repository.dart';
+import '../../../trips/data/trip_mappers.dart';
 import '../../../trips/presentation/screens/trip_overview_screen.dart';
 import '../../data/schedule_repository.dart';
 import '../../domain/schedule_models.dart';
@@ -16,11 +18,14 @@ class MyScheduleScreen extends StatefulWidget {
   const MyScheduleScreen({
     super.key,
     this.repository,
+    this.loadAvailableDates,
     this.initialMonth,
     this.todayOverride,
   });
 
   final ScheduleRepository? repository;
+  final Future<Set<DateTime>> Function(DateTime start, DateTime end)?
+  loadAvailableDates;
   final DateTime? initialMonth;
   final DateTime? todayOverride;
 
@@ -33,48 +38,78 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
       widget.repository ?? ScheduleRepository.instance;
 
   late DateTime _visibleMonth;
+  late Future<Set<DateTime>> _availability;
   DateTime? _selectedDay;
   bool _showGoing = true;
   bool _showPending = true;
   bool _busy = false;
+  late final VoidCallback _stopWatching;
 
-  DateTime get _today => scheduleDateOnly(widget.todayOverride ?? DateTime.now());
+  DateTime get _today => widget.todayOverride == null
+      ? tripDay(DateTime.now().toUtc().toIso8601String())!
+      : scheduleDateOnly(widget.todayOverride!);
 
   @override
   void initState() {
     super.initState();
     final base = widget.initialMonth ?? _today;
     _visibleMonth = DateTime(base.year, base.month, 1);
-    _repo.load();
+    _stopWatching = _repo.watch();
+    _availability = _loadAvailability();
+  }
+
+  @override
+  void dispose() {
+    _stopWatching();
+    super.dispose();
+  }
+
+  Future<Set<DateTime>> _loadAvailability() async {
+    final month = _visibleMonth;
+    final start = DateTime(month.year, month.month, 1 - month.weekday % 7);
+    final end = DateTime(month.year, month.month + 1, 1);
+    final load =
+        widget.loadAvailableDates ??
+        AvailabilityRepository().loadMyAvailableDates;
+    return load(start, end);
+  }
+
+  void _showMonth(DateTime date) {
+    final month = DateTime(date.year, date.month, 1);
+    if (month == _visibleMonth) return;
+    _visibleMonth = month;
+    _availability = _loadAvailability();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _availability = _loadAvailability());
+    await Future.wait<void>([
+      _repo.load(force: true),
+      _availability.then<void>((_) {}, onError: (Object _) {}),
+    ]);
   }
 
   void _shiftMonth(int delta) {
     setState(() {
-      _visibleMonth = DateTime(
-        _visibleMonth.year,
-        _visibleMonth.month + delta,
-        1,
-      );
+      _showMonth(DateTime(_visibleMonth.year, _visibleMonth.month + delta, 1));
     });
   }
 
   void _jumpToToday() {
     final today = _today;
     setState(() {
-      _visibleMonth = DateTime(today.year, today.month, 1);
+      _showMonth(today);
       _selectedDay = today;
     });
   }
 
   Future<void> _openReviewInvites() async {
     final focusDate = await Navigator.of(context).push<DateTime>(
-      SlidePageRoute<DateTime>(
-        page: TripInvitesScreen(repository: _repo),
-      ),
+      SlidePageRoute<DateTime>(page: TripInvitesScreen(repository: _repo)),
     );
     if (!mounted || focusDate == null) return;
     setState(() {
-      _visibleMonth = DateTime(focusDate.year, focusDate.month, 1);
+      _showMonth(focusDate);
       _selectedDay = scheduleDateOnly(focusDate);
     });
   }
@@ -114,20 +149,18 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
     );
   }
 
-  void _onDayTapped(DateTime day, ScheduleSummary summary) {
+  void _onDayTapped(DateTime day, ScheduleSummary summary, bool isAvailable) {
     final dateOnly = scheduleDateOnly(day);
     setState(() {
       _selectedDay = dateOnly;
-      if (dateOnly.month != _visibleMonth.month ||
-          dateOnly.year != _visibleMonth.year) {
-        _visibleMonth = DateTime(dateOnly.year, dateOnly.month, 1);
-      }
+      _showMonth(dateOnly);
     });
 
     showScheduleDaySheet(
       context: context,
       day: dateOnly,
       summary: summary,
+      isAvailable: isAvailable,
       onRespond: _respond,
       onOpenGoingTrip: _openGoingTrip,
       onOpenPendingTrip: (trip) => _openTripDetail(trip, summary),
@@ -146,11 +179,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Iconsax.lock,
-                  size: 14,
-                  color: AppColors.slate,
-                ),
+                const Icon(Iconsax.lock, size: 14, color: AppColors.slate),
                 const SizedBox(width: 4),
                 Text(
                   'Only you',
@@ -165,95 +194,139 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
           ),
         ],
       ),
-      body: ValueListenableBuilder<ScheduleSummary>(
-        valueListenable: _repo.summaryNotifier,
-        builder: (context, summary, _) {
-          // Design shows only the next 5 entries.
-          final comingUp = summary.comingUpTrips(_today).take(5).toList();
+      body: FutureBuilder<Set<DateTime>>(
+        future: _availability,
+        builder: _buildCalendar,
+      ),
+    );
+  }
 
-          return RefreshIndicator(
-            onRefresh: () => _repo.load(force: true),
-            color: AppColors.primaryNavy,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-              children: [
-                if (summary.pendingCount > 0) ...[
-                  Text(
-                    'Needs Your Reply',
-                    style: AppTypography.h4.copyWith(
-                      color: AppColors.secondaryDark,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _NeedsReplyCard(
-                    summary: summary,
-                    onReview: _openReviewInvites,
-                  ),
-                  const SizedBox(height: 24),
-                ],
-                Text(
-                  'Calendar',
-                  style: AppTypography.h4.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w800,
+  Widget _buildCalendar(
+    BuildContext context,
+    AsyncSnapshot<Set<DateTime>> availability,
+  ) {
+    final loading = availability.connectionState != ConnectionState.done;
+    final availableDays = loading
+        ? const <DateTime>{}
+        : availability.data ?? const <DateTime>{};
+    return ValueListenableBuilder<ScheduleSummary>(
+      valueListenable: _repo.summaryNotifier,
+      builder: (context, summary, _) {
+        // Design shows only the next 5 entries.
+        final comingUp = summary.comingUpTrips(_today).take(5).toList();
+
+        return RefreshIndicator(
+          onRefresh: _refresh,
+          color: AppColors.primaryNavy,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+            children: [
+              ScheduleLoadFeedback(
+                repository: _repo,
+                retryLabel: "Couldn't load your trips or invitations. Retry",
+              ),
+              if (summary.pendingCount > 0) ...[
+                GestureDetector(
+                  key: const ValueKey('schedule-review-invites'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openReviewInvites,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Needs Your Reply',
+                        style: AppTypography.h4.copyWith(
+                          color: AppColors.secondaryDark,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _NeedsReplyCard(summary: summary),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                ScheduleCalendarCard(
-                  visibleMonth: _visibleMonth,
-                  today: _today,
-                  selectedDay: _selectedDay,
-                  summary: summary,
-                  showGoing: _showGoing,
-                  showPending: _showPending,
-                  onToggleGoing: () => setState(() => _showGoing = !_showGoing),
-                  onTogglePending: () =>
-                      setState(() => _showPending = !_showPending),
-                  onPreviousMonth: () => _shiftMonth(-1),
-                  onNextMonth: () => _shiftMonth(1),
-                  onTodayPressed: _jumpToToday,
-                  onDayTapped: (day) => _onDayTapped(day, summary),
+                const SizedBox(height: 24),
+              ],
+              Text(
+                'Calendar',
+                style: AppTypography.h4.copyWith(
+                  color: AppColors.secondaryDark,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(height: 10),
+              ),
+              const SizedBox(height: 12),
+              ScheduleCalendarCard(
+                visibleMonth: _visibleMonth,
+                today: _today,
+                selectedDay: _selectedDay,
+                summary: summary,
+                availableDays: availableDays,
+                showGoing: _showGoing,
+                showPending: _showPending,
+                onToggleGoing: () => setState(() => _showGoing = !_showGoing),
+                onTogglePending: () =>
+                    setState(() => _showPending = !_showPending),
+                onPreviousMonth: () => _shiftMonth(-1),
+                onNextMonth: () => _shiftMonth(1),
+                onTodayPressed: _jumpToToday,
+                onDayTapped: (day) =>
+                    _onDayTapped(day, summary, availableDays.contains(day)),
+              ),
+              const SizedBox(height: 10),
+              if (loading)
+                const LinearProgressIndicator(color: AppColors.primaryNavy)
+              else if (availability.hasError)
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _availability = _loadAvailability();
+                    }),
+                    child: const Text("Couldn't load availability. Retry"),
+                  ),
+                )
+              else
                 Center(
                   child: Text(
-                    'Tap any date to see its trips.',
+                    'Tap any date to see its trips and availability.',
                     style: AppTypography.bodySmall.copyWith(
                       color: AppColors.slate,
                       fontSize: 12.5,
                     ),
                   ),
                 ),
-                const SizedBox(height: 22),
-                Text(
-                  'Coming Up',
-                  style: AppTypography.h4.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w800,
-                  ),
+              const SizedBox(height: 22),
+              Text(
+                'Coming Up',
+                style: AppTypography.h4.copyWith(
+                  color: AppColors.secondaryDark,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(height: 12),
-                _ComingUpCard(
-                  trips: comingUp,
-                  summary: summary,
-                  onTapTrip: (trip) => _openTripDetail(trip, summary),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+              ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<ScheduleLoadState>(
+                valueListenable: _repo.loadState,
+                builder: (context, state, _) =>
+                    state == ScheduleLoadState.ready || comingUp.isNotEmpty
+                    ? _ComingUpCard(
+                        trips: comingUp,
+                        summary: summary,
+                        onTapTrip: (trip) => _openTripDetail(trip, summary),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
 class _NeedsReplyCard extends StatelessWidget {
-  const _NeedsReplyCard({required this.summary, required this.onReview});
+  const _NeedsReplyCard({required this.summary});
 
   final ScheduleSummary summary;
-  final VoidCallback onReview;
 
   @override
   Widget build(BuildContext context) {
@@ -303,25 +376,21 @@ class _NeedsReplyCard extends StatelessWidget {
                   ],
                 ),
               ),
-              GestureDetector(
-                key: const ValueKey('schedule-review-invites'),
-                onTap: onReview,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.white.withValues(alpha: 0.24),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    'REVIEW \u203a',
-                    style: AppTypography.badge.copyWith(
-                      color: AppColors.white,
-                      fontSize: 12,
-                      letterSpacing: 0.4,
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.white.withValues(alpha: 0.24),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  'REVIEW \u203a',
+                  style: AppTypography.badge.copyWith(
+                    color: AppColors.white,
+                    fontSize: 12,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ),

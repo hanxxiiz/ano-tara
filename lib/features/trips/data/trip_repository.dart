@@ -516,8 +516,10 @@ class TripRepository {
     String? role,
     String sort = 'start_asc',
   }) => _run(() async {
-    final rows =
-        await _db.rpc(
+    const pageSize = 100;
+    final trips = <TripModel>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final rows = await _db.rpc(
               'anotara_my_trips',
               params: {
                 'p_group_id': groupId,
@@ -526,10 +528,14 @@ class TripRepository {
                 'p_search': search,
                 'p_role': role,
                 'p_sort': sort,
+                'p_limit': pageSize,
+                'p_offset': offset,
               },
             )
             as List<dynamic>;
-    return [for (final row in rows) tripFromRow(row as Map<String, dynamic>)];
+      trips.addAll(rows.cast<Map<String, dynamic>>().map(tripFromRow));
+      if (rows.length < pageSize) return trips;
+    }
   });
 
   /// Reloads the cache with every trip the user can see.

@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:anotara/app_routes.dart';
+import 'package:anotara/features/itinerary/data/manual_itinerary_repository.dart';
 import 'package:anotara/features/profile/data/profile_repository.dart';
 import 'package:anotara/features/profile/presentation/screens/profile_screen.dart';
 import 'package:anotara/features/schedule/data/schedule_repository.dart';
@@ -10,6 +13,9 @@ import 'package:anotara/models/member_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 TripModel _makeTrip({
   required String id,
@@ -151,6 +157,56 @@ List<Map<String, dynamic>> _sampleInviteRows() => [
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
+  test(
+    'reads trips and pending memberships beyond the first backend page',
+    () async {
+      final offsets = <int>[];
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'test-key',
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/rest/v1/rpc/anotara_my_trips');
+          final params = jsonDecode(request.body) as Map<String, dynamic>;
+          final offset = params['p_offset'] as int;
+          final limit = params['p_limit'] as int;
+          offsets.add(offset);
+          final rows = [
+            for (var id = offset; id < 101 && id < offset + limit; id++)
+              {
+                'id': 'trip-$id',
+                'group_id': 'group',
+                'name': 'Trip $id',
+                'status': 'upcoming',
+                'starts_at': '2026-12-11T16:00:00Z',
+                'ends_at': '2026-12-13T15:59:00Z',
+                'my_response': id == 100 ? 'pending' : 'going',
+              },
+          ];
+          return http.Response(
+            jsonEncode(rows),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      final repository = TripRepository.forTesting(
+        itineraryBackend: ManualItineraryRepository(client),
+      );
+
+      final trips = await repository.fetchTrips();
+      final summary = ScheduleRepository.buildSummary(
+        trips: trips,
+        invitationRows: [],
+      );
+      expect(offsets, [0, 100]);
+      expect(summary.pendingInvites.single.id, 'trip-100');
+      expect(summary.clashingInvites.single.id, 'trip-100');
+      expect(summary.pendingInvites.single.dateRangeLabel, 'Dec 12 \u2013 13');
+    },
+  );
+
   group('ScheduleSummary overlap and calendar logic', () {
     test('detects partial, full, cross-month overlaps and non-overlaps', () {
       final summary = ScheduleRepository.buildSummary(
@@ -192,12 +248,49 @@ void main() {
           .comingUpTrips(DateTime(2026, 12, 8))
           .map((t) => t.id)
           .toList();
-      expect(comingUpIds, ['siargao', 'baguio', 'siquijor', 'camiguin', 'bohol']);
+      expect(comingUpIds, [
+        'siargao',
+        'baguio',
+        'siquijor',
+        'camiguin',
+        'bohol',
+      ]);
 
       // Cross-month formatting check
       final bohol = summary.findById('bohol')!;
       expect(bohol.dateRangeLabel, 'Dec 28 \u2013 Jan 2');
     });
+
+    test(
+      'skips reversed schedules and does not revive answered invites',
+      () async {
+        var trips = _sampleTrips();
+        final repo = ScheduleRepository(
+          fetchTrips: () async => trips,
+          fetchInvitations: () async => _sampleInviteRows(),
+        );
+        final initial = await repo.load();
+        expect(initial.isClashing('baguio'), isTrue);
+
+        trips = [
+          for (final trip in trips)
+            if (trip.id == 'baguio')
+              trip.copyWith(myResponse: 'not_going')
+            else if (trip.id == 'siargao')
+              trip.copyWith(endsAt: DateTime(2026, 12, 1))
+            else
+              trip,
+        ];
+        final updated = await repo.load(force: true);
+        expect(updated.findById('baguio'), isNull);
+        expect(updated.findById('siargao'), isNull);
+        expect(updated.isClashing('siquijor'), isFalse);
+        expect(
+          updated.fittingInvites.map((trip) => trip.id),
+          contains('siquijor'),
+        );
+      },
+    );
   });
 
   group('My Schedule widget flows', () {
@@ -216,6 +309,45 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets(
+      'shows plotted availability and reloads when the month changes',
+      (tester) async {
+        final ranges = <(DateTime, DateTime)>[];
+        final repository = ScheduleRepository(
+          fetchTrips: () async => [],
+          fetchInvitations: () async => [],
+        );
+        await pumpWidgetUnderTest(
+          tester,
+          MyScheduleScreen(
+            repository: repository,
+            initialMonth: DateTime(2026, 12),
+            loadAvailableDates: (start, end) async {
+              ranges.add((start, end));
+              return end.month == 1 ? {DateTime(2026, 12, 13)} : {};
+            },
+          ),
+        );
+
+        expect(ranges.single, (DateTime(2026, 11, 29), DateTime(2027, 1)));
+        expect(find.text('Usual free days'), findsNothing);
+        expect(find.text('Available'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('schedule-day-2026-12-13')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('You marked this date available in a group calendar.'),
+          findsOneWidget,
+        );
+
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('schedule-cal-next')));
+        await tester.pumpAndSettle();
+        expect(ranges.last, (DateTime(2026, 12, 27), DateTime(2027, 2)));
+        expect(find.text('Available'), findsNothing);
+      },
+    );
 
     testWidgets(
       'ProfileScreen renders Schedule card with invite & clash badges and navigates to MyScheduleScreen',
@@ -330,7 +462,7 @@ void main() {
     );
 
     testWidgets(
-      'TripInvitesScreen filters Clashes/Fit/All and See on calendar returns picked date',
+      'Trip Invites opens from the section and filters Clashes and Fits',
       (tester) async {
         final scheduleRepo = ScheduleRepository(
           fetchTrips: () async => _sampleTrips(),
@@ -346,21 +478,28 @@ void main() {
           ),
         );
 
-        await tester.tap(find.byKey(const ValueKey('schedule-review-invites')));
+        await tester.tap(find.text('Needs Your Reply'));
         await tester.pumpAndSettle();
 
         expect(find.byType(TripInvitesScreen), findsOneWidget);
         expect(find.text('Waiting on You'), findsOneWidget);
         expect(find.text('Clashes 2'), findsOneWidget);
-        expect(find.text('Fit 1'), findsOneWidget);
-        expect(find.text('All 3'), findsOneWidget);
+        expect(find.text('Fits 1'), findsOneWidget);
+        expect(find.text('All 3'), findsNothing);
 
         // Initially on Clashes tab: Baguio + Siquijor visible, Camiguin hidden
         expect(find.text('Baguio Christmas Escape'), findsOneWidget);
         expect(find.text('Camiguin Weekend'), findsNothing);
 
-        // Switch to Fit tab
-        await tester.tap(find.text('Fit 1'));
+        // The tile's padding opens the invitation details too.
+        final invite = find.byKey(const ValueKey('schedule-invite-baguio'));
+        await tester.tapAt(tester.getTopLeft(invite) + const Offset(4, 4));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsOneWidget);
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Fits 1'));
         await tester.pumpAndSettle();
 
         expect(find.text('Camiguin Weekend'), findsOneWidget);

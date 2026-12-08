@@ -38,6 +38,37 @@ class AvailabilityRepository {
     return List<Map<String, dynamic>>.from(rows);
   }
 
+  /// Dates this member marked available across their groups in [start, end).
+  Future<Set<DateTime>> loadMyAvailableDates(
+    DateTime start,
+    DateTime end,
+  ) async {
+    final userId = _userId;
+    final dates = <DateTime>{};
+    const pageSize = 500;
+    for (var offset = 0; ; offset += pageSize) {
+      final rows = await _db
+          .from('member_availability')
+          .select('available_on')
+          .eq('user_id', userId)
+          .eq('status', 'available')
+          .gte('available_on', dateKey(start))
+          .lt('available_on', dateKey(end))
+          .order('available_on')
+          .order('group_id')
+          .range(offset, offset + pageSize - 1);
+      if (_userId != userId) {
+        throw StateError(
+          'The signed-in member changed while loading availability.',
+        );
+      }
+      dates.addAll(
+        rows.map((row) => DateTime.parse(row['available_on'] as String)),
+      );
+      if (rows.length < pageSize) return dates;
+    }
+  }
+
   Future<void> saveAvailableDates(
     String groupId,
     DateTime month,
