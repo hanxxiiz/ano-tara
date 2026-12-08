@@ -101,24 +101,29 @@ class _TripSummaryCardState extends State<TripSummaryCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Photo Header
-              SizedBox(
-                height: 125,
-                width: double.infinity,
-                child: widget.imageAsset != null
-                    ? Image.asset(
-                        widget.imageAsset!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const ColoredBox(color: AppColors.surfaceLight),
-                      )
-                    : widget.imageUrl != null && widget.imageUrl!.isNotEmpty
-                    ? Image.network(
-                        widget.imageUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const ColoredBox(color: AppColors.surfaceLight),
-                      )
-                    : const ColoredBox(color: AppColors.surfaceLight),
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(18),
+                ),
+                child: SizedBox(
+                  height: 125,
+                  width: double.infinity,
+                  child: widget.imageAsset != null
+                      ? Image.asset(
+                          widget.imageAsset!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const ColoredBox(color: AppColors.surfaceLight),
+                        )
+                      : widget.imageUrl != null && widget.imageUrl!.isNotEmpty
+                      ? Image.network(
+                          widget.imageUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const ColoredBox(color: AppColors.surfaceLight),
+                        )
+                      : const ColoredBox(color: AppColors.surfaceLight),
+                ),
               ),
               Container(
                 height: 1.5,

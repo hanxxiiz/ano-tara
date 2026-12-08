@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
@@ -6,8 +6,7 @@ import '../atoms/app_icon.dart';
 
 /// M10 Chat message molecule.
 /// Clearly distinguishes sent (`isMe == true`) and received (`isMe == false`) messages:
-/// - Sent: right-aligned, deep navy bubble (`#144885`) with white text, bottom-right sharp tail
-///   on the last bubble in a sender run, and no profile icon.
+/// - Sent: right-aligned, deep navy bubble (`#144885`) with white text and no profile icon.
 /// - Received: left-aligned, warm light grey bubble (`#E8E6E3`) with dark ink text, sender name
 ///   aligned above the first bubble in a sender run, and sender avatar aligned with the last
 ///   bubble in the sender run.
@@ -50,11 +49,15 @@ class AppChatMessage extends StatelessWidget {
     final shouldShowSenderName =
         !isMe && showSenderName && senderName != null && senderName!.isNotEmpty;
 
+    const rounded = Radius.circular(16);
+    const connected = Radius.circular(6);
+    final top = isFirstInGroup ? rounded : connected;
+    final bottom = isLastInGroup ? rounded : connected;
     final borderRadius = BorderRadius.only(
-      topLeft: const Radius.circular(16),
-      topRight: const Radius.circular(16),
-      bottomLeft: Radius.circular(!isMe && isLastInGroup ? 6 : 16),
-      bottomRight: Radius.circular(isMe && isLastInGroup ? 6 : 16),
+      topLeft: isMe ? rounded : top,
+      topRight: isMe ? top : rounded,
+      bottomLeft: isMe ? rounded : bottom,
+      bottomRight: isMe ? bottom : rounded,
     );
 
     final bubble = ConstrainedBox(
@@ -68,13 +71,15 @@ class AppChatMessage extends StatelessWidget {
           color: bubbleColor,
           borderRadius: borderRadius,
           border: Border.all(color: AppColors.secondaryDark, width: 2.0),
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.secondaryDark,
-              offset: Offset(0, 3),
-              blurRadius: 0,
-            ),
-          ],
+          boxShadow: isLastInGroup
+              ? const [
+                  BoxShadow(
+                    color: AppColors.secondaryDark,
+                    offset: Offset(0, 3),
+                    blurRadius: 0,
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -109,12 +114,13 @@ class AppChatMessage extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsets.only(
-        top: isFirstInGroup ? 10.0 : 3.0,
-        bottom: isLastInGroup ? 4.0 : 2.0,
+        top: isFirstInGroup ? 10.0 : 2.0,
+        bottom: isLastInGroup ? 4.0 : 0.0,
       ),
       child: Column(
-        crossAxisAlignment:
-            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        crossAxisAlignment: isMe
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
         children: [
           if (shouldShowSenderName)
             Padding(
@@ -132,8 +138,9 @@ class AppChatMessage extends StatelessWidget {
               ),
             ),
           Row(
-            mainAxisAlignment:
-                isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+            mainAxisAlignment: isMe
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (!isMe) ...[
@@ -190,10 +197,7 @@ class _ChatSenderAvatar extends StatelessWidget {
       child: ClipOval(
         child: SizedBox.expand(
           child: imageUrl == null
-              ? ColoredBox(
-                  color: backgroundColor,
-                  child: _fallbackIcon(),
-                )
+              ? ColoredBox(color: backgroundColor, child: _fallbackIcon())
               : Image.network(
                   imageUrl!,
                   fit: BoxFit.cover,

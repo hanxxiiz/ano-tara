@@ -3,7 +3,9 @@ import 'package:iconsax/iconsax.dart';
 
 import '../../../../app_routes.dart';
 import '../../../../components/atoms/app_skeleton.dart';
+import '../../../../components/molecules/app_toast.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
+import 'package:anotara/components/organisms/floating_messaging_layout.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
@@ -15,7 +17,7 @@ import '../widgets/profile_widgets.dart';
 import 'preference_detail_screens.dart';
 import 'preference_screens.dart';
 
-/// 12.01 — avatar, stats, current plan and the preferences list.
+/// 12.01 — avatar, stats, subscription management and the preferences list.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.repository});
 
@@ -127,15 +129,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
           color: AppColors.primaryNavy,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 28),
+            padding: const EdgeInsets.only(
+              bottom: FloatingMessagingLayout.contentClearance,
+            ),
             children: [
-              ProfileHeader(summary: summary),
+              ProfileHeader(
+                summary: summary,
+                onEditAvatar: () =>
+                    showAppToast(context, 'Photo editing is coming soon.'),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ProfileStatsCard(summary: summary),
+                    const SizedBox(height: 28),
+                    const ProfileSectionTitle('Manage Subscription Plan'),
+                    const SizedBox(height: 14),
+                    ManageSubscriptionCard(
+                      onManageSubscription: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRoutes.subscription),
+                    ),
                     const SizedBox(height: 34),
                     const ProfileSectionTitle('Preferences'),
                     const SizedBox(height: 14),

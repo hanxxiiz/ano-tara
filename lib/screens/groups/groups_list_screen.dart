@@ -20,7 +20,6 @@ import '../../models/group_models.dart';
 import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
-import '../../screens/notifications_screen.dart';
 import 'create_group_screen.dart';
 import 'group_details_screen.dart';
 import 'group_sheets.dart';
@@ -252,15 +251,6 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     }
   }
 
-  Future<void> _openInvitations() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const NotificationsScreen(initialTabIndex: 1),
-      ),
-    );
-    if (mounted) _load();
-  }
-
   @override
   Widget build(BuildContext context) {
     final groups = _filter.apply(_groups, query: _query);
@@ -395,42 +385,6 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
         ),
       ),
 
-      floatingActionButton: widget.selectGroupForTrip
-          ? null
-          : Semantics(
-              button: true,
-              container: true,
-              label: 'Group invitations',
-              excludeSemantics: true,
-              onTap: () => _openInvitations(),
-              child: GestureDetector(
-                onTap: () => _openInvitations(),
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryNavy,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 2,
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: AppColors.secondaryDark,
-                        offset: Offset(0, 4),
-                        blurRadius: 0,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Iconsax.sms,
-                    color: AppColors.white,
-                    size: 24,
-                  ),
-                ),
-              ),
-            ),
       bottomNavigationBar: widget.selectGroupForTrip
           ? null
           : AppBottomNavigation(currentIndex: 3, onCreateTrip: _pickTripGroup),

@@ -4,11 +4,13 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
 import '../atoms/app_avatar.dart';
+import '../molecules/app_group_name_pill.dart';
 
 /// Group trip card matching Figma "05.03 Group details — associated trips":
 /// Recipe: Map header + status pill + title + location/date metadata + member tokens + open action.
 class GroupTripCard extends StatelessWidget {
   final GroupTrip trip;
+  final String groupName;
   final VoidCallback? onTap;
 
   /// Tap on the trailing arrow; falls back to [onTap] when null.
@@ -17,6 +19,7 @@ class GroupTripCard extends StatelessWidget {
   const GroupTripCard({
     super.key,
     required this.trip,
+    required this.groupName,
     this.onTap,
     this.onArrowTap,
   });
@@ -46,21 +49,26 @@ class GroupTripCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: 74,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const ColoredBox(
-                      color: AppColors.mapLavender,
-                      child: CustomPaint(painter: _MapLinesPainter()),
-                    ),
-                    Positioned(
-                      top: 8,
-                      right: 12,
-                      child: TripStatusPill(status: trip.status),
-                    ),
-                  ],
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(13),
+                ),
+                child: SizedBox(
+                  height: 74,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const ColoredBox(
+                        color: AppColors.mapLavender,
+                        child: CustomPaint(painter: _MapLinesPainter()),
+                      ),
+                      Positioned(
+                        top: 8,
+                        right: 12,
+                        child: TripStatusPill(status: trip.status),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Container(height: 2, color: AppColors.secondaryDark),
@@ -72,6 +80,10 @@ class GroupTripCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (groupName.trim().isNotEmpty) ...[
+                            AppGroupNamePill(groupName: groupName),
+                            const SizedBox(height: 6),
+                          ],
                           Text(
                             trip.title,
                             maxLines: 1,

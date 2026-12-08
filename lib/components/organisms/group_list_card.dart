@@ -115,6 +115,7 @@ class GroupPhotoSquare extends StatelessWidget {
         ? ''
         : trimmed.characters.first.toUpperCase();
     final url = photoUrl;
+    final innerRadius = radius > 2 ? radius - 2 : 0.0;
     final letter = Center(
       child: Text(
         initial,
@@ -139,10 +140,13 @@ class GroupPhotoSquare extends StatelessWidget {
       ),
       child: url == null || url.isEmpty
           ? letter
-          : Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => letter,
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(innerRadius),
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => letter,
+              ),
             ),
     );
   }

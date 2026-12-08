@@ -6,10 +6,18 @@ import '../molecules/app_navigation_item.dart';
 
 enum AppTab { home, trips, create, groups, profile }
 
+RectTween _fixedNavigationRectTween(Rect? begin, Rect? end) {
+  final rect = begin ?? end;
+  return RectTween(begin: rect, end: rect);
+}
+
 /// O01 Bottom Navigation Bar organism built from AppNavigationItem molecules.
 /// Selected / Pressed tab uses AppColors.primaryNavy (#144885) and unselected uses AppColors.shayne (#868097).
 /// Features smooth scale and press feedback.
 class AppBottomNavigation extends StatefulWidget {
+  static const barHeight = 65.2;
+  static const _borderWidth = 1.2;
+
   final int currentIndex;
   final VoidCallback? onCreateTrip;
 
@@ -69,44 +77,56 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE8E6E3), width: 1.2)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 64,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              AppNavigationItem(
-                icon: Iconsax.home_15,
-                label: 'Home',
-                isSelected: widget.currentIndex == 0,
-                onTap: () => _selectTab(AppTab.home),
-              ),
-              AppNavigationItem(
-                icon: Iconsax.send_25,
-                label: 'Trips',
-                isSelected: widget.currentIndex == 1,
-                onTap: () => _selectTab(AppTab.trips),
-              ),
-              _buildCreateItem(),
-              AppNavigationItem(
-                icon: Iconsax.profile_2user5,
-                label: 'Groups',
-                isSelected: widget.currentIndex == 3,
-                onTap: () => _selectTab(AppTab.groups),
-              ),
-              AppNavigationItem(
-                icon: Iconsax.user5,
-                label: 'Profile',
-                isSelected: widget.currentIndex == 4,
-                onTap: () => _selectTab(AppTab.profile),
-              ),
-            ],
+    return Hero(
+      tag: 'app-bottom-navigation',
+      createRectTween: _fixedNavigationRectTween,
+      transitionOnUserGestures: true,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.white,
+          border: Border(
+            top: BorderSide(
+              color: Color(0xFFE8E6E3),
+              width: AppBottomNavigation._borderWidth,
+            ),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height:
+                AppBottomNavigation.barHeight -
+                AppBottomNavigation._borderWidth,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                AppNavigationItem(
+                  icon: Iconsax.home_15,
+                  label: 'Home',
+                  isSelected: widget.currentIndex == 0,
+                  onTap: () => _selectTab(AppTab.home),
+                ),
+                AppNavigationItem(
+                  icon: Iconsax.send_25,
+                  label: 'Trips',
+                  isSelected: widget.currentIndex == 1,
+                  onTap: () => _selectTab(AppTab.trips),
+                ),
+                _buildCreateItem(),
+                AppNavigationItem(
+                  icon: Iconsax.profile_2user5,
+                  label: 'Groups',
+                  isSelected: widget.currentIndex == 3,
+                  onTap: () => _selectTab(AppTab.groups),
+                ),
+                AppNavigationItem(
+                  icon: Iconsax.user5,
+                  label: 'Profile',
+                  isSelected: widget.currentIndex == 4,
+                  onTap: () => _selectTab(AppTab.profile),
+                ),
+              ],
+            ),
           ),
         ),
       ),
