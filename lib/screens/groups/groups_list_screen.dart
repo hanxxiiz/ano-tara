@@ -16,6 +16,8 @@ import '../../core/theme/smooth_page_route.dart';
 import '../../core/theme/slide_page_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
+import '../../features/trips/presentation/screens/trip_overview_screen.dart';
+import '../../features/trips/data/trip_repository.dart' show TripRepository;
 import '../../models/group_models.dart';
 import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
@@ -65,11 +67,13 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       _load();
     }
     GroupRepository.changes.addListener(_onGroupsChanged);
+    TripRepository.instance.tripsNotifier.addListener(_onGroupsChanged);
   }
 
   @override
   void dispose() {
     GroupRepository.changes.removeListener(_onGroupsChanged);
+    TripRepository.instance.tripsNotifier.removeListener(_onGroupsChanged);
     super.dispose();
   }
 
@@ -77,15 +81,18 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     if (mounted) _load();
   }
 
+  int _loadGeneration = 0;
+
   Future<void> _load() async {
     if (widget.initialGroups != null) return;
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final rows = await _repo.myGroupsDetailed();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _groups = [for (final row in rows) groupSummaryFromRow(row)];
         _loading = false;
@@ -93,7 +100,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     } catch (e) {
       // Any failure (including a mapping error) must end the spinner.
       debugPrint('Loading groups failed: $e');
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = e is GroupException
             ? e.message
@@ -104,10 +111,9 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   }
 
   Future<GroupDetails> _detailsFor(GroupSummary group) async {
-    final cached = _created[group.id];
-    if (cached != null) return cached;
     if (widget.initialGroups != null) {
-      return GroupDetails.sample(group.name, role: group.role);
+      return _created[group.id] ??
+          GroupDetails.sample(group.name, role: group.role);
     }
     return groupDetailsFrom(await _repo.loadGroup(group.id));
   }
@@ -135,9 +141,11 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       _planTrip(details);
       return;
     }
-    await Navigator.of(
-      context,
-    ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    await Navigator.of(context).push(
+      SmoothPageRoute(
+        page: GroupDetailsScreen(group: details, repository: _repo),
+      ),
+    );
     if (mounted) _load(); // picks up edits, removals, deletion
   }
 
@@ -150,9 +158,11 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       return;
     }
     if (!mounted) return;
-    await Navigator.of(
-      context,
-    ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    await Navigator.of(context).push(
+      SmoothPageRoute(
+        page: GroupDetailsScreen(group: details, repository: _repo),
+      ),
+    );
     if (mounted) _load();
   }
 
@@ -189,7 +199,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       SmoothPageRoute(
         page: GroupDetailsScreen(
           group: group.withTrip(result.trip),
-          focusedTripId: result.trip.id,
+          repository: _repo,
         ),
       ),
     );
@@ -202,6 +212,13 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             destination: trip.location,
             tripDays: trip.days,
           ),
+        ),
+      );
+    } else {
+      navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              TripOverviewScreen(tripId: result.trip.id, groupId: group.id),
         ),
       );
     }

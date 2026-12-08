@@ -7,6 +7,7 @@ import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../domain/trip_view_models.dart';
+import '../../data/trip_expense_repository.dart';
 import '../widgets/trip_card_widgets.dart';
 import 'trip_edit_expense_screen.dart';
 
@@ -16,6 +17,9 @@ class TripExpenseSettlementsScreen extends StatefulWidget {
   final TripExpenseItem expense;
   final TripStatus tripStatus;
   final int totalDays;
+  final String? tripId;
+  final TripExpenseRepository? repository;
+  final List<TripExpenseSettlement>? availableTripMembers;
   final ValueChanged<TripExpenseItem>? onExpenseUpdated;
   final VoidCallback? onExpenseDeleted;
 
@@ -24,6 +28,9 @@ class TripExpenseSettlementsScreen extends StatefulWidget {
     required this.expense,
     required this.tripStatus,
     this.totalDays = 3,
+    this.tripId,
+    this.repository,
+    this.availableTripMembers,
     this.onExpenseUpdated,
     this.onExpenseDeleted,
   });
@@ -37,6 +44,15 @@ class _TripExpenseSettlementsScreenState
     extends State<TripExpenseSettlementsScreen> {
   late TripExpenseItem _expense;
   late List<TripExpenseSettlement> _settlements;
+  bool _savingRepayment = false;
+  bool get _canSettle => widget.repository == null || _expense.isPaidByYou;
+  bool get _canEdit =>
+      widget.repository == null ||
+      (!widget.tripStatus.isReadOnly &&
+          _expense.canEdit &&
+          !_settlements.any(
+            (s) => !s.isPaidAtPurchase && s.isSettled && s.amount > 0,
+          ));
 
   @override
   void initState() {
@@ -64,9 +80,32 @@ class _TripExpenseSettlementsScreenState
       ? 0.0
       : (_receivedAmount / _expense.totalAmount).clamp(0.0, 1.0);
 
-  void _confirmSettlement(int index) {
+  Future<void> _confirmSettlement(int index) async {
     final target = _settlements[index];
-    if (target.isSettled || target.isPaidAtPurchase) return;
+    if (_savingRepayment ||
+        !_canSettle ||
+        target.isSettled ||
+        target.isPaidAtPurchase) {
+      return;
+    }
+    setState(() => _savingRepayment = true);
+    try {
+      await widget.repository?.confirmRepayment(_expense.id, target.id);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tripExpenseError(error, 'Could not confirm the repayment.'),
+            ),
+          ),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _savingRepayment = false);
+    }
+    if (!mounted) return;
 
     setState(() {
       _settlements[index] = target.copyWith(isSettled: true);
@@ -81,8 +120,10 @@ class _TripExpenseSettlementsScreenState
     final target = _settlements[index];
     if (target.isSettled || target.isPaidAtPurchase) return;
 
-    final remainingAfter =
-        (_stillToReceiveAmount - target.amount).clamp(0.0, _expense.totalAmount);
+    final remainingAfter = (_stillToReceiveAmount - target.amount).clamp(
+      0.0,
+      _expense.totalAmount,
+    );
 
     showModalBottomSheet<void>(
       context: context,
@@ -128,7 +169,7 @@ class _TripExpenseSettlementsScreenState
                 // Blue Scalloped Verified Badge Icon
                 const Center(
                   child: Icon(
-                    Icons.verified_rounded,
+                    Iconsax.verify5,
                     color: AppColors.primaryNavy,
                     size: 58,
                   ),
@@ -238,11 +279,17 @@ class _TripExpenseSettlementsScreenState
   }
 
   Future<void> _openEditExpenseScreen() async {
+    final repository = widget.repository;
     final result = await Navigator.of(context).push<TripEditExpenseResult>(
       MaterialPageRoute(
         builder: (_) => TripEditExpenseScreen(
           expense: _expense,
           totalDays: widget.totalDays,
+          availableTripMembers: widget.availableTripMembers,
+          onSave: repository == null
+              ? null
+              : (expense) =>
+                    repository.save(widget.tripId!, expense, isNew: false),
         ),
       ),
     );
@@ -256,6 +303,13 @@ class _TripExpenseSettlementsScreenState
     }
 
     if (result.updatedExpense != null) {
+      if (repository != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Expense saved.')));
+        Navigator.of(context).pop();
+        return;
+      }
       setState(() {
         _expense = result.updatedExpense!;
         _settlements = List<TripExpenseSettlement>.from(
@@ -273,44 +327,45 @@ class _TripExpenseSettlementsScreenState
       appBar: TripSubTopBar(
         title: 'View Expense Details',
         actions: [
-          GestureDetector(
-            key: const Key('edit_expense_button'),
-            onTap: _openEditExpenseScreen,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 7,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.semanticYellow,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.8,
+          if (_canEdit && !_savingRepayment)
+            GestureDetector(
+              key: const Key('edit_expense_button'),
+              onTap: _openEditExpenseScreen,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
                 ),
-                boxShadow: kTripSmallHardShadow,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.edit_rounded,
+                decoration: BoxDecoration(
+                  color: AppColors.semanticYellow,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
                     color: AppColors.secondaryDark,
-                    size: 14.5,
+                    width: 1.8,
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Edit',
-                    style: AppTypography.caption.copyWith(
+                  boxShadow: kTripSmallHardShadow,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Iconsax.edit_2,
                       color: AppColors.secondaryDark,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
+                      size: 14.5,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 5),
+                    Text(
+                      'Edit',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.secondaryDark,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
       body: SafeArea(
@@ -324,10 +379,7 @@ class _TripExpenseSettlementsScreenState
               decoration: BoxDecoration(
                 color: AppColors.primaryOrange,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
                 boxShadow: kTripHardShadow,
               ),
               child: Column(
@@ -341,7 +393,7 @@ class _TripExpenseSettlementsScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Total Expense',
+                              _expense.title,
                               style: AppTypography.bodyMedium.copyWith(
                                 color: AppColors.white,
                                 fontWeight: FontWeight.w600,
@@ -364,6 +416,20 @@ class _TripExpenseSettlementsScreenState
                               style: AppTypography.caption.copyWith(
                                 color: AppColors.white.withValues(alpha: 0.92),
                                 fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              '${_expense.category} • ${_expense.isCustomSplit ? "Custom split" : "Equal split"}',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.white,
+                              ),
+                            ),
+                            Text(
+                              _expense.dayNumber == 0
+                                  ? 'No day assigned'
+                                  : 'Day ${_expense.dayNumber}',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.white,
                               ),
                             ),
                           ],
@@ -496,10 +562,7 @@ class _TripExpenseSettlementsScreenState
               decoration: BoxDecoration(
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
                 boxShadow: kTripHardShadow,
               ),
               child: Column(
@@ -507,7 +570,10 @@ class _TripExpenseSettlementsScreenState
                   for (int i = 0; i < _settlements.length; i++) ...[
                     _MemberSettlementRow(
                       settlement: _settlements[i],
-                      onActionTap: (_settlements[i].isSettled ||
+                      onActionTap:
+                          (!_canSettle ||
+                              _savingRepayment ||
+                              _settlements[i].isSettled ||
                               _settlements[i].isPaidAtPurchase)
                           ? null
                           : () => _showMarkAsSettledModal(i),
@@ -525,9 +591,7 @@ class _TripExpenseSettlementsScreenState
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
-      ),
+      bottomNavigationBar: AppBottomNavigation(currentIndex: 1),
     );
   }
 }
@@ -536,10 +600,7 @@ class _SettlementSummaryRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _SettlementSummaryRow({
-    required this.label,
-    required this.value,
-  });
+  const _SettlementSummaryRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -572,10 +633,7 @@ class _MemberSettlementRow extends StatelessWidget {
   final TripExpenseSettlement settlement;
   final VoidCallback? onActionTap;
 
-  const _MemberSettlementRow({
-    required this.settlement,
-    this.onActionTap,
-  });
+  const _MemberSettlementRow({required this.settlement, this.onActionTap});
 
   @override
   Widget build(BuildContext context) {
@@ -585,10 +643,7 @@ class _MemberSettlementRow extends StatelessWidget {
     final statusPill = AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       constraints: const BoxConstraints(minWidth: 116),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(10),
@@ -599,9 +654,15 @@ class _MemberSettlementRow extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          isSettled ? 'Settled' : 'Mark as Settled',
+          isSettled
+              ? 'Settled'
+              : onActionTap == null
+              ? 'Awaiting payment'
+              : 'Mark as Settled',
           style: AppTypography.caption.copyWith(
-            color: isSettled ? AppColors.primaryOrange : AppColors.secondaryDark,
+            color: isSettled
+                ? AppColors.primaryOrange
+                : AppColors.secondaryDark,
             fontWeight: FontWeight.w800,
             fontSize: 11.5,
           ),
@@ -657,10 +718,7 @@ class _MemberSettlementRow extends StatelessWidget {
               if (isSettled)
                 statusPill
               else
-                GestureDetector(
-                  onTap: onActionTap,
-                  child: statusPill,
-                ),
+                GestureDetector(onTap: onActionTap, child: statusPill),
             ],
           ),
         ],

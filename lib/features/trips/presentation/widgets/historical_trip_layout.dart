@@ -22,12 +22,14 @@ class HistoricalTripLayout extends StatefulWidget {
     required this.trip,
     required this.statusCard,
     required this.canManage,
+    this.showBackButton = false,
     this.onDelete,
   });
 
   final TripDetailData trip;
   final Widget statusCard;
   final bool canManage;
+  final bool showBackButton;
   final Future<bool> Function()? onDelete;
 
   @override
@@ -35,8 +37,6 @@ class HistoricalTripLayout extends StatefulWidget {
 }
 
 class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
-  late List<TripExpenseItem> _expenses = List.of(widget.trip.expenses);
-
   void _showDeleteTripModal(TripDetailData trip) {
     showModalBottomSheet<void>(
       context: context,
@@ -147,7 +147,7 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
       backgroundColor: AppColors.white,
       // AppMainTopBar already draws the shared light gray underline.
       appBar: AppMainTopBar(
-        showBackButton: false,
+        showBackButton: widget.showBackButton,
         onProfileTap: () => Navigator.of(context).maybePop(),
       ),
       body: SafeArea(
@@ -195,12 +195,6 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                             builder: (_) => TripExpensesScreen(
                               trip: trip,
                               initialDay: 1,
-                              expenses: _expenses,
-                              onExpensesChanged: (updated) {
-                                if (mounted) {
-                                  setState(() => _expenses = updated);
-                                }
-                              },
                             ),
                           ),
                         );

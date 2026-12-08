@@ -10,7 +10,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
 import '../../../../core/theme/slide_page_route.dart';
 import '../../../../models/member_preferences.dart';
-import '../../../../screens/onboarding/onboarding_steps.dart' show formatPeso;
 import '../../../schedule/data/schedule_repository.dart';
 import '../../../schedule/domain/schedule_models.dart';
 import '../../../schedule/presentation/screens/my_schedule_screen.dart';
@@ -28,15 +27,12 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.scheduleRepository,
-  });
-
-  final ProfileRepository? repository;
-  final ScheduleRepository? scheduleRepository;
     this.accountService,
     this.pickPhoto,
   });
 
   final ProfileRepository? repository;
+  final ScheduleRepository? scheduleRepository;
   final AccountService? accountService;
   final Future<AvatarUpload?> Function()? pickPhoto;
 

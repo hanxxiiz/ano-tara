@@ -165,7 +165,10 @@ class TripExpenseSettlement {
 /// Expense item model with per-member settlements.
 class TripExpenseItem {
   final String id;
-  final int dayNumber;
+  final int dayNumber; // Zero denotes an expense without an assigned day.
+  final String? paidById;
+  final bool isCustomSplit;
+  final bool canEdit;
   final String category;
   final String title;
   final double totalAmount;
@@ -176,6 +179,9 @@ class TripExpenseItem {
   const TripExpenseItem({
     required this.id,
     required this.dayNumber,
+    this.paidById,
+    this.isCustomSplit = false,
+    this.canEdit = true,
     required this.category,
     required this.title,
     required this.totalAmount,
@@ -186,6 +192,8 @@ class TripExpenseItem {
 
   TripExpenseItem copyWith({
     int? dayNumber,
+    String? paidById,
+    bool? isCustomSplit,
     String? category,
     String? title,
     double? totalAmount,
@@ -196,6 +204,9 @@ class TripExpenseItem {
     return TripExpenseItem(
       id: id,
       dayNumber: dayNumber ?? this.dayNumber,
+      paidById: paidById ?? this.paidById,
+      isCustomSplit: isCustomSplit ?? this.isCustomSplit,
+      canEdit: canEdit,
       category: category ?? this.category,
       title: title ?? this.title,
       totalAmount: totalAmount ?? this.totalAmount,

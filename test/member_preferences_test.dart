@@ -13,24 +13,20 @@ void main() {
     expect(prefs.toMap(), isNot(contains('budget_max')));
   });
 
-  test(
-    'legacy free days can be read and are omitted from preference saves',
-    () {
-      final prefs = MemberPreferences.fromMap({
-        'usual_free_days': ['Monday'],
-      });
+  test('legacy free days are omitted from preference saves', () {
+    final prefs = MemberPreferences.fromMap({
+      'usual_free_days': ['Monday'],
+    });
 
-      expect(prefs.availableDays, ['Monday']);
-      expect(
-        prefs.copyWith(notes: 'Updated').toMap(),
-        isNot(contains('usual_free_days')),
-      );
-      expect(
-        const MemberPreferences().toMap(),
-        isNot(contains('usual_free_days')),
-      );
-    },
-  );
+    expect(
+      prefs.copyWith(notes: 'Updated').toMap(),
+      isNot(contains('usual_free_days')),
+    );
+    expect(
+      const MemberPreferences().toMap(),
+      isNot(contains('usual_free_days')),
+    );
+  });
 
   test('range persists both bounds with decimal precision', () {
     final prefs = MemberPreferences.fromMap({

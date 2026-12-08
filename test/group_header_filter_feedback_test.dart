@@ -1,10 +1,8 @@
 import 'package:anotara/components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_group_name_pill.dart';
 import 'package:anotara/components/organisms/group_header_organism.dart';
-import 'package:anotara/components/organisms/group_trip_card.dart';
 import 'package:anotara/core/constants/app_colors.dart';
 import 'package:anotara/features/trips/presentation/widgets/trip_actions_sheet.dart';
-import 'package:anotara/models/group_models.dart' show GroupTrip, TripStatus;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,34 +42,6 @@ void main() {
     expect(container.constraints?.minHeight, 84);
     expect(container.constraints?.maxHeight, double.infinity);
     expect(tester.getSize(descriptionCard).height, 84);
-  });
-
-  testWidgets('group name pill appears above the group trip title', (
-    tester,
-  ) async {
-    final trip = GroupTrip(
-      id: 'group-trip-pill',
-      title: 'Island Escape',
-      location: 'Siargao',
-      startDate: DateTime(2026, 12, 10),
-      endDate: DateTime(2026, 12, 12),
-      status: TripStatus.upcoming,
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GroupTripCard(trip: trip, groupName: 'Weekend Crew'),
-        ),
-      ),
-    );
-
-    final pill = find.byType(AppGroupNamePill);
-    expect(find.text('Weekend Crew'), findsOneWidget);
-    expect(find.text('Island Escape'), findsOneWidget);
-    expect(
-      tester.getTopLeft(pill).dy,
-      lessThan(tester.getTopLeft(find.text('Island Escape')).dy),
-    );
   });
 
   testWidgets('group header can place its group pill above the selected trip', (

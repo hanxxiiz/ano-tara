@@ -15,12 +15,14 @@ class CancelledTripScreen extends StatefulWidget {
     super.key,
     required this.trip,
     this.canManage = true,
+    this.showBackButton = false,
     this.onDelete,
     this.onReasonChanged,
   });
 
   final TripDetailData trip;
   final bool canManage;
+  final bool showBackButton;
   final Future<bool> Function()? onDelete;
   final Future<bool> Function(String reason)? onReasonChanged;
 
@@ -37,6 +39,7 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
   Widget build(BuildContext context) => HistoricalTripLayout(
     trip: widget.trip,
     canManage: widget.canManage,
+    showBackButton: widget.showBackButton,
     onDelete: widget.onDelete,
     statusCard: _buildStatusCard(),
   );

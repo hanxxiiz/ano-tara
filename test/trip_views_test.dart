@@ -1,7 +1,10 @@
+import 'package:anotara/components/atoms/app_button.dart';
+import 'package:anotara/components/atoms/app_icon.dart';
 import 'package:anotara/components/atoms/app_switch.dart';
 import 'package:anotara/features/trips/data/trip_detail_data.dart';
+import 'package:anotara/features/trips/data/trip_expense_repository.dart';
 import 'package:anotara/features/trips/data/trip_repository.dart'
-    show TripModel, TripRepository;
+    show TripDaySchedule, TripModel;
 import 'package:anotara/features/trips/domain/trip_view_models.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_edit_expense_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_expense_settlements_screen.dart';
@@ -16,6 +19,63 @@ import 'package:anotara/features/trips/presentation/widgets/trip_list_card.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax/iconsax.dart';
+
+class _TestTripExpenses extends TripExpenseRepository {
+  _TestTripExpenses(this.tripId);
+
+  final String tripId;
+  static const _member = TripExpenseSettlement(
+    id: 'member',
+    memberName: 'Alex',
+    isCurrentUser: true,
+    amount: 0,
+    isSettled: false,
+  );
+  final _expenses = [
+    for (final title in ['Seafood dinner', 'Ferry tickets', 'Settled taxi'])
+      TripExpenseItem(
+        id: title,
+        dayNumber: 2,
+        category: title == 'Seafood dinner' ? 'Food' : 'Transport',
+        title: title,
+        canEdit: title != 'Settled taxi',
+        totalAmount: 100,
+        paidByName: 'Alex',
+        settlements: [_member],
+      ),
+  ];
+
+  @override
+  Future<TripExpenseData> load(String id) async {
+    expect(id, tripId);
+    return (
+      eligibleMembers: [_member],
+      expenses: List.of(_expenses),
+      requiresMigration: false,
+    );
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    expect(id, isNot('Settled taxi'));
+    _expenses.removeWhere((expense) => expense.id == id);
+  }
+
+  @override
+  Future<void> save(
+    String id,
+    TripExpenseItem expense, {
+    required bool isNew,
+  }) async {
+    expect(id, tripId);
+    expect(isNew, isTrue);
+    expect(expense.paidById, _member.id);
+    expect(expense.isCustomSplit, isTrue);
+    expect(expense.category, 'Food');
+    expect(expense.settlements.single.amount, expense.totalAmount);
+    _expenses.add(expense);
+  }
+}
 
 void main() {
   testWidgets('Trips cards use the bundled cover image', (tester) async {
@@ -49,38 +109,125 @@ void main() {
     );
   });
 
-  testWidgets('Expenses previews an empty day and populated days', (tester) async {
-    final trip = TripRepository.instance.getTripById('seed-trip-1')!;
+  testWidgets('Expense flow at the reference phone size', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final trip = TripModel(
+      id: 'expense-trip',
+      name: 'Island Weekend',
+      groupName: 'Weekend Crew',
+      destination: 'Siargao',
+      startDate: 'Jul 1',
+      endDate: 'Jul 3',
+      startsAt: DateTime(2026, 7, 1),
+      endsAt: DateTime(2026, 7, 3),
+      meetingPlace: '',
+      description: '',
+      isAiGenerated: false,
+      members: const [],
+      itineraryItems: const [],
+      days: const [
+        TripDaySchedule(dayNumber: 1, dateLabel: 'Jul 1'),
+        TripDaySchedule(dayNumber: 2, dateLabel: 'Jul 2'),
+        TripDaySchedule(dayNumber: 3, dateLabel: 'Jul 3'),
+      ],
+    );
     await tester.pumpWidget(
-      MaterialApp(home: TripExpensesScreen(trip: tripDetailData(trip))),
+      MaterialApp(
+        home: TripExpensesScreen(
+          trip: tripDetailData(trip),
+          repository: _TestTripExpenses(trip.id),
+        ),
+      ),
     );
 
+    await tester.pumpAndSettle();
     expect(find.text('No expenses yet'), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is AppIcon && widget.icon == Iconsax.wallet_25), findsOneWidget);
+    expect(find.text('No day assigned'), findsNothing);
     expect(find.text('Add Expense'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.tap(find.byIcon(Iconsax.arrow_right_3));
     await tester.pumpAndSettle();
     expect(find.text('Seafood dinner'), findsOneWidget);
     expect(find.text('Ferry tickets'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.tap(find.byIcon(Iconsax.arrow_left_2));
     await tester.pumpAndSettle();
 
     final add = find.text('Add Expense');
     await tester.ensureVisible(add);
     await tester.tap(add);
     await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((widget) => widget is AppIcon && widget.icon == Iconsax.bag_25), findsOneWidget);
+    await tester.tap(find.text('Food'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     expect(find.byType(TripEditExpenseScreen), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'Snacks');
     await tester.enterText(find.byType(TextField).at(1), '300');
-    final save = find.text('Save Expense');
+    final custom = find.text('Custom Split');
+    await tester.scrollUntilVisible(
+      custom,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    final allocation = find.byKey(
+      const Key('custom_split_amount_field_member'),
+    );
+    await tester.enterText(allocation, '299.99');
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('save_expense_changes_button'));
     await tester.scrollUntilVisible(
       save,
       240,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(tester.widget<AppButton>(save).onPressed, isNull);
+    expect(
+      find.text('Custom shares must add up to the expense total.'),
+      findsOneWidget,
+    );
+    await tester.enterText(allocation, '300.00');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(save);
     await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Expense Added!'), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is AppIcon && widget.icon == Iconsax.wallet_add_15), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppButton, 'View Expenses'));
     await tester.pumpAndSettle();
     expect(find.text('Snacks'), findsOneWidget);
     expect(find.text('No expenses yet'), findsNothing);
+
+    await tester.tap(find.byIcon(Iconsax.arrow_right_3).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transport').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Seafood dinner'), findsNothing);
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All categories'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select All'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    expect(find.byIcon(Iconsax.lock_15), findsOneWidget);
+    await tester.tap(find.text('Delete (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Expenses'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seafood dinner'), findsNothing);
+    expect(find.text('Ferry tickets'), findsNothing);
+    expect(find.text('Settled taxi'), findsOneWidget);
   });
 
   testWidgets('Trips opens different screens for completed and cancelled trips', (
@@ -230,6 +377,21 @@ void main() {
         home: TripExpenseSettlementsScreen(
           expense: completed.expenses.first,
           tripStatus: completed.status,
+          availableTripMembers: [
+            ...completed.expenses.first.settlements,
+            for (final (id, name, handle) in [
+              ('marco', 'Marco Reyes', '@marco.r'),
+              ('jessa', 'Jessa Cruz', '@jessa.c'),
+              ('nico', 'Nico Tan', '@nico.t'),
+            ])
+              TripExpenseSettlement(
+                id: 'trip-mem-$id',
+                memberName: name,
+                username: handle,
+                amount: 0,
+                isSettled: false,
+              ),
+          ],
         ),
       ),
     );
@@ -283,10 +445,18 @@ void main() {
     expect(find.byType(TripEditExpenseScreen), findsOneWidget);
     expect(find.text('Edit Expense'), findsOneWidget);
     expect(find.text('Expense Details'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Split among'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Split among'), findsOneWidget);
 
     // Open Add Members modal and verify expense mockup elements
-    await tester.tap(find.byKey(const Key('split_among_add_button')));
+    final addMember = find.byKey(const Key('split_among_add_button'));
+    await Scrollable.ensureVisible(tester.element(addMember), alignment: 0.4);
+    await tester.pumpAndSettle();
+    await tester.tap(addMember);
     await tester.pumpAndSettle();
 
     expect(find.text('Add Members'), findsOneWidget);

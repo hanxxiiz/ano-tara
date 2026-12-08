@@ -232,17 +232,10 @@ class ProfileStatsCard extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(icon, size: 14, color: _ink),
-                const SizedBox(width: 4),
-                if (loading)
-                  const AppSkeletonBox(width: 22, height: 26)
-                else
-                  Text(value, style: AppTypography.h2.copyWith(height: 1.1)),
-              ],
-            ),
+            if (loading)
+              const AppSkeletonBox(width: 22, height: 26)
+            else
+              Text(value, style: AppTypography.h2.copyWith(height: 1.1)),
             const SizedBox(height: 4),
             Text(
               label,

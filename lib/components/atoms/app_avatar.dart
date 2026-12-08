@@ -7,7 +7,7 @@ enum AppAvatarType { singleUser, group, initials }
 
 /// Avatar atom matching Figma "Avatars" board:
 /// Supports single user avatar (yellow circle), group avatar (orange with group icon), and avatar cluster.
-/// When [imageUrl] is set (single user and group types), the picture is shown
+/// When [imageUrl] is set, the picture is shown
 /// inside the circle; the icon is the fallback while it loads or if it fails.
 class AppAvatar extends StatelessWidget {
   final String? name;
@@ -93,9 +93,7 @@ class AppAvatar extends StatelessWidget {
     // it can't be loaded.
     Widget content = Center(child: childWidget);
     final link = imageUrl;
-    if (link != null &&
-        link.trim().isNotEmpty &&
-        type != AppAvatarType.initials) {
+    if (link != null && link.trim().isNotEmpty) {
       content = ClipOval(
         child: Image.network(
           link,
@@ -256,12 +254,14 @@ class AppMemberTokenCluster extends StatelessWidget {
 /// Uses the same overlap spacing pattern (0.62 * size in a Stack + 4px gap for "+N") as [AppMemberTokenCluster].
 class AppAvatarGroup extends StatelessWidget {
   final List<String> names;
+  final List<String?> imageUrls;
   final int maxVisible;
   final double avatarSize;
 
   const AppAvatarGroup({
     super.key,
     required this.names,
+    this.imageUrls = const [],
     this.maxVisible = 3,
     this.avatarSize = 32.0,
   });
@@ -311,6 +311,7 @@ class AppAvatarGroup extends StatelessWidget {
                       ),
                       child: AppAvatar(
                         name: visibleNames[i],
+                        imageUrl: i < imageUrls.length ? imageUrls[i] : null,
                         type: AppAvatarType.initials,
                         size: avatarSize,
                         backgroundColor: avatarColors[i % avatarColors.length],

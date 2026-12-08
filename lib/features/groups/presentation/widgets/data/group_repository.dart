@@ -8,7 +8,6 @@
 //  - the old photo file is removed when a new one replaces it
 //  - myGroups() uses two plain queries (the version you already pasted)
 
-
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -30,11 +29,13 @@ class RedeemResult {
 class GroupBundle {
   final Map<String, dynamic> group; // includes 'avatar_display_url'
   final List<Map<String, dynamic>> members; // each has 'profile'
+  final List<Map<String, dynamic>> trips;
   final String myUserId;
   final String myRole; // 'organizer' or 'member'
   const GroupBundle({
     required this.group,
     required this.members,
+    this.trips = const [],
     required this.myUserId,
     required this.myRole,
   });
@@ -176,6 +177,55 @@ class GroupRepository {
     }
   }
 
+  String? _profileAvatarUrl(Object? value) {
+    final path = (value as String?)?.trim();
+    if (path == null || path.isEmpty) return null;
+    if (Uri.tryParse(path)?.hasScheme == true) return path;
+    return _db.storage
+        .from('profile-avatars')
+        .getPublicUrl(path.replaceFirst(RegExp(r'^/+'), ''));
+  }
+
+  Future<List<Map<String, dynamic>>> _profiles(List<dynamic> ids) async {
+    if (ids.isEmpty) return [];
+    final rows = await _db
+        .from('profiles')
+        .select('id,username,first_name,last_name,avatar_url')
+        .inFilter('id', ids);
+    return [
+      for (final row in rows)
+        {...row, 'avatar_url': _profileAvatarUrl(row['avatar_url'])},
+    ];
+  }
+
+  // Group membership is the trips table's read boundary. The personal trips
+  // RPC only lists trips the viewer was added to.
+  Future<List<Map<String, dynamic>>> _groupTrips(
+    List<dynamic> groupIds, {
+    bool includeMembers = false,
+  }) async {
+    const pageSize = 100;
+    final columns =
+        'id,group_id,name,description,destination_name,'
+        'starts_at,ends_at,status,meeting_location_name,created_at';
+    final trips = <Map<String, dynamic>>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final page = await _db
+          .from('trips')
+          .select(
+            includeMembers
+                ? '$columns,trip_members(user_id,membership_status)'
+                : columns,
+          )
+          .inFilter('group_id', groupIds)
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+      trips.addAll(page);
+      if (page.length < pageSize) return trips;
+    }
+  }
+
   /// Same as [myGroups], plus each group's active members (with profiles) under
   /// 'member_rows', and a displayable photo link under 'avatar_display_url'.
   Future<List<Map<String, dynamic>>> myGroupsDetailed() async {
@@ -189,10 +239,8 @@ class GroupRepository {
           .inFilter('group_id', groupIds)
           .eq('status', 'active');
       final userIds = {for (final m in memberRows) m['user_id']}.toList();
-      final profiles = await _db
-          .from('profiles')
-          .select('id, username, first_name, last_name')
-          .inFilter('id', userIds);
+      final profiles = await _profiles(userIds);
+      final trips = await _groupTrips(groupIds);
       final byId = {for (final p in profiles) p['id']: p};
       final links = await _avatarLinks([
         for (final r in rows) (r['groups'] as Map)['avatar_url'],
@@ -202,6 +250,10 @@ class GroupRepository {
           {
             ...r,
             'avatar_display_url': links[(r['groups'] as Map)['avatar_url']],
+            'trip_rows': [
+              for (final trip in trips)
+                if (trip['group_id'] == (r['groups'] as Map)['id']) trip,
+            ],
             'member_rows': [
               for (final m in memberRows)
                 if (m['group_id'] == (r['groups'] as Map)['id'])
@@ -223,10 +275,7 @@ class GroupRepository {
           .eq('status', 'active');
       final ids = rows.map((r) => r['user_id']).toList();
       if (ids.isEmpty) return [];
-      final profiles = await _db
-          .from('profiles')
-          .select('id, username, first_name, last_name, avatar_url')
-          .inFilter('id', ids);
+      final profiles = await _profiles(ids);
       final byId = {for (final p in profiles) p['id']: p};
       return [
         for (final r in rows) {...r, 'profile': byId[r['user_id']]},
@@ -246,6 +295,7 @@ class GroupRepository {
       return GroupBundle(
         group: group,
         members: memberRows,
+        trips: await _groupTrips([groupId], includeMembers: true),
         myUserId: _uid,
         myRole: (me?['role'] as String?) ?? 'member',
       );

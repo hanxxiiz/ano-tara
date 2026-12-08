@@ -519,20 +519,21 @@ class TripRepository {
     const pageSize = 100;
     final trips = <TripModel>[];
     for (var offset = 0; ; offset += pageSize) {
-      final rows = await _db.rpc(
-              'anotara_my_trips',
-              params: {
-                'p_group_id': groupId,
-                'p_trip_id': tripId,
-                'p_statuses': statuses?.map((s) => s.name).toList(),
-                'p_search': search,
-                'p_role': role,
-                'p_sort': sort,
-                'p_limit': pageSize,
-                'p_offset': offset,
-              },
-            )
-            as List<dynamic>;
+      final rows =
+          await _db.rpc(
+                'anotara_my_trips',
+                params: {
+                  'p_group_id': groupId,
+                  'p_trip_id': tripId,
+                  'p_statuses': statuses?.map((s) => s.name).toList(),
+                  'p_search': search,
+                  'p_role': role,
+                  'p_sort': sort,
+                  'p_limit': pageSize,
+                  'p_offset': offset,
+                },
+              )
+              as List<dynamic>;
       trips.addAll(rows.cast<Map<String, dynamic>>().map(tripFromRow));
       if (rows.length < pageSize) return trips;
     }
@@ -577,12 +578,48 @@ class TripRepository {
 
   /// One trip with its participants. Call when opening the overview.
   Future<TripModel> loadTrip(String tripId) async {
-    await _syncStatuses();
-    final rows = await fetchTrips(tripId: tripId);
-    if (rows.isEmpty) {
+    final trip = await _loadPersonalTrip(tripId);
+    if (trip == null) {
       _forget(tripId);
       throw const TripException('This trip is no longer available.');
     }
+    return trip;
+  }
+
+  /// Group members can view general trip details before joining. Keep those
+  /// rows out of the personal trips cache.
+  Future<({TripModel trip, bool groupOnly})> loadTripFromGroup(
+    String tripId,
+    String groupId,
+  ) async {
+    final personal = await _loadPersonalTrip(tripId, groupId: groupId);
+    if (personal != null) return (trip: personal, groupOnly: false);
+
+    return _run(() async {
+      final row = await _db
+          .from('trips')
+          .select('*,groups!inner(name,archived_at)')
+          .eq('id', tripId)
+          .eq('group_id', groupId)
+          .isFilter('groups.archived_at', null)
+          .maybeSingle();
+      if (row == null) {
+        throw const TripException('This trip is no longer available.');
+      }
+      return (
+        trip: tripFromRow({
+          ...row,
+          'group_name': (row['groups'] as Map)['name'],
+        }),
+        groupOnly: true,
+      );
+    });
+  }
+
+  Future<TripModel?> _loadPersonalTrip(String tripId, {String? groupId}) async {
+    await _syncStatuses();
+    final rows = await fetchTrips(tripId: tripId, groupId: groupId);
+    if (rows.isEmpty) return null;
     final trip = _keepDetails(
       rows.first,
     ).copyWith(members: await participants(tripId));
