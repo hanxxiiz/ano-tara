@@ -49,7 +49,16 @@ class TomTomService {
 
   TomTomService({required this.apiKey, http.Client? client})
     : _client = client ?? http.Client(),
-      _ownsClient = client == null;
+      _ownsClient = client == null,
+      _mapCache = client == null
+          ? _sharedMapCache
+          : (_clientCaches[client] ??= _MapResponseCache()),
+      _searchCache = client == null
+          ? _sharedSearchCache
+          : (_clientSearchCaches[client] ??= _MapResponseCache(
+              lifetime: const Duration(minutes: 5),
+              capacity: 64,
+            ));
 
   factory TomTomService.fromEnvironment({http.Client? client}) => TomTomService(
     apiKey: _buildApiKey.isNotEmpty ? _buildApiKey : _localApiKey,
@@ -58,6 +67,15 @@ class TomTomService {
   final String apiKey;
   final http.Client _client;
   final bool _ownsClient;
+  static final _sharedMapCache = _MapResponseCache();
+  static final _clientCaches = Expando<_MapResponseCache>();
+  final _MapResponseCache _mapCache;
+  static final _sharedSearchCache = _MapResponseCache(
+    lifetime: const Duration(minutes: 5),
+    capacity: 64,
+  );
+  static final _clientSearchCaches = Expando<_MapResponseCache>();
+  final _MapResponseCache _searchCache;
 
   void dispose() {
     if (_ownsClient) _client.close();
@@ -105,7 +123,7 @@ class TomTomService {
         if (longitude != null) 'lon': '$longitude',
       },
     );
-    final response = await _get(uri);
+    final response = await _searchCache.get(uri, _get);
     return (response['results'] as List? ?? [])
         .whereType<Map<String, dynamic>>()
         .map((row) {
@@ -158,12 +176,14 @@ class TomTomService {
   Future<String> mapStyle({
     void Function(Map<String, dynamic>)? transform,
   }) async {
-    final style = await _get(
+    // Cache raw JSON, not the mutable style: each screen applies its own filters.
+    final style = await _mapCache.get(
       Uri.https('api.tomtom.com', '/maps/orbis/assets/styles/0.*/style', {
         'apiVersion': '1',
         'map': 'basic_street-light',
         'key': apiKey,
       }),
+      _get,
     );
     transform?.call(style);
     String authorized(String url) {
@@ -197,13 +217,54 @@ class TomTomService {
   }
 
   Future<String> copyrightCaption() async {
-    final data = await _get(
+    final data = await _mapCache.get(
       Uri.https('api.tomtom.com', '/maps/orbis/copyrights/caption.json', {
         'apiVersion': '1',
         'key': apiKey,
       }),
+      _get,
     );
     return data['copyrightsCaption'] as String;
+  }
+}
+
+/// Bounded in-memory response cache; live locations/routes never use this cache.
+/// Failed requests are removed immediately so map recovery can retry normally.
+class _MapResponseCache {
+  _MapResponseCache({
+    this.lifetime = const Duration(hours: 1),
+    this.capacity = 8,
+  });
+  final Duration lifetime;
+  final int capacity;
+  final _entries = <Uri, ({DateTime expires, String json})>{};
+  final _pending = <Uri, Future<String>>{};
+
+  Future<Map<String, dynamic>> get(
+    Uri uri,
+    Future<Map<String, dynamic>> Function(Uri) fetch,
+  ) async {
+    final now = DateTime.now();
+    _entries.removeWhere((_, entry) => !entry.expires.isAfter(now));
+    final cached = _entries.remove(uri);
+    if (cached != null) {
+      _entries[uri] = cached;
+      return jsonDecode(cached.json) as Map<String, dynamic>;
+    }
+    final pending = _pending[uri];
+    if (pending != null) {
+      return jsonDecode(await pending) as Map<String, dynamic>;
+    }
+    final request = fetch(uri).then(jsonEncode);
+    _pending[uri] = request;
+    try {
+      final json = await request;
+      if (_entries.length >= capacity) _entries.remove(_entries.keys.first);
+      _entries[uri] = (expires: DateTime.now().add(lifetime), json: json);
+      return jsonDecode(json) as Map<String, dynamic>;
+    } finally {
+      _pending.remove(uri);
+    }
   }
 }
 

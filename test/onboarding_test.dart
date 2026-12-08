@@ -77,6 +77,8 @@ void main() {
     await _tapNext(tester);
 
     expect(find.text('6/6'), findsOneWidget);
+    expect(find.text('Saturday'), findsNothing);
+    expect(find.text('Finish'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'No early flights');
     await tester.tap(find.text('Finish'));
     await tester.pumpAndSettle();
@@ -88,7 +90,7 @@ void main() {
     expect(saved.allergies, isEmpty);
     expect(saved.budget, 5000);
     expect(saved.travelPace, 'balanced');
-    expect(saved.availableDays, isEmpty);
+    expect(saved.toMap(), isNot(contains('usual_free_days')));
     expect(saved.notes, 'No early flights');
   });
 

@@ -39,10 +39,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final _activities = <String>{};
   final _dietary = <String>{};
   final _allergies = <String>{};
-
-  /// No longer asked during onboarding; kept so editing preserves any days
-  /// saved earlier.
-  final _days = <String>{};
   int _budget = 2000;
   TravelPace? _pace;
 
@@ -99,9 +95,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     );
     _budget = budgetStops.contains(p.budget) ? p.budget : 2000;
     _pace = TravelPace.values.where((v) => v.name == p.travelPace).firstOrNull;
-    _days
-      ..clear()
-      ..addAll(p.availableDays.where(weekDays.contains));
     _notes.text = p.notes;
   }
 
@@ -136,7 +129,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     allergies: _collect(_allergies, _allergiesOther),
     budget: _budget,
     travelPace: _pace?.name,
-    availableDays: weekDays.where(_days.contains).toList(),
     notes: _notes.text.trim(),
   );
 

@@ -38,6 +38,37 @@ class PlaceResult {
   bool get hasCoordinates => latitude != null && longitude != null;
 }
 
+String _placeTextKey(String value) => value
+    .trim()
+    .toLowerCase()
+    .replaceAll(RegExp(r'[.,]'), '')
+    .replaceAll(RegExp(r'\s+'), ' ');
+
+/// Providers can return several IDs for one venue. Preserve separate branches
+/// while collapsing repeated IDs or matching names at the same location.
+List<PlaceResult> uniquePlaces(Iterable<PlaceResult> places) {
+  final result = <PlaceResult>[];
+  for (final place in places) {
+    final name = _placeTextKey(place.name);
+    final duplicate = result.any((existing) {
+      if (place.id.isNotEmpty && place.id == existing.id) return true;
+      if (name.isEmpty || name != _placeTextKey(existing.name)) return false;
+      if (place.hasCoordinates && existing.hasCoordinates) {
+        return distanceKm(
+              place.latitude!,
+              place.longitude!,
+              existing.latitude!,
+              existing.longitude!,
+            ) <=
+            0.075;
+      }
+      return _placeTextKey(place.address) == _placeTextKey(existing.address);
+    });
+    if (!duplicate) result.add(place);
+  }
+  return result;
+}
+
 /// Location search used by the Add Entry flow.
 ///
 /// [MockPlaceService] is a local catalog so the flow works without an API

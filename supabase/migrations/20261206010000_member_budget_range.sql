@@ -1,8 +1,6 @@
 -- Add range storage while retaining the single-value contract for older apps.
 BEGIN;
-
 SET LOCAL lock_timeout = '5s';
-
 SET LOCAL statement_timeout = '120s';
 
 ALTER TABLE public.member_preferences
@@ -50,17 +48,14 @@ END;
 $fn$;
 
 REVOKE ALL ON FUNCTION public.anotara_sync_member_budget_range() FROM PUBLIC;
-
 CREATE TRIGGER anotara_sync_member_budget_range
 BEFORE INSERT OR UPDATE ON public.member_preferences
 FOR EACH ROW EXECUTE FUNCTION public.anotara_sync_member_budget_range();
 
 COMMENT ON COLUMN public.member_preferences.budget_min IS
   'Preferred minimum whole-trip budget per person in PHP. Both bounds are null when unknown.';
-
 COMMENT ON COLUMN public.member_preferences.budget_max IS
   'Preferred maximum whole-trip budget per person in PHP; must be at least budget_min.';
-
 COMMENT ON COLUMN public.member_preferences.budget_preference IS
   'Legacy compatibility value synchronized to budget_max. New integrations should use budget_min and budget_max.';
 

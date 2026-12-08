@@ -3,13 +3,13 @@ import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
-import '../../../../components/atoms/app_input_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../data/place_service.dart';
 import '../../data/itinerary_entry.dart';
 import '../widgets/itinerary_entry_widgets.dart';
 import '../widgets/itinerary_map.dart';
+import '../widgets/place_search_overlay.dart';
 
 /// App bar shared by the itinerary entry screens: back arrow, title, ink rule.
 PreferredSizeWidget itineraryAppBar(
@@ -43,12 +43,14 @@ class LocationSearchScreen extends StatefulWidget {
   final String destination;
   final PlaceService? placeService;
   final ItineraryEntryType? entryType;
+  final PlaceResult? initialPlace;
 
   const LocationSearchScreen({
     super.key,
     required this.destination,
     this.placeService,
     this.entryType,
+    this.initialPlace,
   });
 
   @override
@@ -60,24 +62,23 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
   final _query = TextEditingController();
   List<PlaceResult> _topPicks = const [];
   List<PlaceResult> _results = const [];
-  List<PlaceResult> _badgePlaces = const [];
   PlaceResult? _selected;
   int _searchToken = 0;
-
-  bool get _searching => _query.text.trim().isNotEmpty;
-  List<PlaceResult> get _shown => _searching ? _results : _topPicks;
+  bool _showResults = false;
 
   @override
   void initState() {
     super.initState();
+    _selected = widget.initialPlace;
     _loadTopPicks();
-    _loadBadgePlaces();
   }
 
   Future<void> _loadTopPicks() async {
     try {
       final picks = await _service.topPicks(widget.destination);
-      if (mounted) setState(() => _topPicks = picks);
+      if (mounted) {
+        setState(() => _topPicks = uniquePlaces(picks).take(5).toList());
+      }
     } catch (_) {
       if (mounted) {
         showAppToast(
@@ -85,22 +86,6 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
           'Could not load places. Check your TomTom key and connection.',
         );
       }
-    }
-  }
-
-  Future<void> _loadBadgePlaces() async {
-    final type = widget.entryType;
-    if (type == null) return;
-    final query = switch (type) {
-      ItineraryEntryType.dining => 'restaurant',
-      ItineraryEntryType.accommodation => 'hotel',
-      ItineraryEntryType.activity => 'tourist attraction',
-    };
-    try {
-      final places = await _service.search(widget.destination, query);
-      if (mounted) setState(() => _badgePlaces = places);
-    } catch (_) {
-      // Search results and the rest of the map remain available.
     }
   }
 
@@ -113,7 +98,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
   Future<void> _onQueryChanged(String text) async {
     final token = ++_searchToken;
     setState(() {
-      _selected = null;
+      _showResults = text.trim().isNotEmpty;
       _results = [];
     });
     if (text.trim().isEmpty) return;
@@ -122,7 +107,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
     try {
       final results = await _service.search(widget.destination, text);
       if (!mounted || token != _searchToken) return;
-      setState(() => _results = results);
+      setState(() => _results = uniquePlaces(results));
     } catch (_) {
       if (mounted && token == _searchToken) {
         showAppToast(
@@ -135,79 +120,69 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
 
   void _select(PlaceResult place) {
     FocusScope.of(context).unfocus();
-    setState(() => _selected = place);
+    _searchToken++;
+    setState(() {
+      _selected = place;
+      _showResults = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final center = _service.centerFor(widget.destination);
     final selected = _selected;
-    final visiblePlaces = selected == null ? _shown : [selected];
-    final badgeIds = _badgePlaces.map((place) => place.id).toSet();
+    final visiblePlaces = _showResults
+        ? _results.take(5)
+        : selected == null
+        ? _topPicks
+        : [selected];
+    final places = {for (final p in visiblePlaces) p.id: p};
     final pins = [
-      if (selected == null)
-        for (final p in _badgePlaces)
-          if (p.hasCoordinates)
-            ItineraryMapPin(
-              id: p.id,
-              latitude: p.latitude!,
-              longitude: p.longitude!,
-              label: p.name,
-              badgeType: widget.entryType,
-            ),
-      for (final p in visiblePlaces)
-        if (p.hasCoordinates && (selected != null || !badgeIds.contains(p.id)))
+      for (final p in places.values)
+        if (p.hasCoordinates)
           ItineraryMapPin(
             id: p.id,
             latitude: p.latitude!,
             longitude: p.longitude!,
             label: p.name,
+            neobrutalist: true,
+            badgeType: widget.entryType,
           ),
     ];
 
     return PopScope(
       // Back from "Selected Location" returns to the list first.
-      canPop: selected == null,
+      canPop: selected == null && !_showResults,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _selected = null);
+        if (!didPop) {
+          setState(() {
+            if (_showResults) {
+              _showResults = false;
+              FocusScope.of(context).unfocus();
+            } else {
+              _selected = null;
+            }
+          });
+        }
       },
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: itineraryAppBar(context, 'Add Entry'),
+        appBar: itineraryAppBar(
+          context,
+          widget.initialPlace == null ? 'Add Entry' : 'Change Location',
+        ),
         body: Stack(
           children: [
             Positioned.fill(
               child: ItineraryMap(
-                // Re-center when switching between the list and a place.
-                key: ValueKey(selected?.id ?? 'list'),
+                // Reuse the native map; ItineraryMap moves its camera in place.
                 centerLatitude: selected?.latitude ?? center.latitude,
                 centerLongitude: selected?.longitude ?? center.longitude,
                 zoom: selected?.hasCoordinates == true ? 16 : 13,
                 highlightedId: selected?.id,
                 entryType: widget.entryType,
                 pins: pins,
-                onPinTap: selected != null
-                    ? null
-                    : (pin) => _select(
-                        [
-                          ..._shown,
-                          ..._badgePlaces,
-                        ].firstWhere((p) => p.id == pin.id),
-                      ),
-              ),
-            ),
-            Positioned(
-              left: 16,
-              right: 16,
-              top: 16,
-              child: _SearchBar(
-                controller: _query,
-                hint: 'Search for a place...',
-                onChanged: _onQueryChanged,
-                onClear: () {
-                  _query.clear();
-                  _onQueryChanged('');
-                },
+                onPinTap: (pin) => _select(places[pin.id]!),
               ),
             ),
             Align(
@@ -216,6 +191,56 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
                   ? _buildListSheet(context)
                   : _buildSelectedSheet(selected),
             ),
+            if (_showResults)
+              Positioned.fill(
+                child: GestureDetector(
+                  key: const Key('itinerary_search_dismiss'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                    setState(() => _showResults = false);
+                  },
+                ),
+              ),
+            Positioned(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: _showResults ? 12 : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PlaceSearchBar(
+                    fieldKey: const ValueKey('itinerary-place-search'),
+                    controller: _query,
+                    hint: 'Search for a place...',
+                    onChanged: _onQueryChanged,
+                    onTap: () {
+                      if (_query.text.trim().isNotEmpty) {
+                        setState(() => _showResults = true);
+                      }
+                    },
+                    onClear: () {
+                      _query.clear();
+                      _onQueryChanged('');
+                    },
+                  ),
+                  if (_showResults) ...[
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: PlaceSearchResults(
+                        key: const Key('itinerary_place_results'),
+                        results: _results,
+                        typed: _query.text.trim(),
+                        noun: 'location',
+                        onSelect: _select,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -223,39 +248,21 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
   }
 
   Widget _buildListSheet(BuildContext context) {
-    final shown = _shown;
-    final typed = _query.text.trim();
     final maxHeight = MediaQuery.of(context).size.height * 0.5;
 
     return MapBottomSheet(
-      title: _searching ? 'Results' : 'Top Picks Nearby',
+      title: 'Top Picks Nearby',
       maxHeight: maxHeight,
       scrollable: true,
       children: [
-        for (final place in shown) ...[
+        for (final place in _topPicks) ...[
           PlaceCard(
             name: place.name,
             address: place.address,
-            openingHours: place.openingHours,
             onTap: () => _select(place),
           ),
           const SizedBox(height: 12),
         ],
-        if (_searching && shown.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'No places match "$typed" near ${widget.destination}.',
-              style: AppTypography.bodySmall.copyWith(color: AppColors.slate),
-            ),
-          ),
-        if (_searching)
-          PlaceCard(
-            name: 'Use "$typed" as the location',
-            address: '',
-            icon: Iconsax.edit_25,
-            onTap: () => Navigator.of(context).pop(PlaceResult.custom(typed)),
-          ),
       ],
     );
   }
@@ -266,27 +273,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
       maxHeight: MediaQuery.of(context).size.height * 0.65,
       scrollable: true,
       children: [
-        PlaceCard(
-          name: place.name,
-          address: place.address,
-          openingHours: place.openingHours,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Phone: ${place.phone?.isNotEmpty == true ? place.phone : 'Not available'}',
-          style: AppTypography.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Opening hours (local time, next 7 days)',
-          style: AppTypography.bodySmall,
-        ),
-        Text(
-          place.openingHours.isEmpty
-              ? 'Not available'
-              : place.openingHours.join('\n'),
-          style: AppTypography.bodySmall,
-        ),
+        PlaceCard(name: place.name, address: place.address),
         const SizedBox(height: 20),
         AppButton(
           text: 'Confirm Location',
@@ -303,62 +290,6 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
           onPressed: () => setState(() => _selected = null),
         ),
       ],
-    );
-  }
-}
-
-/// Rounded search field floating over the map.
-class _SearchBar extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  const _SearchBar({
-    required this.controller,
-    required this.hint,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: const [
-          BoxShadow(
-            color: AppColors.secondaryDark,
-            offset: Offset(0, 4),
-            blurRadius: 0,
-          ),
-        ],
-      ),
-      child: ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (context, value, _) => AppInputField(
-          controller: controller,
-          hint: hint,
-          borderRadius: 15,
-          prefixIcon: const Icon(
-            Iconsax.search_normal_1,
-            size: 18,
-            color: AppColors.secondaryDark,
-          ),
-          suffixIcon: value.text.trim().isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: AppColors.secondaryDark,
-                  ),
-                  onPressed: onClear,
-                ),
-          onChanged: onChanged,
-        ),
-      ),
     );
   }
 }
@@ -446,7 +377,7 @@ class MapBottomSheet extends StatelessWidget {
 
 /// View in Map (07.19): the entry's place on a full-screen map with a
 /// "Location Details" sheet.
-class ViewInMapScreen extends StatelessWidget {
+class ViewInMapScreen extends StatefulWidget {
   final String placeName;
   final String address;
   final double latitude;
@@ -471,27 +402,12 @@ class ViewInMapScreen extends StatelessWidget {
     this.entryType,
   });
 
-  Future<List<String>> _loadHours() async {
-    if (openingHours.isNotEmpty) return openingHours;
-    try {
-      final places = await (placeService ?? defaultPlaceService).search(
-        address,
-        placeName,
-      );
-      for (final place in places) {
-        if (place.name.toLowerCase() == placeName.toLowerCase() &&
-            place.hasCoordinates &&
-            distanceKm(latitude, longitude, place.latitude!, place.longitude!) <
-                0.2) {
-          return place.openingHours;
-        }
-      }
-    } catch (_) {
-      // Hours are optional; keep the location visible if the lookup fails.
-    }
-    return const [];
-  }
+  @override
+  State<ViewInMapScreen> createState() => _ViewInMapScreenState();
+}
 
+class _ViewInMapScreenState extends State<ViewInMapScreen> {
+  bool _selected = false;
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -501,17 +417,19 @@ class ViewInMapScreen extends StatelessWidget {
         children: [
           Positioned.fill(
             child: ItineraryMap(
-              centerLatitude: latitude,
-              centerLongitude: longitude,
+              centerLatitude: widget.latitude,
+              centerLongitude: widget.longitude,
               zoom: 16,
-              highlightedId: 'entry',
-              entryType: entryType,
+              highlightedId: _selected ? 'entry' : null,
+              entryType: widget.entryType,
+              onPinTap: (_) => setState(() => _selected = true),
               pins: [
                 ItineraryMapPin(
                   id: 'entry',
-                  latitude: latitude,
-                  longitude: longitude,
-                  label: placeName,
+                  latitude: widget.latitude,
+                  longitude: widget.longitude,
+                  label: widget.placeName,
+                  neobrutalist: true,
                 ),
               ],
             ),
@@ -521,14 +439,7 @@ class ViewInMapScreen extends StatelessWidget {
             child: MapBottomSheet(
               title: 'Location Details',
               children: [
-                FutureBuilder<List<String>>(
-                  future: _loadHours(),
-                  builder: (context, snapshot) => PlaceCard(
-                    name: placeName,
-                    address: address,
-                    openingHours: snapshot.data ?? openingHours,
-                  ),
-                ),
+                PlaceCard(name: widget.placeName, address: widget.address),
               ],
             ),
           ),
