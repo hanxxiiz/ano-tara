@@ -28,7 +28,7 @@ class HistoricalTripLayout extends StatefulWidget {
   final TripDetailData trip;
   final Widget statusCard;
   final bool canManage;
-  final Future<void> Function()? onDelete;
+  final Future<bool> Function()? onDelete;
 
   @override
   State<HistoricalTripLayout> createState() => _HistoricalTripLayoutState();
@@ -112,8 +112,9 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                     final navigator = Navigator.of(context);
                     final route = ModalRoute.of(context);
                     Navigator.of(ctx).pop();
-                    await widget.onDelete?.call();
-                    if (!navigator.mounted || route?.isCurrent != true) return;
+                    final deleted = await (widget.onDelete?.call() ?? Future.value(true));
+                    if (!deleted || !navigator.mounted || route?.isCurrent != true) return;
+
                     navigator.maybePop();
                     if (!navigator.mounted) return;
                     showAppToast(

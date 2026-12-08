@@ -213,7 +213,10 @@ The existing V1 seed configuration defines these reference plans (confirm actual
 
 - `anotara_current_entitlements` returns an active, unexpired verified subscription's limits; falls back to Free otherwise.
 - AI request accounting uses the calendar month for Free/Plus and the subscription period for Trip Pass.
-- Group/member/trip quotas are **reported** but are **not consistently enforced in all creation/join RPCs** yet.
+- Since migration `20261127091612_subscription_quota_enforcement.sql`, group, member-per-group and active-trip limits are **enforced by database triggers** on `groups`, `group_members` and `trips`, so they apply to every write path (app, direct REST call or RPC). The group owner's plan sets the member limit; the creator's plan sets the group, active-trip and AI limits. A `NULL` limit means unlimited.
+- A blocked action raises an error with hint `quota_exceeded:<groups|members_per_group|active_trips|ai_generations>`. Nothing is deleted when a limit is reached or a plan expires; users simply cannot add more.
+- Group and trip creation are recorded in `usage_events` (`group_created`, `trip_created`) alongside AI requests.
+- `anotara_get_subscription_usage()` returns used/limit counts for the Manage Subscription screen. A manual test script is at `supabase/documentation/subscription_quota_test.sql`.
 - The SQL does **not** charge users or verify payment-provider transactions. A trusted service must activate subscriptions.
 - The AI quota is charged when the request is queued. Model inference, output handling, and failed-request quota/refund policy must be implemented separately.
 
@@ -289,9 +292,29 @@ All six require an **active group organizer** managing an **upcoming or ongoing*
 |---|---|---|---|
 | `anotara_change_trip_status` | `p_trip_id uuid`, `p_new_status text`, `p_cancellation_reason text = NULL` | `text` | Organizer transitions trip lifecycle and disables location on closure. |
 | `anotara_current_entitlements` | *none* | `jsonb` | Caller retrieves current plan/limits; Free fallback. |
+| `anotara_get_subscription_usage` | *none* | `jsonb` | Caller retrieves plan plus used/limit counts for groups, active trips, AI generations and members per owned group. |
 | `anotara_request_itinerary_generation` | `p_trip_id uuid`, `p_input_data jsonb = '{}'` | `uuid` | Organizer queues request and logs AI usage; does **not** generate itinerary content by itself. |
 
 **RPC count:** 6 + 8 + 6 + 4 + 3 = **27**.
+
+### 5.6 QR Ph payments (migration `20261207120000_qrph_payments.sql`)
+
+| Function | Parameters | Returns | Purpose |
+|---|---|---|---|
+| `anotara_create_payment` | `p_plan_id text` | `jsonb` | Group organizer starts a QR Ph payment. Price comes from `subscription_plans`; refuses non-organizers, the plan already active, and Plus → Trip Pass. Older pending payments of the caller expire. Errors use HINT `payment_not_allowed:<not_organizer\|invalid_plan\|already_active\|provider_unavailable>`. |
+| `anotara_get_payment_status` | `p_payment_id uuid` | `jsonb` | Caller's payment state (`pending`, `paid`, `failed`, `expired`); marks a pending payment expired once its QR time runs out. |
+| `anotara_simulate_payment` | `p_payment_id uuid`, `p_outcome text` (`paid`/`failed`) | `jsonb` | **Test mode only** while no provider is connected: settles the caller's simulated payment like a webhook would. Refused when `anotara_payment_settings.simulation_enabled = false`. |
+| `anotara_settle_payment` (service role only) | `p_reference text`, `p_paid boolean`, `p_reason text = NULL` | `jsonb` | Called by Edge Function `payment-webhook`. Paid → upserts `subscriptions` (Plus 1 month, Trip Pass 30 days from now). Failed/expired → plan unchanged. Repeated calls are ignored. |
+
+Tables: `payments` (users can only SELECT their own rows; no card or bank credentials are stored) and private one-row `anotara_payment_settings` (`simulation_enabled`, `qr_valid_minutes`, default 15). Plans expire automatically because entitlements only count a subscription while `current_period_end > now()`. Manual test: `supabase/documentation/qrph_payments_test.sql` (ends in ROLLBACK).
+
+### 5.7 Delete account (migration `20261208090000_delete_account.sql`)
+
+| Function | Parameters | Returns | Purpose |
+|---|---|---|---|
+| `anotara_delete_my_account` | `p_password text` | `jsonb` `{deleted_groups, archived_groups}` | Checks the caller's password (HINT `account:wrong_password` / `account:no_password`). Groups the caller created are deleted, or **archived** when they have expense history (financial records are kept, per `anotara_prevent_financial_history_delete`). The caller leaves all other groups/trips; preferences, notifications, availability, invitations and subscription are deleted; the profile becomes "Deleted user"; the login is closed (email replaced, password scrambled, identities and sessions removed, banned). The `auth.users` row itself stays because shared records reference it with `ON DELETE RESTRICT`. The app then removes the photo files in `profile-avatars/<uid>/`. |
+
+Manual test: `supabase/documentation/delete_account_test.sql` (ends in ROLLBACK).
 
 ---
 

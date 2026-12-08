@@ -4,6 +4,8 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_avatar.dart';
 import '../atoms/app_button.dart';
+import '../molecules/app_description_card.dart';
+import '../molecules/app_group_name_pill.dart';
 
 /// O02 Group header organism matching Figma "05.03 Group details":
 /// Recipe: Yellow band with the role badge in its top-right corner, a large
@@ -11,6 +13,9 @@ import '../atoms/app_button.dart';
 /// then the Plan a Trip CTA + organizer-only actions menu.
 class GroupHeaderOrganism extends StatelessWidget {
   final String groupName;
+  final String description;
+  final String aboutLabel;
+  final String? avatarUrl;
   final bool isOrganizer;
   final List<String> memberNames;
   final VoidCallback? onPlanTripTap;
@@ -22,16 +27,21 @@ class GroupHeaderOrganism extends StatelessWidget {
   /// Defaults to [groupName].
   final String? avatarName;
   final String? photoUrl;
+  final String? groupPillName;
 
   const GroupHeaderOrganism({
     super.key,
     required this.groupName,
+    this.description = '',
+    this.aboutLabel = 'ABOUT THIS GROUP',
+    this.avatarUrl,
     this.isOrganizer = false,
     this.memberNames = const [],
     this.onPlanTripTap,
     this.onMenuTap,
     this.avatarName,
     this.photoUrl,
+    this.groupPillName,
   });
 
   static const double _bandHeight = 48;
@@ -61,14 +71,19 @@ class GroupHeaderOrganism extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: _bandHeight,
-                decoration: const BoxDecoration(
-                  color: AppColors.semanticYellow,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: AppColors.secondaryDark,
-                      width: 2,
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(13),
+                ),
+                child: Container(
+                  height: _bandHeight,
+                  decoration: const BoxDecoration(
+                    color: AppColors.semanticYellow,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppColors.secondaryDark,
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),
@@ -83,6 +98,10 @@ class GroupHeaderOrganism extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (groupPillName?.trim().isNotEmpty == true) ...[
+                      AppGroupNamePill(groupName: groupPillName!),
+                      const SizedBox(height: 6),
+                    ],
                     Text(
                       groupName,
                       maxLines: 1,
@@ -104,6 +123,20 @@ class GroupHeaderOrganism extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  _sidePadding,
+                  16,
+                  _sidePadding,
+                  0,
+                ),
+                child: AppDescriptionCard(
+                  label: aboutLabel,
+                  description: description.trim().isEmpty
+                      ? 'No description provided.'
+                      : description,
                 ),
               ),
               Padding(
@@ -149,7 +182,7 @@ class GroupHeaderOrganism extends StatelessWidget {
             top: _bandHeight - 20,
             child: _GroupAvatar(
               name: avatarName ?? groupName,
-              photoUrl: photoUrl,
+              photoUrl: avatarUrl ?? photoUrl,
               size: _avatarSize,
             ),
           ),
@@ -256,16 +289,15 @@ class _GroupAvatar extends StatelessWidget {
         border: Border.fromBorderSide(
           BorderSide(color: AppColors.secondaryDark, width: 2),
         ),
-        boxShadow: [
-          BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 3)),
-        ],
       ),
       child: url == null || url.isEmpty
           ? letter
-          : Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => letter,
+          : ClipOval(
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => letter,
+              ),
             ),
     );
   }

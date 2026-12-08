@@ -1,15 +1,11 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_button.dart';
+import '../../../../components/organisms/app_modal_bottom_sheet.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 
-enum TripActionChoice {
-  edit,
-  cancel,
-  delete,
-}
+enum TripActionChoice { edit, cancel, delete }
 
 /// Trip Actions modal bottom sheet matching Figma 07.04.
 /// Only shown to the Trip Organizer.
@@ -27,7 +23,7 @@ class TripActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _NeoBottomSheetContainer(
+    return AppBottomSheetSurface(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -37,7 +33,7 @@ class TripActionsSheet extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                _CloseSquareButton(onTap: () => Navigator.of(context).pop()),
+                AppModalCloseButton(onTap: () => Navigator.of(context).pop()),
               ],
             ),
           ),
@@ -51,7 +47,10 @@ class TripActionsSheet extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.semanticYellow,
                     borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: AppColors.secondaryDark, width: 1),
+                    border: Border.all(
+                      color: AppColors.secondaryDark,
+                      width: 1,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -125,7 +124,7 @@ class DeleteTripDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _NeoBottomSheetContainer(
+    return AppBottomSheetSurface(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
         child: Column(
@@ -133,11 +132,11 @@ class DeleteTripDialog extends StatelessWidget {
           children: [
             Align(
               alignment: Alignment.centerRight,
-              child: _CloseSquareButton(
+              child: AppModalCloseButton(
                 onTap: () => Navigator.of(context).pop(false),
               ),
             ),
-            const _WarningHexagonBadge(),
+            const AppWarningHexagonBadge(),
             const SizedBox(height: 16),
             Text(
               'Delete Trip',
@@ -215,7 +214,7 @@ class _CancelTripDialogState extends State<CancelTripDialog> {
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
-      child: _NeoBottomSheetContainer(
+      child: AppBottomSheetSurface(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
           child: Column(
@@ -223,11 +222,11 @@ class _CancelTripDialogState extends State<CancelTripDialog> {
             children: [
               Align(
                 alignment: Alignment.centerRight,
-                child: _CloseSquareButton(
+                child: AppModalCloseButton(
                   onTap: () => Navigator.of(context).pop(null),
                 ),
               ),
-              const _WarningHexagonBadge(),
+              const AppWarningHexagonBadge(),
               const SizedBox(height: 16),
               Text(
                 'Cancel Trip',
@@ -344,11 +343,7 @@ class _NeoBottomSheetContainer extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Flexible(
-              child: SingleChildScrollView(
-                child: child,
-              ),
-            ),
+            Flexible(child: SingleChildScrollView(child: child)),
           ],
         ),
       ),
@@ -392,7 +387,7 @@ class _CloseSquareButton extends StatelessWidget {
   }
 }
 
-class _ActionMenuRow extends StatelessWidget {
+class _ActionMenuRow extends StatefulWidget {
   final IconData icon;
   final Color iconColor;
   final String title;
@@ -410,143 +405,79 @@ class _ActionMenuRow extends StatelessWidget {
   });
 
   @override
+  State<_ActionMenuRow> createState() => _ActionMenuRowState();
+}
+
+class _ActionMenuRowState extends State<_ActionMenuRow> {
+  bool _isPressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-        child: Row(
-          children: [
-            Icon(icon, color: iconColor, size: 24),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      button: true,
+      label: widget.title,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) {
+          setState(() => _isPressed = false);
+          widget.onTap();
+        },
+        onTapCancel: () => setState(() => _isPressed = false),
+        child: AnimatedScale(
+          scale: _isPressed ? 0.985 : 1,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: _isPressed ? AppColors.surfaceLight : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+              child: Row(
                 children: [
-                  Text(
-                    title,
-                    style: AppTypography.titleLarge.copyWith(
-                      color: titleColor,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                  Icon(widget.icon, color: widget.iconColor, size: 24),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: AppTypography.titleLarge.copyWith(
+                            color: widget.titleColor,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.subtitle,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.carla,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.carla,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.secondaryDark,
+                    size: 24,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.secondaryDark,
-              size: 24,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
-}
-
-/// Terracotta rounded hexagon with a crisp white exclamation mark matching 07.05 & 07.06.
-class _WarningHexagonBadge extends StatelessWidget {
-  const _WarningHexagonBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 78,
-      height: 78,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CustomPaint(
-            size: const Size(78, 78),
-            painter: _HexagonPainter(color: AppColors.primaryOrange),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6.5,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: AppColors.white,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HexagonPainter extends CustomPainter {
-  final Color color;
-
-  const _HexagonPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    final cx = size.width / 2;
-    final cy = size.height / 2;
-    final r = size.width * 0.47;
-
-    // 6 vertices of a pointy-top hexagon
-    final points = List.generate(6, (i) {
-      final angle = (math.pi / 3) * i - math.pi / 2;
-      return Offset(cx + r * math.cos(angle), cy + r * math.sin(angle));
-    });
-
-    final path = Path();
-    const cornerRadius = 10.0;
-
-    for (int i = 0; i < 6; i++) {
-      final prev = points[(i + 5) % 6];
-      final curr = points[i];
-      final next = points[(i + 1) % 6];
-
-      final v1 = (prev - curr);
-      final v2 = (next - curr);
-      final p1 = curr + v1 / v1.distance * cornerRadius;
-      final p2 = curr + v2 / v2.distance * cornerRadius;
-
-      if (i == 0) {
-        path.moveTo(p1.dx, p1.dy);
-      } else {
-        path.lineTo(p1.dx, p1.dy);
-      }
-      path.quadraticBezierTo(curr.dx, curr.dy, p2.dx, p2.dy);
-    }
-    path.close();
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _HexagonPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

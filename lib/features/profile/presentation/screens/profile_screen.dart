@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../app_routes.dart';
 import '../../../../components/atoms/app_skeleton.dart';
+import '../../../../components/molecules/app_toast.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -16,7 +16,7 @@ import '../widgets/profile_widgets.dart';
 import 'preference_detail_screens.dart';
 import 'preference_screens.dart';
 
-/// 12.01 — avatar, stats, current plan and the preferences list.
+/// 12.01 — avatar, stats, subscription management and the preferences list.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.repository});
 
@@ -142,10 +142,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     ProfileStatsCard(summary: summary),
                     const SizedBox(height: 28),
-                    const ProfileSectionTitle('Current Plan'),
+                    const ProfileSectionTitle('Manage Subscription Plan'),
                     const SizedBox(height: 14),
-                    CurrentPlanCard(
-                      summary: summary,
+                    ManageSubscriptionCard(
                       onManageSubscription: () => Navigator.of(
                         context,
                       ).pushNamed(AppRoutes.subscription),

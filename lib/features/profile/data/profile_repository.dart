@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../models/member_preferences.dart';
 import '../../../services/preferences_service.dart';
+import '../../groups/presentation/widgets/data/group_repository.dart';
+import '../../trips/data/trip_repository.dart';
 
 /// Header data for the Profile screen.
 class ProfileSummary {
@@ -13,8 +15,6 @@ class ProfileSummary {
     this.trips = 0,
     this.groups = 0,
     this.activeTrips = 0,
-    this.planName = 'Plus Plan',
-    this.planExpires = 'Jan 12, 2027',
   });
 
   final String fullName;
@@ -23,8 +23,6 @@ class ProfileSummary {
   final int trips;
   final int groups;
   final int activeTrips;
-  final String planName;
-  final String planExpires;
 }
 
 /// Shared state for the Profile screen and the preference view/edit screens.
@@ -40,20 +38,12 @@ class ProfileRepository {
   final PreferencesService _service;
 
   final ValueNotifier<MemberPreferences> preferences =
-      ValueNotifier<MemberPreferences>(_samplePreferences);
+      ValueNotifier<MemberPreferences>(const MemberPreferences());
 
   bool _loaded = false;
+  int _groupCount = 0;
 
-  static const _samplePreferences = MemberPreferences(
-    activities: ['Sightseeing', 'Hiking'],
-    dietaryPreferences: ['Gluten-free', 'Vegetarian'],
-    allergies: ['Dairy', 'Gluten', 'Eggs', 'Sesame'],
-    budget: 5000,
-    travelPace: 'relaxed',
-  );
-
-  /// Name, username and stats. Falls back to sample data when there is no
-  /// signed-in user (offline, tests).
+  /// Profile metadata and counts from the existing trip and group repositories.
   ProfileSummary get summary {
     try {
       final user = Supabase.instance.client.auth.currentUser;
@@ -70,32 +60,39 @@ class ProfileRepository {
           fullName: full.isNotEmpty ? full : username,
           username: username,
           avatarUrl: meta['avatar_url']?.toString(),
-          trips: 276,
-          groups: 5,
-          activeTrips: 3,
+          trips: TripRepository.instance.tripsNotifier.value.length,
+          groups: _groupCount,
+          activeTrips: TripRepository.instance.tripsNotifier.value
+              .where((trip) => trip.status == TripStatus.ongoing)
+              .length,
         );
       }
     } catch (_) {
       // Supabase not initialized.
     }
-    return const ProfileSummary(
-      fullName: 'Lucy Hayden Halilia',
-      username: 'lucyheartfilia_123',
-      trips: 276,
-      groups: 5,
-      activeTrips: 3,
-    );
+    return const ProfileSummary(fullName: 'Traveler', username: '');
   }
 
   /// Loads saved preferences once. Keeps the current value on failure.
   Future<void> load({bool force = false}) async {
     if (_loaded && !force) return;
     _loaded = true;
+    _groupCount = 0;
     try {
       final saved = await _service.load();
       if (saved != null) preferences.value = saved;
     } catch (e) {
       debugPrint('Profile preferences load skipped: $e');
+    }
+    try {
+      await TripRepository.instance.loadPersistedTrips();
+    } catch (e) {
+      debugPrint('Profile trip counts load skipped: $e');
+    }
+    try {
+      _groupCount = (await GroupRepository().myGroupsDetailed()).length;
+    } catch (e) {
+      debugPrint('Profile group counts load skipped: $e');
     }
   }
 

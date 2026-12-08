@@ -110,6 +110,8 @@ class ActivityNotificationItem {
     required this.isUnread,
     required this.category,
     required this.createdAt,
+    this.relatedType,
+    this.relatedId,
   });
 
   final String id;
@@ -119,6 +121,8 @@ class ActivityNotificationItem {
   final IconData icon;
   final ActivityCategory category;
   final DateTime createdAt;
+  final InvitationType? relatedType;
+  final String? relatedId;
   bool isUnread;
 }
 

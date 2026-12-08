@@ -1,6 +1,7 @@
 import 'package:anotara/components/atoms/app_switch.dart';
 import 'package:anotara/features/trips/data/trip_detail_data.dart';
-import 'package:anotara/features/trips/data/trip_repository.dart' show TripRepository;
+import 'package:anotara/features/trips/data/trip_repository.dart'
+    show TripModel, TripRepository;
 import 'package:anotara/features/trips/domain/trip_view_models.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_edit_expense_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_expense_settlements_screen.dart';
@@ -11,11 +12,43 @@ import 'package:anotara/features/trips/presentation/screens/trip_members_screen.
 import 'package:anotara/features/trips/presentation/screens/completed_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/cancelled_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trips_list_screen.dart';
+import 'package:anotara/features/trips/presentation/widgets/trip_list_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iconsax/iconsax.dart';
 
 void main() {
+  testWidgets('Trips cards use the bundled cover image', (tester) async {
+    const trip = TripModel(
+      id: 'trip-cover-test',
+      groupName: 'Weekend Crew',
+      name: 'Island Weekend',
+      destination: 'Siargao',
+      startDate: 'Jul 1',
+      endDate: 'Jul 3',
+      meetingPlace: '',
+      description: '',
+      isAiGenerated: false,
+      members: [],
+      itineraryItems: [],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: TripListCard(trip: trip, onTap: () {})),
+      ),
+    );
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName == 'assets/cover.png',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Expenses previews an empty day and populated days', (tester) async {
     final trip = TripRepository.instance.getTripById('seed-trip-1')!;
     await tester.pumpWidget(

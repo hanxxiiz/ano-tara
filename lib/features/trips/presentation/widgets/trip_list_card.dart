@@ -11,11 +11,7 @@ class TripListCard extends StatefulWidget {
   final TripModel trip;
   final VoidCallback onTap;
 
-  const TripListCard({
-    super.key,
-    required this.trip,
-    required this.onTap,
-  });
+  const TripListCard({super.key, required this.trip, required this.onTap});
 
   @override
   State<TripListCard> createState() => _TripListCardState();
@@ -53,10 +49,7 @@ class _TripListCardState extends State<TripListCard> {
           decoration: BoxDecoration(
             color: AppColors.white,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: AppColors.secondaryDark,
-              width: 2.0,
-            ),
+            border: Border.all(color: AppColors.secondaryDark, width: 2.0),
             boxShadow: [
               BoxShadow(
                 color: AppColors.secondaryDark,
@@ -70,9 +63,15 @@ class _TripListCardState extends State<TripListCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Top stylized map header + status pill
-              TripMapBanner(
-                status: trip.status,
-                height: 100,
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(16),
+                ),
+                child: TripMapBanner(
+                  status: trip.status,
+                  height: 100,
+                  imageAsset: 'assets/cover.png',
+                ),
               ),
               Container(
                 height: 1.8,

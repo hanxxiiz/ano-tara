@@ -268,7 +268,6 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
         final isFirstInGroup =
             showDateSeparator ||
-            previous == null ||
             previous.senderId != message.senderId;
         final isLastInGroup =
             next == null ||

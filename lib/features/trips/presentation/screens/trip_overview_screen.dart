@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../app_routes.dart';
+import '../../../../components/atoms/app_button.dart';
+import '../../../../components/molecules/app_description_card.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -13,6 +15,7 @@ import '../../data/trip_detail_data.dart';
 import '../../data/trip_expense_preview.dart';
 import '../../data/trip_repository.dart';
 import '../widgets/trip_actions_sheet.dart';
+import '../widgets/trip_attempt.dart';
 import '../widgets/trip_form_widgets.dart' show parseTripDate;
 import '../widgets/trip_map_banner.dart';
 import '../widgets/trip_member_avatars.dart';
@@ -40,6 +43,17 @@ class TripOverviewScreen extends StatefulWidget {
 class _TripOverviewScreenState extends State<TripOverviewScreen> {
   int? _selectedDay;
 
+  @override
+  void initState() {
+    super.initState();
+    if (isSupabaseInitialized()) {
+      attemptTripAction(
+        context,
+        () => TripRepository.instance.loadTrip(widget.tripId),
+      );
+    }
+  }
+
   Future<void> _openTripActions(TripModel trip) async {
     if (!trip.isOrganizer) return;
 
@@ -52,8 +66,6 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           MaterialPageRoute(builder: (_) => EditTripScreen(trip: trip)),
         );
         if (updated != null && mounted) {
-          await TripRepository.instance.updateTrip(updated);
-          if (!mounted) return;
           showAppToast(context, 'Trip updated.');
         }
         break;
@@ -61,8 +73,10 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
       case TripActionChoice.cancel:
         final reason = await CancelTripDialog.show(context);
         if (reason != null && mounted) {
-          await TripRepository.instance.cancelTrip(trip.id, reason: reason);
-          if (!mounted) return;
+          final ok = await _attempt(
+            () => TripRepository.instance.cancelTrip(trip.id, reason: reason),
+          );
+          if (!ok || !mounted) return;
           showAppToast(
             context,
             'Trip cancelled. Participants have been notified.',
@@ -73,8 +87,10 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
       case TripActionChoice.delete:
         final confirmed = await DeleteTripDialog.show(context);
         if (confirmed && mounted) {
-          await TripRepository.instance.deleteTrip(trip.id);
-          if (!mounted) return;
+          final ok = await _attempt(
+            () => TripRepository.instance.deleteTrip(trip.id),
+          );
+          if (!ok || !mounted) return;
           Navigator.of(context).pop();
           showAppToast(context, 'Trip permanently deleted.');
         }
@@ -82,11 +98,17 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
     }
   }
 
+  Future<bool> _attempt(Future<void> Function() action) =>
+      attemptTripAction(context, action);
+
   void _openItinerary(TripModel trip, int day) {
     final start =
+        trip.startsAt ??
         parseTripDate(trip.startDate, fallbackYear: trip.sortDate.year) ??
         trip.sortDate;
-    var end = parseTripDate(trip.endDate, fallbackYear: start.year);
+
+    var end =
+        trip.endsAt ?? parseTripDate(trip.endDate, fallbackYear: start.year);
     if (end != null && end.isBefore(start) && !trip.endDate.contains(',')) {
       end = parseTripDate(trip.endDate, fallbackYear: start.year + 1);
     }
@@ -152,8 +174,13 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ViewTripMembersScreen(
+          tripId: trip.id,
           initialParticipants: participants,
           isOrganizer: trip.isOrganizer,
+          canInvite:
+              trip.isOrganizer &&
+              (trip.status == TripStatus.upcoming ||
+                  trip.status == TripStatus.ongoing),
         ),
       ),
     );
@@ -164,14 +191,17 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
     int index,
     TripMemberModel member,
   ) {
-    final isOrganizer = member.role.trim().toLowerCase() == 'organizer';
+    final isOrganizer = member.isOrganizer;
     return TripParticipant(
-      id: '$tripId:$index',
+      id: member.userId.isNotEmpty ? member.userId : '$tripId:$index',
       name: member.name,
-      username: '',
-      status: isOrganizer
-          ? TripResponseStatus.going
-          : TripResponseStatus.pending,
+      username: member.username,
+      status: switch (member.response) {
+        'going' => TripResponseStatus.going,
+        'not_going' => TripResponseStatus.notGoing,
+        _ =>
+          isOrganizer ? TripResponseStatus.going : TripResponseStatus.pending,
+      },
       isOrganizer: isOrganizer,
     );
   }
@@ -198,16 +228,16 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
           return CompletedTripScreen(
             trip: tripDetailData(trip),
             canManage: trip.isOrganizer,
-            onDelete: () => repository.deleteTrip(trip.id),
+            onDelete: () => _attempt(() => repository.deleteTrip(trip.id)),
           );
         }
         if (trip.status == TripStatus.cancelled) {
           return CancelledTripScreen(
             trip: tripDetailData(trip),
             canManage: trip.isOrganizer,
-            onDelete: () => repository.deleteTrip(trip.id),
+            onDelete: () => _attempt(() => repository.deleteTrip(trip.id)),
             onReasonChanged: (reason) =>
-                repository.cancelTrip(trip.id, reason: reason),
+                _attempt(() => repository.cancelTrip(trip.id, reason: reason)),
           );
         }
 
@@ -249,7 +279,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                 child: RefreshIndicator(
                   color: AppColors.primaryNavy,
                   onRefresh: () async {
-                    await repository.loadPersistedTrips();
+                    await _attempt(() => repository.loadTrip(trip.id));
                   },
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -264,6 +294,15 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                               ? () => _openTripActions(trip)
                               : null,
                         ),
+                        if (!trip.isOrganizer && trip.myResponse != null) ...[
+                          const SizedBox(height: 14),
+                          _RsvpCard(
+                            response: trip.myResponse!,
+                            onSelect: (going) => _attempt(
+                              () => repository.setRsvp(trip.id, going: going),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 18),
 
                         // 2. 2x2 QUICK FEATURE CARDS (Itinerary, Expenses, Members, Map)
@@ -427,7 +466,15 @@ class _HeroTripCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TripMapBanner(status: trip.status, height: 78),
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+            clipBehavior: Clip.antiAlias,
+            child: TripMapBanner(
+              status: trip.status,
+              height: 78,
+              imageAsset: 'assets/cover.png',
+            ),
+          ),
           Container(
             height: 1.8,
             width: double.infinity,
@@ -454,12 +501,14 @@ class _HeroTripCard extends StatelessWidget {
                       ),
                     ),
                     if (onActionsTap != null)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      InkResponse(
                         onTap: onActionsTap,
+                        radius: 24,
+                        containedInkWell: true,
+                        customBorder: const CircleBorder(),
                         child: const SizedBox(
-                          width: 36,
-                          height: 36,
+                          width: 44,
+                          height: 44,
                           child: Center(child: _OutlinedMoreVertIcon()),
                         ),
                       ),
@@ -496,45 +545,11 @@ class _HeroTripCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                // ABOUT THIS TRIP box
-                Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(minHeight: 84),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.8,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ABOUT THIS TRIP',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.shayne,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        trip.description.isNotEmpty
-                            ? trip.description
-                            : 'No trip description added yet.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
+                AppDescriptionCard(
+                  label: 'ABOUT THIS TRIP',
+                  description: trip.description.isNotEmpty
+                      ? trip.description
+                      : 'No trip description added yet.',
                 ),
               ],
             ),
@@ -1068,6 +1083,80 @@ class _ScheduleHighlightCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RsvpCard extends StatelessWidget {
+  final String response;
+  final ValueChanged<bool> onSelect;
+
+  const _RsvpCard({required this.response, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final isGoing = response == 'going';
+    final isNotGoing = response == 'not_going';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.secondaryDark,
+            offset: Offset(0, 4),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isGoing
+                ? 'You are Going to this trip'
+                : isNotGoing
+                ? 'You marked Not Going'
+                : 'Are you going on this trip?',
+            style: AppTypography.titleMedium.copyWith(
+              color: AppColors.secondaryDark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  text: 'Going',
+                  variant: isGoing
+                      ? AppButtonVariant.primaryNavy
+                      : AppButtonVariant.secondary,
+                  size: AppButtonSize.small,
+                  customHeight: 40,
+                  borderRadius: 12,
+                  onPressed: isGoing ? null : () => onSelect(true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppButton(
+                  text: 'Not Going',
+                  variant: isNotGoing
+                      ? AppButtonVariant.primaryOrange
+                      : AppButtonVariant.secondary,
+                  size: AppButtonSize.small,
+                  customHeight: 40,
+                  borderRadius: 12,
+                  onPressed: isNotGoing ? null : () => onSelect(false),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
