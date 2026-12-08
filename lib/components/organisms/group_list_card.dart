@@ -4,10 +4,10 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
 import '../atoms/app_avatar.dart';
+import '../atoms/app_tap_bounce.dart';
 
 /// One group in the Groups list (05.01).
-/// Recipe: orange photo square + name / organizer / role + member tokens
-/// + "Next: trip" pill.
+/// Recipe: group photo (or initial), name, member tokens, and next-trip pill.
 class GroupListCard extends StatelessWidget {
   final GroupSummary group;
   final VoidCallback onTap;
@@ -18,39 +18,24 @@ class GroupListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final extra = group.memberNames.length - 4;
 
-    return Semantics(
-      button: true,
-      container: true,
-      label: '${group.name}, ${group.role.label}',
-      excludeSemantics: true,
+    return AppTapBounce(
+      semanticLabel: group.name,
       onTap: onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+      builder: (context, pressed) => ExcludeSemantics(
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: AppColors.white,
             borderRadius: BorderRadius.circular(15),
             border: Border.all(color: AppColors.secondaryDark, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: AppColors.secondaryDark,
-                offset: Offset(0, 4),
-                blurRadius: 0,
-              ),
-            ],
           ),
           child: Row(
             children: [
-              Container(
+              GroupPhotoSquare(
+                name: group.name,
+                photoUrl: group.avatarUrl ?? group.photoUrl,
                 width: 105,
                 height: 100,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.secondaryDark, width: 2),
-                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -66,23 +51,7 @@ class GroupListCard extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (group.organizerName.isNotEmpty)
-                      Text(
-                        group.organizerName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.carla,
-                        ),
-                      ),
-                    Text(
-                      group.role.label,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.shayne,
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     AppMemberTokenCluster(
                       size: 20,
                       extraCount: extra > 0 ? extra : 0,
@@ -117,6 +86,64 @@ class GroupListCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Group photo, or the capitalized first letter of the group name on the
+/// orange tile when there is no photo.
+class GroupPhotoSquare extends StatelessWidget {
+  const GroupPhotoSquare({
+    super.key,
+    required this.name,
+    this.photoUrl,
+    this.width = 90,
+    this.height = 90,
+    this.radius = 10,
+  });
+
+  final String name;
+  final String? photoUrl;
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? ''
+        : trimmed.characters.first.toUpperCase();
+    final url = photoUrl;
+    final letter = Center(
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontFamily: 'Urbanist',
+          color: AppColors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: height * 0.46,
+          height: 1,
+        ),
+      ),
+    );
+
+    return Container(
+      width: width,
+      height: height,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.primaryOrange,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+      ),
+      child: url == null || url.isEmpty
+          ? letter
+          : Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => letter,
+            ),
     );
   }
 }

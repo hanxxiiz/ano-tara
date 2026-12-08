@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -64,12 +65,9 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       if (mounted) setState(() => _popular = uniquePlaces(list));
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not load destinations. Check your TomTom key and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Could not load destinations. Check your TomTom key and connection.',
         );
       }
     }
@@ -96,12 +94,9 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       setState(() => _results = uniquePlaces(results));
     } catch (_) {
       if (mounted && token == _token) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Place search failed. Check your TomTom key and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Place search failed. Check your TomTom key and connection.',
         );
       }
     }
@@ -130,15 +125,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       backgroundColor: AppColors.white,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(57),
-        child: Column(
-          children: [
-            AppTopBar(title: 'Select ${widget.label}'),
-            const ColoredBox(
-              color: AppColors.secondaryDark,
-              child: SizedBox(height: 1, width: double.infinity),
-            ),
-          ],
-        ),
+        child: Column(children: [AppTopBar(title: 'Select ${widget.label}')]),
       ),
       body: Column(
         children: [

@@ -34,6 +34,17 @@ class PreferencesService {
     return row == null ? null : MemberPreferences.fromMap(row);
   }
 
+  /// Returns another member's saved preferences (read-only), or null if they
+  /// have none.
+  Future<MemberPreferences?> loadFor(String userId) async {
+    final row = await _client
+        .from(table)
+        .select()
+        .eq('user_id', userId)
+        .maybeSingle();
+    return row == null ? null : MemberPreferences.fromMap(row);
+  }
+
   /// Inserts or replaces the member's preferences.
   Future<void> save(MemberPreferences preferences) async {
     final memberId = _memberId;

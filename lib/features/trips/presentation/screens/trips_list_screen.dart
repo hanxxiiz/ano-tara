@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax/iconsax.dart';
+import '../../../../components/molecules/app_empty_state.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import '../../../../app_routes.dart';
 import '../../../../components/atoms/app_button.dart';
+import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../components/molecules/app_search_filter_bar.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_typography.dart';
 import '../../data/trip_repository.dart';
 import '../widgets/filter_trips_sheet.dart';
 import '../widgets/trip_list_card.dart';
@@ -26,6 +29,9 @@ class _TripsListScreenState extends State<TripsListScreen> {
   String _searchQuery = '';
   TripFilterState _filterState = const TripFilterState();
 
+  /// True until the first load from Supabase finishes.
+  bool _loading = true;
+
   @override
   void initState() {
     super.initState();
@@ -38,12 +44,21 @@ class _TripsListScreenState extends State<TripsListScreen> {
     try {
       final skipped = await TripRepository.instance.loadPersistedTrips();
       if (mounted && skipped > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Some trips could not be displayed because their dates or status are unavailable.')));
+        showAppToast(
+          context,
+          'Some trips could not be displayed because their dates or status are unavailable.',
+        );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load your trips. Check your connection and try again.')));
+        showAppToast(
+          context,
+          'Could not load your trips. Check your connection and try again.',
+          type: AppToastType.error,
+        );
       }
+    } finally {
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 
@@ -120,9 +135,7 @@ class _TripsListScreenState extends State<TripsListScreen> {
 
   void _openTripOverview(TripModel trip) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TripOverviewScreen(tripId: trip.id),
-      ),
+      MaterialPageRoute(builder: (_) => TripOverviewScreen(tripId: trip.id)),
     );
   }
 
@@ -136,133 +149,136 @@ class _TripsListScreenState extends State<TripsListScreen> {
       ),
       body: Column(
         children: [
-          // Crisp dark divider under top bar matching Figma 07.01
-          Container(
-            height: 1.5,
-            width: double.infinity,
-            color: AppColors.secondaryDark,
-          ),
           Expanded(
             child: ValueListenableBuilder<List<TripModel>>(
               valueListenable: TripRepository.instance.tripsNotifier,
               builder: (context, allTrips, _) {
                 final trips = _applyFiltersAndSort(allTrips);
 
-                return CustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-                      sliver: SliverToBoxAdapter(
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            AppSearchFilterBar(
-                              hintText: 'Search trips...',
-                              controller: _searchController,
-                              onChanged: (value) =>
-                                  setState(() => _searchQuery = value),
-                              onFilterTap: _openFilterSheet,
-                            ),
-                            if (_filterState.hasActiveFilters)
-                              Positioned(
-                                right: -2,
-                                top: -2,
-                                child: Container(
-                                  width: 12,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primaryOrange,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: AppColors.secondaryDark,
-                                      width: 1.5,
+                return RefreshIndicator(
+                  onRefresh: _loadTrips,
+                  color: AppColors.primaryNavy,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+                        sliver: SliverToBoxAdapter(
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              AppSearchFilterBar(
+                                hintText: 'Search trips...',
+                                controller: _searchController,
+                                onChanged: (value) =>
+                                    setState(() => _searchQuery = value),
+                                onFilterTap: _openFilterSheet,
+                              ),
+                              if (_filterState.hasActiveFilters)
+                                Positioned(
+                                  right: -2,
+                                  top: -2,
+                                  child: Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryOrange,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppColors.secondaryDark,
+                                        width: 1.5,
+                                      ),
                                     ),
                                   ),
                                 ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_loading && allTrips.isEmpty)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                          sliver: SliverToBoxAdapter(
+                            child: AppSkeleton(
+                              label: 'Loading trips',
+                              child: Column(
+                                spacing: 18,
+                                children: List.generate(
+                                  3,
+                                  (_) => const AppSkeletonListCard(),
+                                ),
                               ),
-                          ],
+                            ),
+                          ),
+                        )
+                      else if (trips.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _EmptyTripsView(
+                            hasFilters:
+                                _filterState.hasActiveFilters ||
+                                _searchQuery.isNotEmpty,
+                            showResetButton: _searchQuery.trim().isEmpty,
+                            onReset: () {
+                              _searchController.clear();
+                              setState(() {
+                                _searchQuery = '';
+                                _filterState = const TripFilterState();
+                              });
+                            },
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                          sliver: SliverList.separated(
+                            itemCount: trips.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 18),
+                            itemBuilder: (context, index) {
+                              final trip = trips[index];
+                              return TripListCard(
+                                trip: trip,
+                                onTap: () => _openTripOverview(trip),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                    ),
-                    if (trips.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: _EmptyTripsView(
-                          hasFilters: _filterState.hasActiveFilters ||
-                              _searchQuery.isNotEmpty,
-                          onReset: () {
-                            _searchController.clear();
-                            setState(() {
-                              _searchQuery = '';
-                              _filterState = const TripFilterState();
-                            });
-                          },
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
-                        sliver: SliverList.separated(
-                          itemCount: trips.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 18),
-                          itemBuilder: (context, index) {
-                            final trip = trips[index];
-                            return TripListCard(
-                              trip: trip,
-                              onTap: () => _openTripOverview(trip),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
           ),
         ],
       ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
-      ),
+      bottomNavigationBar: AppBottomNavigation(currentIndex: 1),
     );
   }
 }
 
 class _EmptyTripsView extends StatelessWidget {
   final bool hasFilters;
+  final bool showResetButton;
   final VoidCallback onReset;
 
   const _EmptyTripsView({
     required this.hasFilters,
+    required this.showResetButton,
     required this.onReset,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            hasFilters ? 'No matching trips' : 'No trips yet',
-            style: AppTypography.h3.copyWith(
-              color: AppColors.secondaryDark,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hasFilters
-                ? 'Try adjusting your search or filter settings to see more trips.'
-                : 'Start planning a trip with your group and it will appear here.',
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyMedium.copyWith(color: AppColors.carla),
-          ),
-          if (hasFilters) ...[
-            const SizedBox(height: 20),
-            AppButton(
+    return AppEmptyState(
+      icon: hasFilters ? Iconsax.map5 : Iconsax.airplane5,
+      title: hasFilters ? 'No matching trips' : 'No trips yet',
+      message: hasFilters
+          ? 'Try adjusting your search or filter settings to see more trips.'
+          : 'Your passport is getting dusty. Plan a trip with your group and it will land here.',
+      action: !hasFilters || !showResetButton
+          ? null
+          : AppButton(
               text: 'Reset Filters',
               variant: AppButtonVariant.primaryNavy,
               isFullWidth: false,
@@ -270,9 +286,6 @@ class _EmptyTripsView extends StatelessWidget {
               borderRadius: 14,
               onPressed: onReset,
             ),
-          ],
-        ],
-      ),
     );
   }
 }

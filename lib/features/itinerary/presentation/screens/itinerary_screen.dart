@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../components/atoms/app_skeleton.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -81,7 +83,11 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
         );
       }
     } finally {
-      _loadingItinerary = false;
+      if (mounted) {
+        setState(() => _loadingItinerary = false);
+      } else {
+        _loadingItinerary = false;
+      }
     }
   }
 
@@ -89,9 +95,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
       _repo.itineraryItemsForTrip(widget.tripId);
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    showAppToast(context, text);
   }
 
   void _goToDay(int day) => setState(() => _day = day);
@@ -253,13 +257,32 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     ),
                   ),
                   Expanded(
-                    child: entries.isEmpty && !_selecting
+                    child: _loadingItinerary && entries.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.fromLTRB(15, 22, 13, 0),
+                            child: AppSkeleton(
+                              label: 'Loading itinerary',
+                              child: Column(
+                                spacing: 16,
+                                children: [
+                                  AppSkeletonListCard(),
+                                  AppSkeletonListCard(),
+                                  AppSkeletonListCard(),
+                                ],
+                              ),
+                            ),
+                          )
+                        : entries.isEmpty && !_selecting
                         ? ItineraryEmptyDayBody(
                             dayNumber: _day,
                             onGenerateWithAi: _generateWithAi,
                             onAddManually: _openAdd,
                           )
-                        : _buildEntries(entries),
+                        : RefreshIndicator(
+                            color: AppColors.primaryNavy,
+                            onRefresh: _loadItinerary,
+                            child: _buildEntries(entries),
+                          ),
                   ),
                   if (_selecting)
                     Padding(
@@ -333,9 +356,11 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           ),
         ),
       ],
-      bottom: const PreferredSize(
-        preferredSize: Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: AppColors.secondaryDark),
+      shape: const Border(
+        bottom: BorderSide(
+          color: AppTypography.topBarDividerColor,
+          width: AppTypography.topBarDividerThickness,
+        ),
       ),
     );
   }

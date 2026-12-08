@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../models/group_models.dart';
 import '../atoms/app_avatar.dart';
+import '../atoms/app_tap_bounce.dart';
 
 /// Member row matching Figma "05.05 Group details — member list":
 /// Recipe: Avatar + name + pending badge + handle + remove action.
@@ -12,10 +13,25 @@ class GroupMemberCard extends StatelessWidget {
   final GroupMember member;
   final VoidCallback? onRemove;
 
-  const GroupMemberCard({super.key, required this.member, this.onRemove});
+  /// Opens the member's profile.
+  final VoidCallback? onTap;
+
+  const GroupMemberCard({
+    super.key,
+    required this.member,
+    this.onRemove,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    return AppTapBounce(
+      onTap: onTap,
+      builder: (context, pressed) => _card(pressed),
+    );
+  }
+
+  Widget _card(bool pressed) {
     return Container(
       constraints: const BoxConstraints(minHeight: 82),
       padding: const EdgeInsets.fromLTRB(18, 12, 10, 12),
@@ -23,10 +39,10 @@ class GroupMemberCard extends StatelessWidget {
         color: AppColors.white,
         borderRadius: BorderRadius.circular(15),
         border: Border.all(color: AppColors.secondaryDark, width: 2),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
             color: AppColors.secondaryDark,
-            offset: Offset(0, 4),
+            offset: Offset(0, pressed ? 2 : 4),
             blurRadius: 0,
           ),
         ],

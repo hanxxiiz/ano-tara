@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../app_routes.dart';
+import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -28,10 +29,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final ProfileRepository _repo =
       widget.repository ?? ProfileRepository.instance;
 
+  /// True until saved preferences have been fetched once.
+  bool _loading = true;
+
+  Future<void> _refresh() async {
+    await _repo.load(force: true);
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
-    _repo.load();
+    _repo.load().whenComplete(() {
+      if (mounted) setState(() => _loading = false);
+    });
   }
 
   void _openCategory(PreferenceCategory category) {
@@ -111,37 +122,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       body: ValueListenableBuilder<MemberPreferences>(
         valueListenable: _repo.preferences,
-        builder: (context, prefs, _) => ListView(
-          padding: const EdgeInsets.only(bottom: 28),
-          children: [
-            ProfileHeader(
-              summary: summary,
-              onEditAvatar: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Photo editing is coming soon.')),
+        builder: (context, prefs, _) => RefreshIndicator(
+          onRefresh: _refresh,
+          color: AppColors.primaryNavy,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              ProfileHeader(summary: summary),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ProfileStatsCard(summary: summary),
+                    const SizedBox(height: 34),
+                    const ProfileSectionTitle('Preferences'),
+                    const SizedBox(height: 14),
+                    if (_loading)
+                      AppSkeleton(
+                        label: 'Loading preferences',
+                        child: Column(
+                          spacing: 14,
+                          children: List.generate(
+                            4,
+                            (_) => const Row(
+                              spacing: 12,
+                              children: [
+                                AppSkeletonBox(
+                                  width: 44,
+                                  height: 44,
+                                  radius: 12,
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    spacing: 8,
+                                    children: [
+                                      AppSkeletonBox(width: 120, height: 14),
+                                      AppSkeletonBox(height: 12),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      ProfilePreferencesCard(items: _items(prefs)),
+                  ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ProfileStatsCard(summary: summary),
-                  const SizedBox(height: 28),
-                  const ProfileSectionTitle('Current Plan'),
-                  const SizedBox(height: 14),
-                  CurrentPlanCard(
-                    summary: summary,
-                    onManageSubscription: () =>
-                        Navigator.of(context).pushNamed(AppRoutes.subscription),
-                  ),
-                  const SizedBox(height: 34),
-                  const ProfileSectionTitle('Preferences'),
-                  const SizedBox(height: 14),
-                  ProfilePreferencesCard(items: _items(prefs)),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: const AppBottomNavigation(currentIndex: 4),

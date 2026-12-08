@@ -1,11 +1,13 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef HomeTrip = ({
+  String id,
   String name,
   String destination,
   String groupName,
   DateTime? startsAt,
   DateTime? endsAt,
+  int goingCount,
 });
 
 typedef HomeActions = ({int invitations, bool hasUnsettledExpenses, int rsvps});
@@ -38,7 +40,7 @@ class HomeRepository {
     final rows = await _client
         .from('trips')
         .select(
-          'name, destination_name, starts_at, ends_at, groups!inner(name), trip_members!inner(user_id)',
+          'id, name, destination_name, starts_at, ends_at, groups!inner(name), trip_members!inner(user_id)',
         )
         .eq('trip_members.user_id', userId)
         .eq('trip_members.membership_status', 'active')
@@ -46,14 +48,33 @@ class HomeRepository {
         .eq('status', 'upcoming')
         .isFilter('groups.archived_at', null)
         .order('starts_at');
+
+    final tripIds = [for (final row in rows) row['id'] as String];
+
+    final goingByTrip = <String, int>{};
+    if (tripIds.isNotEmpty) {
+      final goingRows = await _client
+          .from('trip_members')
+          .select('trip_id')
+          .inFilter('trip_id', tripIds)
+          .eq('membership_status', 'active')
+          .eq('response', 'going');
+      for (final r in goingRows) {
+        final id = r['trip_id'] as String;
+        goingByTrip[id] = (goingByTrip[id] ?? 0) + 1;
+      }
+    }
+
     return [
       for (final row in rows)
         (
+          id: row['id'] as String,
           name: row['name'] as String,
           destination: row['destination_name'] as String? ?? '',
           groupName: row['groups']['name'] as String,
           startsAt: DateTime.tryParse(row['starts_at'] as String? ?? ''),
           endsAt: DateTime.tryParse(row['ends_at'] as String? ?? ''),
+          goingCount: goingByTrip[row['id'] as String] ?? 0,
         ),
     ];
   }

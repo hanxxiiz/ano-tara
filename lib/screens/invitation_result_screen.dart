@@ -53,7 +53,9 @@ class InvitationResultScreen extends StatelessWidget {
 
   String get _buttonLabel {
     if (accepted) {
-      return 'View Group';
+      return invitationType == InvitationType.group
+          ? 'View Group'
+          : 'View Trip';
     }
     return 'Back to Invitations';
   }
@@ -108,7 +110,7 @@ class InvitationResultScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 52),
+              const Spacer(flex: 3),
               AppButton(
                 text: _buttonLabel,
                 variant: AppButtonVariant.primaryNavy,
@@ -116,7 +118,7 @@ class InvitationResultScreen extends StatelessWidget {
                 borderRadius: 16,
                 onPressed: onPrimaryAction ?? () => Navigator.of(context).pop(),
               ),
-              const Spacer(flex: 4),
+              const SizedBox(height: 20),
             ],
           ),
         ),

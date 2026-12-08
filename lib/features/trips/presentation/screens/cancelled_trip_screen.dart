@@ -21,8 +21,9 @@ class CancelledTripScreen extends StatefulWidget {
 
   final TripDetailData trip;
   final bool canManage;
-  final Future<void> Function()? onDelete;
-  final ValueChanged<String>? onReasonChanged;
+  final Future<bool> Function()? onDelete;
+  final Future<bool> Function(String reason)? onReasonChanged;
+
 
   @override
   State<CancelledTripScreen> createState() => _CancelledTripScreenState();
@@ -49,14 +50,19 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
       builder: (ctx) {
         return _EditCancellationReasonSheet(
           initialReason: _cancellationReason,
-          onSave: (updated) {
-            if (!mounted) return;
-            setState(() {
-              _cancellationReason = updated.isEmpty
-                  ? 'No reason provided.'
-                  : updated;
-            });
-            widget.onReasonChanged?.call(_cancellationReason);
+          onSave: (updated) async {
+            final next = updated.isEmpty ? 'No reason provided.' : updated;
+            final ok = await (widget.onReasonChanged?.call(next) ??
+                Future.value(true));
+            if (!ok || !mounted) return;
+            setState(() => _cancellationReason = next);
+
+
+
+
+
+
+
           },
         );
       },

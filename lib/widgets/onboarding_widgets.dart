@@ -49,7 +49,11 @@ class StepProgress extends StatelessWidget {
 }
 
 class QuestionHeader extends StatelessWidget {
-  const QuestionHeader({super.key, required this.title, required this.subtitle});
+  const QuestionHeader({
+    super.key,
+    required this.title,
+    required this.subtitle,
+  });
 
   final String title;
   final String subtitle;
@@ -72,7 +76,11 @@ class QuestionHeader extends StatelessWidget {
         Text(
           subtitle,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: AppColors.ink, height: 1.4),
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.ink,
+            height: 1.4,
+          ),
         ),
       ],
     );
@@ -109,6 +117,9 @@ class ChoiceGrid extends StatelessWidget {
       crossAxisSpacing: 11,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
+      // Room for the tiles' drop shadow so the last row is not cut off.
+      padding: const EdgeInsets.only(bottom: 4),
+      clipBehavior: Clip.none,
       children: [
         for (final option in options)
           _ChoiceTile(
@@ -146,7 +157,9 @@ class _ChoiceTile extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: radius,
-          boxShadow: const [BoxShadow(color: AppColors.ink, offset: Offset(0, 2))],
+          boxShadow: const [
+            BoxShadow(color: AppColors.ink, offset: Offset(0, 2)),
+          ],
         ),
         child: Material(
           color: isSelected ? selectedColor : Colors.white,
@@ -189,7 +202,7 @@ class _ChoiceTile extends StatelessWidget {
 }
 
 /// Gray multi-line box used for "Please specify..." and the notes step.
-class NotesField extends StatelessWidget {
+class NotesField extends StatefulWidget {
   const NotesField({
     super.key,
     required this.controller,
@@ -202,20 +215,55 @@ class NotesField extends StatelessWidget {
   final int minLines;
 
   @override
+  State<NotesField> createState() => _NotesFieldState();
+}
+
+class _NotesFieldState extends State<NotesField> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChange);
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// Once the keyboard has finished opening, scroll so the whole box sits
+  /// above it (and above the Next button) instead of only the caret line.
+  Future<void> _onFocusChange() async {
+    if (!_focus.hasFocus) return;
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!mounted || !_focus.hasFocus) return;
+    await Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(15),
       borderSide: const BorderSide(color: _notesBorder, width: 2),
     );
     return TextField(
-      controller: controller,
-      minLines: minLines,
+      controller: widget.controller,
+      focusNode: _focus,
+      minLines: widget.minLines,
+      scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
       maxLines: null,
       maxLength: 500,
       keyboardType: TextInputType.multiline,
       style: const TextStyle(fontSize: 14, color: AppColors.ink),
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: widget.hint,
         hintStyle: const TextStyle(fontSize: 14, color: _notesBorder),
         filled: true,
         fillColor: AppColors.field,

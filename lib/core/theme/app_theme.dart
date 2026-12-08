@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_radii.dart';
+import 'slide_page_route.dart';
 
 /// Central ThemeData configuring all colors, fonts, spacing, and component styles.
 class AppTheme {
@@ -109,30 +110,45 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.secondaryLight,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        hintStyle: GoogleFonts.urbanist(
-          color: AppColors.shayne,
-          fontSize: 14,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 18,
+          vertical: 14,
         ),
+        hintStyle: GoogleFonts.urbanist(color: AppColors.shayne, fontSize: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20.0),
-          borderSide: const BorderSide(color: AppColors.secondaryDark, width: 2.0),
+          borderSide: const BorderSide(
+            color: AppColors.secondaryDark,
+            width: 2.0,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20.0),
-          borderSide: const BorderSide(color: AppColors.secondaryDark, width: 2.0),
+          borderSide: const BorderSide(
+            color: AppColors.secondaryDark,
+            width: 2.0,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20.0),
-          borderSide: const BorderSide(color: AppColors.secondaryDark, width: 2.0),
+          borderSide: const BorderSide(
+            color: AppColors.secondaryDark,
+            width: 2.0,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20.0),
-          borderSide: const BorderSide(color: AppColors.primaryOrange, width: 2.0),
+          borderSide: const BorderSide(
+            color: AppColors.primaryOrange,
+            width: 2.0,
+          ),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20.0),
-          borderSide: const BorderSide(color: AppColors.primaryOrange, width: 2.0),
+          borderSide: const BorderSide(
+            color: AppColors.primaryOrange,
+            width: 2.0,
+          ),
         ),
       ),
 
@@ -156,13 +172,10 @@ class AppTheme {
       ),
 
       // Smooth Page Transitions
-      pageTransitionsTheme: const PageTransitionsTheme(
+      pageTransitionsTheme: PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
-          TargetPlatform.iOS: ZoomPageTransitionsBuilder(),
-          TargetPlatform.windows: ZoomPageTransitionsBuilder(),
-          TargetPlatform.macOS: ZoomPageTransitionsBuilder(),
-          TargetPlatform.linux: ZoomPageTransitionsBuilder(),
+          for (final platform in TargetPlatform.values)
+            platform: const SlidePageTransitionsBuilder(),
         },
       ),
     );

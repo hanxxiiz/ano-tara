@@ -6,22 +6,28 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../models/group_models.dart';
 import '../../../itinerary/data/place_service.dart';
+import '../../data/trip_mappers.dart';
 import '../../data/trip_repository.dart'
-    show TripMemberModel, TripModel, TripRepository;
+    show TripInviteFailure, TripMemberModel, TripModel, TripRepository;
+import '../widgets/trip_attempt.dart';
 import '../widgets/trip_form_widgets.dart';
 
 PreferredSizeWidget _topBar(String title) => PreferredSize(
   preferredSize: const Size.fromHeight(57),
-  child: Column(
-    children: [
-      AppTopBar(title: title),
-      const ColoredBox(
-        color: AppColors.secondaryDark,
-        child: SizedBox(height: 1, width: double.infinity),
-      ),
-    ],
-  ),
+  child: Column(children: [AppTopBar(title: title)]),
 );
+
+typedef UpdateTripSubmit = Future<void> Function({
+  required String tripId,
+  required String name,
+  required DateTime startDay,
+  required DateTime endDay,
+  required String destination,
+  required String meetingPlace,
+  required String description,
+  double? destinationLatitude,
+  double? destinationLongitude,
+});
 
 /// Map-enabled essentials editor shared by the group and organizer flows.
 class EditTripScreen extends StatefulWidget {
@@ -30,12 +36,17 @@ class EditTripScreen extends StatefulWidget {
   final TripModel? organizerTrip;
   final PlaceService? placeService;
   final TripRepository? repository;
+  final UpdateTripSubmit? onUpdateTrip;
 
-  const EditTripScreen({super.key, required TripModel trip, this.placeService})
-    : group = null,
-      groupTrip = null,
-      organizerTrip = trip,
-      repository = null;
+  const EditTripScreen({
+    super.key,
+    required TripModel trip,
+    this.placeService,
+    this.repository,
+    this.onUpdateTrip,
+  }) : group = null,
+       groupTrip = null,
+       organizerTrip = trip;
 
   const EditTripScreen.forGroup({
     super.key,
@@ -43,6 +54,7 @@ class EditTripScreen extends StatefulWidget {
     required GroupTrip trip,
     this.placeService,
     this.repository,
+    this.onUpdateTrip,
   }) : group = group,
        groupTrip = trip,
        organizerTrip = null;
@@ -57,15 +69,12 @@ class _EditTripScreenState extends State<EditTripScreen> {
   late final TripEssentialsController _essentials;
   late final DateTime? _initialStart;
   late final DateTime? _initialEnd;
-  late final GroupDetails _participantGroup = widget.group ?? _overviewGroup();
-  late final Map<String, TripMemberModel> _knownOverviewMembers = {
-    for (final member in _repo.knownTripMembers(widget.organizerTrip!))
-      _nameKey(member.name): member,
-  };
+  late GroupDetails _participantGroup = widget.group ?? _overviewGroup();
   late Set<String> _selectedIds = {
     for (final member in TripParticipantsPicker.pickable(_participantGroup))
       if (_initialParticipantNames.contains(_nameKey(member.name))) member.id,
   };
+  late final Set<String> _initialParticipantIds = {..._selectedIds};
   late final Set<String> _initialParticipantNames = {
     for (final name
         in widget.groupTrip?.memberNames ??
@@ -79,34 +88,29 @@ class _EditTripScreenState extends State<EditTripScreen> {
   bool _isOrganizer(TripMemberModel member) =>
       member.role.trim().toLowerCase() == 'organizer';
 
-  GroupDetails _overviewGroup() {
+  GroupDetails _overviewGroup({
+    List<TripMemberModel> extraInvitable = const [],
+  }) {
     final trip = widget.organizerTrip!;
-    final isSampleGroup = GroupSummary.sampleList().any(
-      (group) => _nameKey(group.name) == _nameKey(trip.groupName),
-    );
-    final sample = isSampleGroup ? GroupDetails.sample(trip.groupName) : null;
-    final roster = <String, GroupMember>{
-      for (final member in sample?.members ?? const <GroupMember>[])
-        if (!member.isCurrentUser) _nameKey(member.name): member,
-    };
-    for (final member in _knownOverviewMembers.values) {
+    final roster = <String, GroupMember>{};
+    for (final member in [...trip.members, ...extraInvitable]) {
       final key = _nameKey(member.name);
-      if (_isOrganizer(member) || !roster.containsKey(key)) {
-        roster[key] = GroupMember(
-          id: 'trip-member:$key',
+      roster.putIfAbsent(
+        key,
+        () => GroupMember(
+          id: member.userId.isNotEmpty ? member.userId : 'trip-member:$key',
           name: member.name,
-          handle: '',
+          handle: member.username.isEmpty ? '' : '@${member.username}',
           addedAt: _initialStart ?? DateTime.now(),
           isCurrentUser: _isOrganizer(member),
-        );
-      }
+        ),
+      );
     }
     return GroupDetails(
-      id: trip.id,
+      id: trip.groupId.isNotEmpty ? trip.groupId : trip.id,
       name: trip.groupName,
       inviteCode: '',
       members: roster.values.toList(),
-      availability: sample?.availability ?? const {},
     );
   }
 
@@ -115,24 +119,38 @@ class _EditTripScreenState extends State<EditTripScreen> {
     final trip = widget.organizerTrip;
     if (trip == null) return controller;
 
-    final start = parseTripDate(
-      trip.startDate,
-      fallbackYear: trip.sortDate.year,
-    );
+    final start =
+        trip.startsAt ??
+        parseTripDate(trip.startDate, fallbackYear: trip.sortDate.year);
     final endYear = start?.year ?? trip.sortDate.year;
-    var end = parseTripDate(trip.endDate, fallbackYear: endYear);
-    if (start != null &&
+    var end = trip.endsAt ?? parseTripDate(trip.endDate, fallbackYear: endYear);
+    if (trip.endsAt == null &&
+        start != null &&
         end != null &&
         end.isBefore(start) &&
         !trip.endDate.contains(',') &&
         DateTime.tryParse(trip.endDate.trim()) == null) {
       end = parseTripDate(trip.endDate, fallbackYear: endYear + 1);
     }
+
+    PlaceResult? destination;
+    if (trip.destination.trim().isNotEmpty) {
+      destination =
+          (trip.destinationLatitude != null &&
+              trip.destinationLongitude != null)
+          ? PlaceResult(
+              id: 'trip-${trip.id}',
+              name: trip.destination,
+              address: '',
+              latitude: trip.destinationLatitude,
+              longitude: trip.destinationLongitude,
+            )
+          : PlaceResult.custom(trip.destination);
+    }
+
     return controller
       ..name.text = trip.name
-      ..destination = trip.destination.trim().isEmpty
-          ? null
-          : PlaceResult.custom(trip.destination)
+      ..destination = destination
       ..startDate = start
       ..endDate = end
       ..meetingPlace.text = trip.meetingPlace
@@ -145,6 +163,23 @@ class _EditTripScreenState extends State<EditTripScreen> {
     _essentials = _buildEssentials();
     _initialStart = _essentials.startDate;
     _initialEnd = _essentials.endDate;
+    if (widget.organizerTrip != null &&
+        widget.onUpdateTrip == null &&
+        isSupabaseInitialized()) {
+      _loadInvitableMembers();
+    }
+  }
+
+  Future<void> _loadInvitableMembers() async {
+    try {
+      final invitable = await _repo.invitableMembers(widget.organizerTrip!.id);
+      if (!mounted || invitable.isEmpty) return;
+      setState(() {
+        _participantGroup = _overviewGroup(extraInvitable: invitable);
+      });
+    } catch (_) {
+      // Non-fatal: current members remain editable.
+    }
   }
 
   @override
@@ -170,48 +205,95 @@ class _EditTripScreenState extends State<EditTripScreen> {
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     if (_saving || !_essentials.validate()) return;
+    setState(() => _saving = true);
+
     final e = _essentials;
+    final updateFn = widget.onUpdateTrip ?? _repo.updateTripDetails;
+
     if (widget.organizerTrip case final trip?) {
-      final selected = {
-        for (final member in TripParticipantsPicker.pickable(_participantGroup))
-          if (_selectedIds.contains(member.id)) _nameKey(member.name): member,
-      };
-      final members = [
-        for (final member in trip.members)
-          if (_isOrganizer(member) ||
-              selected.containsKey(_nameKey(member.name)))
-            member,
-        for (final member in selected.values)
-          if (!_initialParticipantNames.contains(_nameKey(member.name)))
-            _knownOverviewMembers[_nameKey(member.name)] ??
-                TripMemberModel(name: member.name, role: 'Member'),
-      ];
-      final startDate = e.startDate == _initialStart
-          ? trip.startDate
-          : formatTripDate(e.startDate!);
-      final endDate = e.endDate == _initialEnd
-          ? trip.endDate
-          : formatTripDate(e.endDate!);
-      final datesChanged =
-          startDate != trip.startDate || endDate != trip.endDate;
-      Navigator.of(context).pop(
-        trip.copyWith(
+      var inviteFailures = <TripInviteFailure>[];
+      final ok = await attemptTripAction(context, () async {
+        await updateFn(
+          tripId: trip.id,
           name: e.name.text.trim(),
+          startDay: e.startDate!,
+          endDay: e.endDate!,
           destination: e.destination!.name.trim(),
-          startDate: startDate,
-          endDate: endDate,
-          fullDateRange: datesChanged
-              ? '$startDate - $endDate'
-              : trip.fullDateRange,
-          sortDate: e.startDate == _initialStart ? trip.sortDate : e.startDate,
           meetingPlace: e.meetingPlace.text.trim(),
           description: e.description.text.trim(),
-          members: members,
-        ),
+          destinationLatitude: e.destination?.latitude,
+          destinationLongitude: e.destination?.longitude,
+        );
+        if (widget.onUpdateTrip == null && isSupabaseInitialized()) {
+          final toInvite = [
+            for (final id in _selectedIds)
+              if (!_initialParticipantIds.contains(id) &&
+                  !id.startsWith('trip-member:'))
+                id,
+          ];
+          if (toInvite.isNotEmpty) {
+            inviteFailures = await _repo.invite(trip.id, toInvite);
+          }
+          for (final id in _initialParticipantIds) {
+            if (!_selectedIds.contains(id) && !id.startsWith('trip-member:')) {
+              await _repo.removeParticipant(trip.id, id);
+            }
+          }
+        }
+      });
+      if (!mounted) return;
+      if (!ok) {
+        setState(() => _saving = false);
+        return;
+      }
+      if (inviteFailures.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Trip saved, but ${inviteFailures.length} '
+                '${inviteFailures.length == 1 ? 'person' : 'people'} '
+                'could not be invited.',
+              ),
+            ),
+          );
+      }
+
+      final startDate = e.startDate == _initialStart
+          ? trip.startDate
+          : shortDay(e.startDate!);
+      final endDate = e.endDate == _initialEnd
+          ? trip.endDate
+          : shortDay(e.endDate!);
+      final byId = {for (final m in _participantGroup.members) m.id: m};
+      final byName = {
+        for (final m in trip.members) _nameKey(m.name): m,
+      };
+      final members = [
+        for (final m in trip.members)
+          if (_isOrganizer(m)) m,
+        for (final id in _selectedIds)
+          if (byId[id] case final gm?)
+            byName[_nameKey(gm.name)] ??
+                TripMemberModel(userId: gm.id, name: gm.name, role: 'Member'),
+      ];
+      final fallback = trip.copyWith(
+        name: e.name.text.trim(),
+        destination: e.destination!.name.trim(),
+        startDate: startDate,
+        endDate: endDate,
+        startsAt: e.startDate,
+        endsAt: e.endDate,
+        fullDateRange: '${longDay(e.startDate!)} - ${longDay(e.endDate!)}',
+        sortDate: e.startDate,
+        meetingPlace: e.meetingPlace.text.trim(),
+        description: e.description.text.trim(),
+        members: members,
       );
+      Navigator.of(context).pop(_repo.getTripById(trip.id) ?? fallback);
       return;
     }
-    setState(() => _saving = true);
 
     final group = widget.group!;
     final trip = widget.groupTrip!;
@@ -233,20 +315,26 @@ class _EditTripScreenState extends State<EditTripScreen> {
       description: e.description.text.trim(),
     );
 
-    await _repo.updateTripDetails(
-      tripId: updated.id,
-      name: updated.title,
-      destination: updated.location,
-      startDate: formatTripDate(updated.startDate),
-      endDate: formatTripDate(updated.endDate),
-      meetingPlace: updated.meetingPlace,
-      description: updated.description,
-      members: [
-        TripMemberModel(name: me.name, role: 'Organizer'),
-        for (final m in going) TripMemberModel(name: m.name, role: 'Member'),
-      ],
+    final ok = await attemptTripAction(
+      context,
+      () => updateFn(
+        tripId: updated.id,
+        name: updated.title,
+        startDay: updated.startDate,
+        endDay: updated.endDate,
+        destination: updated.location,
+        meetingPlace: updated.meetingPlace,
+        description: updated.description,
+        destinationLatitude: e.destination?.latitude,
+        destinationLongitude: e.destination?.longitude,
+      ),
     );
-    if (mounted) Navigator.of(context).pop(updated);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _saving = false);
+      return;
+    }
+    Navigator.of(context).pop(updated);
   }
 
   @override

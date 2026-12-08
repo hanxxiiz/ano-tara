@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
+import '../../core/theme/slide_page_route.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:anotara/main.dart';
@@ -40,9 +42,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
   // temporary error message
   void _show(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+    showAppToast(context, msg);
   }
 
   void _startCooldown() {
@@ -76,7 +76,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
       if (!mounted) return;
       Navigator.of(
         context,
-      ).push(MaterialPageRoute(builder: (_) => const NewPasswordScreen()));
+      ).push(SlidePageRoute(page: const NewPasswordScreen()));
     } on AuthException {
       _show('Invalid or expired code.');
     } catch (_) {

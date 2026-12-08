@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../models/member_preferences.dart';
+import '../../components/molecules/app_toast.dart';
+import '../../core/theme/slide_page_route.dart';
 import '../../services/preferences_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/auth_widgets.dart';
@@ -28,6 +30,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       widget.service ?? PreferencesService();
 
   int _step = 0;
+
+  /// Direction of the last step change, for the slide transition.
+  bool _forward = true;
   bool _loading = false;
   bool _saving = false;
 
@@ -149,8 +154,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       return;
     }
     FocusScope.of(context).unfocus();
+    // The step's problem is resolved, so clear any warning toast.
+    hideAppToast();
     if (_step < _stepCount - 1) {
-      setState(() => _step++);
+      setState(() {
+        _forward = true;
+        _step++;
+      });
     } else {
       _finish();
     }
@@ -158,8 +168,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   void _back() {
     FocusScope.of(context).unfocus();
+    hideAppToast();
     if (_step > 0) {
-      setState(() => _step--);
+      setState(() {
+        _forward = false;
+        _step--;
+      });
     } else {
       Navigator.of(context).maybePop();
     }
@@ -198,16 +212,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   void _showMessage(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      // Floats above the Next button so it never blocks it.
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(24, 0, 24, 96),
-        ),
-      );
+    showAppToast(context, text);
   }
 
   Widget _currentStep() {
@@ -240,6 +245,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget build(BuildContext context) {
     final canGoBack = _step > 0 || Navigator.of(context).canPop();
     final isLast = _step == _stepCount - 1;
+    // While the keyboard is up, Next moves into the scrolling content so it
+    // never sits on top of the field being typed in.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final nextButton = AppButton(
+      label: isLast ? 'Finish' : 'Next',
+      loading: _saving,
+      onPressed: _next,
+    );
 
     return PopScope(
       // System back moves to the previous question instead of leaving.
@@ -281,24 +294,37 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     ),
                     Expanded(
                       child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: const EdgeInsets.fromLTRB(26, 24, 26, 24),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: KeyedSubtree(
-                            key: ValueKey(_step),
-                            child: _currentStep(),
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            DirectionalSlideSwitcher(
+                              forward: _forward,
+                              child: KeyedSubtree(
+                                key: ValueKey(_step),
+                                // Bottom room keeps the last item's drop
+                                // shadow inside the slide clip.
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _currentStep(),
+                                ),
+                              ),
+                            ),
+                            if (keyboardOpen) ...[
+                              const SizedBox(height: 20),
+                              nextButton,
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: AppButton(
-                        label: isLast ? 'Finish' : 'Next',
-                        loading: _saving,
-                        onPressed: _next,
+                    if (!keyboardOpen)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: nextButton,
                       ),
-                    ),
                   ],
                 ),
         ),

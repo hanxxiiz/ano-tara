@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -26,14 +27,13 @@ PreferredSizeWidget itineraryAppBar(
       icon: const Icon(Iconsax.arrow_left, color: AppColors.secondaryDark),
       onPressed: () => Navigator.of(context).maybePop(),
     ),
-    title: Text(
-      title,
-      style: AppTypography.h3.copyWith(color: AppColors.secondaryDark),
-    ),
+    title: Text(title, style: AppTypography.topBarTitle),
     actions: actions,
-    bottom: const PreferredSize(
-      preferredSize: Size.fromHeight(1),
-      child: Divider(height: 1, thickness: 1, color: AppColors.secondaryDark),
+    shape: const Border(
+      bottom: BorderSide(
+        color: AppTypography.topBarDividerColor,
+        width: AppTypography.topBarDividerThickness,
+      ),
     ),
   );
 }
@@ -81,12 +81,9 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not load places. Check your TomTom key and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Could not load places. Check your TomTom key and connection.',
         );
       }
     }
@@ -113,12 +110,9 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
       setState(() => _results = uniquePlaces(results));
     } catch (_) {
       if (mounted && token == _searchToken) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Place search failed. Check your TomTom key and connection.',
-            ),
-          ),
+        showAppToast(
+          context,
+          'Place search failed. Check your TomTom key and connection.',
         );
       }
     }
@@ -414,7 +408,6 @@ class ViewInMapScreen extends StatefulWidget {
 
 class _ViewInMapScreenState extends State<ViewInMapScreen> {
   bool _selected = false;
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(

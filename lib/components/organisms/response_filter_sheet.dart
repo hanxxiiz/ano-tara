@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_bottom_sheet.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../models/trip_participant.dart';
@@ -13,6 +14,7 @@ Future<TripResponseFilter?> showResponseFilterSheet({
 }) {
   return showModalBottomSheet<TripResponseFilter>(
     context: context,
+    sheetAnimationStyle: kFilterSheetAnimation,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     barrierColor: AppColors.secondaryDark.withValues(alpha: 0.35),
@@ -87,9 +89,7 @@ class _ResponseFilterSheetState extends State<_ResponseFilterSheet> {
                       ),
                     ),
                   ),
-                  _SheetCloseButton(
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
+                  _SheetCloseButton(onTap: () => Navigator.of(context).pop()),
                 ],
               ),
               const SizedBox(height: 18),
@@ -105,11 +105,7 @@ class _ResponseFilterSheetState extends State<_ResponseFilterSheet> {
               ],
               const SizedBox(height: 10),
 
-              const Divider(
-                height: 1,
-                thickness: 1,
-                color: AppColors.ann,
-              ),
+              const Divider(height: 1, thickness: 1, color: AppColors.ann),
               const SizedBox(height: 18),
 
               // Bottom Reset + Apply buttons
@@ -191,10 +187,7 @@ class _FilterOptionRow extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AppColors.white,
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.8,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.8),
               ),
               child: selected
                   ? Center(
