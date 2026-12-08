@@ -7,6 +7,7 @@ import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../components/molecules/app_search_filter_bar.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
+import 'package:anotara/components/organisms/floating_messaging_layout.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../data/trip_repository.dart';
@@ -230,7 +231,12 @@ class _TripsListScreenState extends State<TripsListScreen> {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            2,
+                            16,
+                            FloatingMessagingLayout.contentClearance,
+                          ),
                           sliver: SliverList.separated(
                             itemCount: trips.length,
                             separatorBuilder: (_, _) =>

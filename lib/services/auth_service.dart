@@ -11,7 +11,9 @@ import 'package:anotara/services/preferences_service.dart';
 import 'package:anotara/screens/onboarding/onboarding_flow.dart'; // adjust to your path
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, this.homeBuilder});
+
+  final WidgetBuilder? homeBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -21,14 +23,19 @@ class AuthGate extends StatelessWidget {
         final session = snapshot.data?.session ?? supabase.auth.currentSession;
         if (session == null) return const StartScreen();
         // key = user id, so the check re-runs only when the user changes
-        return OnboardingCheck(key: ValueKey(session.user.id));
+        return OnboardingCheck(
+          key: ValueKey(session.user.id),
+          homeBuilder: homeBuilder,
+        );
       },
     );
   }
 }
 
 class OnboardingCheck extends StatefulWidget {
-  const OnboardingCheck({super.key});
+  const OnboardingCheck({super.key, this.homeBuilder});
+
+  final WidgetBuilder? homeBuilder;
 
   @override
   State<OnboardingCheck> createState() => _OnboardingCheckState();
@@ -91,7 +98,9 @@ class _OnboardingCheckState extends State<OnboardingCheck> {
             ),
           );
         }
-        return snap.data == null ? const OnboardingFlow() : const HomeScreen();
+        return snap.data == null
+            ? const OnboardingFlow()
+            : widget.homeBuilder?.call(context) ?? const HomeScreen();
       },
     );
   }

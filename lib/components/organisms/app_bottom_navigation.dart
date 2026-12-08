@@ -15,6 +15,9 @@ RectTween _fixedNavigationRectTween(Rect? begin, Rect? end) {
 /// Selected / Pressed tab uses AppColors.primaryNavy (#144885) and unselected uses AppColors.shayne (#868097).
 /// Features smooth scale and press feedback.
 class AppBottomNavigation extends StatefulWidget {
+  static const barHeight = 65.2;
+  static const _borderWidth = 1.2;
+
   final int currentIndex;
   final VoidCallback? onCreateTrip;
 
@@ -81,12 +84,19 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
       child: Container(
         decoration: const BoxDecoration(
           color: AppColors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE8E6E3), width: 1.2)),
+          border: Border(
+            top: BorderSide(
+              color: Color(0xFFE8E6E3),
+              width: AppBottomNavigation._borderWidth,
+            ),
+          ),
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 64,
+            height:
+                AppBottomNavigation.barHeight -
+                AppBottomNavigation._borderWidth,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
