@@ -20,7 +20,7 @@ class GroupHeaderOrganism extends StatelessWidget {
   final List<String> memberNames;
   final VoidCallback? onPlanTripTap;
 
-  /// Opens Group Actions. Only rendered for organizers.
+  /// Opens actions available to the current member.
   final VoidCallback? onMenuTap;
 
   /// Name whose first letter fills the avatar when there is no photo.
@@ -163,7 +163,7 @@ class GroupHeaderOrganism extends StatelessWidget {
                         onPressed: onPlanTripTap ?? () {},
                       ),
                     ),
-                    if (isOrganizer) ...[
+                    if (onMenuTap != null) ...[
                       const SizedBox(width: 12),
                       _MenuButton(onTap: onMenuTap),
                     ],

@@ -79,6 +79,7 @@ GroupDetails groupDetailsFrom(GroupBundle bundle) {
 /// One row from GroupRepository.myGroupsDetailed().
 GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
   final g = _map(row['groups'])!;
+  final trip = _map(row['latest_trip']);
   final memberRows = [
     for (final m in (row['member_rows'] as List? ?? const [])) _map(m)!,
   ];
@@ -93,9 +94,15 @@ GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
         : _personName(_map(organizerRow['profile']), fallback: ''),
     role: _role(row['role'] as String?),
     memberNames: [for (final m in memberRows) _personName(_map(m['profile']))],
-    // Trips are not backed by the database in this feature yet, so every group
-    // shows as "no active trip" and the activity filter won't match until they are.
-    activity: GroupActivity.noActiveTrip,
+    memberAvatarUrls: [
+      for (final m in memberRows) _map(m['profile'])?['avatar_url'] as String?,
+    ],
+    nextTripTitle: trip?['name'] as String?,
+    activity: switch (trip?['status']) {
+      'ongoing' => GroupActivity.activeTrip,
+      'upcoming' => GroupActivity.upcomingTrip,
+      _ => GroupActivity.noActiveTrip,
+    },
     createdAt: _date(g['created_at']),
     avatarUrl:
         (row['avatar_display_url'] as String?) ?? g['avatar_url'] as String?,

@@ -16,8 +16,6 @@ class GroupListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final extra = group.memberNames.length - 4;
-
     return AppTapBounce(
       semanticLabel: group.name,
       onTap: onTap,
@@ -52,11 +50,13 @@ class GroupListCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    AppMemberTokenCluster(
-                      size: 20,
-                      extraCount: extra > 0 ? extra : 0,
+                    AppAvatarGroup(
+                      names: group.memberNames,
+                      imageUrls: group.memberAvatarUrls,
+                      maxVisible: 4,
+                      avatarSize: 20,
                     ),
-                    if (group.nextTripTitle != null) ...[
+                    ...[
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -68,7 +68,9 @@ class GroupListCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          'Next: ${group.nextTripTitle}',
+                          group.nextTripTitle == null
+                              ? 'No trips yet'
+                              : 'Latest: ${group.nextTripTitle}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.bodySmall.copyWith(

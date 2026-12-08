@@ -596,6 +596,7 @@ class GroupSummary {
   final String organizerName;
   final GroupRole role;
   final List<String> memberNames;
+  final List<String?> memberAvatarUrls;
   final String? nextTripTitle;
   final GroupActivity activity;
   final DateTime createdAt;
@@ -610,6 +611,7 @@ class GroupSummary {
     required this.organizerName,
     required this.role,
     required this.memberNames,
+    this.memberAvatarUrls = const [],
     required this.activity,
     required this.createdAt,
     this.nextTripTitle,

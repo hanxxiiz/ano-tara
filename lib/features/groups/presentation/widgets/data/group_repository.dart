@@ -8,7 +8,6 @@
 //  - the old photo file is removed when a new one replaces it
 //  - myGroups() uses two plain queries (the version you already pasted)
 
-
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -24,6 +23,11 @@ class RedeemResult {
   final String? groupId;
   final String? groupName;
   const RedeemResult(this.success, this.message, this.groupId, this.groupName);
+
+  /// The redeem RPC reports an existing active membership as success.
+  bool get alreadyMember =>
+      success &&
+      message.trim().toLowerCase() == 'you are already a group member.';
 }
 
 /// Raw database rows for one group. A mapper turns this into [GroupDetails].
@@ -191,17 +195,27 @@ class GroupRepository {
       final userIds = {for (final m in memberRows) m['user_id']}.toList();
       final profiles = await _db
           .from('profiles')
-          .select('id, username, first_name, last_name')
+          .select('id, username, first_name, last_name, avatar_url')
           .inFilter('id', userIds);
       final byId = {for (final p in profiles) p['id']: p};
+      final latestTrips = await Future.wait([
+        for (final id in groupIds)
+          _db.rpc(
+            'anotara_my_trips',
+            params: {'p_group_id': id, 'p_sort': 'created_desc', 'p_limit': 1},
+          ),
+      ]);
       final links = await _avatarLinks([
         for (final r in rows) (r['groups'] as Map)['avatar_url'],
       ]);
       return [
-        for (final r in rows)
+        for (final (index, r) in rows.indexed)
           {
             ...r,
             'avatar_display_url': links[(r['groups'] as Map)['avatar_url']],
+            'latest_trip': (latestTrips[index] as List).isEmpty
+                ? null
+                : (latestTrips[index] as List).first,
             'member_rows': [
               for (final m in memberRows)
                 if (m['group_id'] == (r['groups'] as Map)['id'])
@@ -274,7 +288,7 @@ class GroupRepository {
         map['group_id'] as String?,
         map['group_name'] as String?,
       );
-      if (result.success) _changed();
+      if (result.success && !result.alreadyMember) _changed();
       return result;
     } catch (e) {
       throw mapGroupError(e);
@@ -456,6 +470,15 @@ class GroupRepository {
       );
       _changed();
       return res as String;
+    } catch (e) {
+      throw mapGroupError(e);
+    }
+  }
+
+  Future<void> leaveGroup(String groupId) async {
+    try {
+      await _db.rpc('anotara_leave_group', params: {'p_group_id': groupId});
+      _changed();
     } catch (e) {
       throw mapGroupError(e);
     }
