@@ -15,6 +15,8 @@ import 'features/itinerary/data/tomtom_service.dart';
 import 'features/trips/presentation/screens/trips_list_screen.dart';
 import 'features/profile/presentation/screens/profile_screen.dart';
 import 'features/profile/presentation/screens/subscription_screen.dart';
+import 'features/schedule/presentation/screens/my_schedule_screen.dart';
+import 'features/schedule/presentation/screens/trip_invites_screen.dart';
 import 'features/group_chat/presentation/screens/messages_list_screen.dart';
 import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
@@ -158,8 +160,26 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
           AppRoutes.profile => (_) => const ProfileScreen(),
           _ => null,
         };
-        if (builder == null) return null;
-        return InstantPageRoute<void>(settings: settings, builder: builder);
+        if (builder != null) {
+          return InstantPageRoute<void>(settings: settings, builder: builder);
+        }
+        final page = switch (settings.name) {
+          AppRoutes.settings => const SettingsScreen(),
+          AppRoutes.personalInformation => const PersonalInformationScreen(),
+          AppRoutes.accountSecurity => const AccountSecurityScreen(),
+          AppRoutes.changeEmail => const ChangeEmailScreen(),
+          AppRoutes.changePassword => const ChangePasswordScreen(),
+          AppRoutes.helpSupport => const HelpSupportScreen(),
+          AppRoutes.subscription => const SubscriptionScreen(),
+          _ => null,
+        };
+        return page == null
+            ? null
+            : SlidePageRoute<void>(
+                page: page,
+                settings: settings,
+                slideRight: true,
+              );
       },
       routes: {
         AppRoutes.createTrip: (_) =>
@@ -168,6 +188,8 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
         AppRoutes.subscription: (_) => const SubscriptionScreen(),
+        AppRoutes.mySchedule: (_) => const MyScheduleScreen(),
+        AppRoutes.tripInvites: (_) => const TripInvitesScreen(),
         AppRoutes.settings: (_) => const SettingsScreen(),
         AppRoutes.personalInformation: (_) => const PersonalInformationScreen(),
         AppRoutes.accountSecurity: (_) => const AccountSecurityScreen(),

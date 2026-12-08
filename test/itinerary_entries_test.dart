@@ -180,6 +180,80 @@ void main() {
     await settleFonts(tester);
   });
 
+  testWidgets(
+    'changing an entry location starts with its current pin selected',
+    (tester) async {
+      useTallPhone(tester);
+      final entry = ItineraryItemModel(
+        id: 'existing-entry',
+        category: 'Food',
+        placeName: 'Current Cafe',
+        location: 'Santa Fe, Bantayan',
+        title: 'Breakfast',
+        startTime: '9:00 AM',
+        endTime: '10:00 AM',
+        dayNumber: 1,
+        latitude: 11.154,
+        longitude: 123.802,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ItineraryEntryFormScreen(
+            destination: 'Bantayan',
+            dayNumber: 1,
+            entry: entry,
+            repository: _repo,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(saveDisabled(tester), isTrue);
+      await tester.tap(find.bySemanticsLabel('Change location'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Change Location'), findsOneWidget);
+      expect(find.text('Add Entry'), findsNothing);
+      expect(find.text('Selected Location'), findsOneWidget);
+      final map = tester.widget<ItineraryMap>(find.byType(ItineraryMap));
+      expect(map.pins, hasLength(1));
+      expect(map.pins.single.label, entry.placeName);
+      expect(map.pins.single.neobrutalist, isTrue);
+      // Highlighting makes the existing map renderer show orange and its label.
+      expect(map.highlightedId, map.pins.single.id);
+      expect(map.centerLatitude, entry.latitude);
+      expect(map.centerLongitude, entry.longitude);
+
+      await tester.tap(find.widgetWithText(AppButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Change Location'), findsOneWidget);
+      expect(find.text('Top Picks Nearby'), findsOneWidget);
+      expect(
+        tester.widget<ItineraryMap>(find.byType(ItineraryMap)).highlightedId,
+        isNull,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Current Cafe'), findsOneWidget);
+      expect(saveDisabled(tester), isTrue);
+
+      await tester.tap(find.bySemanticsLabel('Change location'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Hannah's Beach Resort").first);
+      await tester.pumpAndSettle();
+      final newMap = tester.widget<ItineraryMap>(find.byType(ItineraryMap));
+      expect(newMap.pins, hasLength(1));
+      expect(newMap.pins.single.label, "Hannah's Beach Resort");
+      expect(newMap.highlightedId, newMap.pins.single.id);
+      await tester.tap(find.widgetWithText(AppButton, 'Confirm Location'));
+      await tester.pumpAndSettle();
+      expect(find.text("Hannah's Beach Resort"), findsOneWidget);
+      expect(saveDisabled(tester), isFalse);
+      await settleFonts(tester);
+    },
+  );
+
   testWidgets('day navigation shows each day\'s entries or the empty state', (
     tester,
   ) async {

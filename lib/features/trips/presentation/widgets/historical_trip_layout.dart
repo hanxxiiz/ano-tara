@@ -8,10 +8,12 @@ import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../screens/view_trip_members_screen.dart';
+import '../../data/trip_expense_repository.dart';
 import '../../domain/trip_view_models.dart';
 import 'styled_map_canvas.dart';
 import 'trip_card_widgets.dart';
 import 'trip_group_pill.dart';
+import 'trip_attempt.dart' show isSupabaseInitialized;
 import '../screens/trip_expenses_screen.dart';
 import '../screens/trip_itinerary_readonly_screen.dart';
 import '../screens/trip_map_screen.dart';
@@ -25,6 +27,8 @@ class HistoricalTripLayout extends StatefulWidget {
     required this.statusCard,
     required this.canManage,
     this.statusCardBuilder,
+    this.showBackButton = false,
+    this.expenseRepository,
     this.onDelete,
   });
 
@@ -33,6 +37,8 @@ class HistoricalTripLayout extends StatefulWidget {
   final Widget Function(bool hasExpenses, VoidCallback onViewExpenses)?
   statusCardBuilder;
   final bool canManage;
+  final bool showBackButton;
+  final TripExpenseRepository? expenseRepository;
   final Future<bool> Function()? onDelete;
 
   @override
@@ -40,12 +46,36 @@ class HistoricalTripLayout extends StatefulWidget {
 }
 
 class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
+  late bool _hasExpenses = widget.trip.expenses.isNotEmpty;
+  bool _expenseLoadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.statusCardBuilder != null &&
+        (widget.expenseRepository != null || isSupabaseInitialized())) {
+      _loadExpenses();
+    }
+  }
+
+  Future<void> _loadExpenses() async {
+    setState(() => _expenseLoadFailed = false);
+    try {
+      final data = await (widget.expenseRepository ?? TripExpenseRepository())
+          .load(widget.trip.id);
+      if (mounted) setState(() => _hasExpenses = data.expenses.isNotEmpty);
+    } catch (_) {
+      if (mounted) setState(() => _expenseLoadFailed = true);
+    }
+  }
+
   void _viewExpenses() {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TripExpensesScreen(
           trip: widget.trip,
           initialDay: 1,
+          repository: widget.expenseRepository,
         ),
       ),
     );
@@ -165,7 +195,7 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
       backgroundColor: AppColors.white,
       // AppMainTopBar already draws the shared light gray underline.
       appBar: AppMainTopBar(
-        showBackButton: false,
+        showBackButton: widget.showBackButton,
         onProfileTap: () => Navigator.of(context).maybePop(),
       ),
       body: SafeArea(
@@ -260,11 +290,13 @@ class _HistoricalTripLayoutState extends State<HistoricalTripLayout> {
                 const SizedBox(height: 16),
               ],
 
-              widget.statusCardBuilder?.call(
-                    trip.expenses.isNotEmpty,
-                    _viewExpenses,
-                  ) ??
+              widget.statusCardBuilder?.call(_hasExpenses, _viewExpenses) ??
                   widget.statusCard,
+              if (_expenseLoadFailed)
+                TextButton(
+                  onPressed: _loadExpenses,
+                  child: const Text('Could not load expenses. Tap to retry.'),
+                ),
             ],
           ),
         ),

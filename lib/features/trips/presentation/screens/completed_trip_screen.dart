@@ -12,11 +12,13 @@ class CompletedTripScreen extends StatefulWidget {
     super.key,
     required this.trip,
     this.canManage = true,
+    this.showBackButton = false,
     this.onDelete,
   });
 
   final TripDetailData trip;
   final bool canManage;
+  final bool showBackButton;
   final Future<bool> Function()? onDelete;
 
   @override
@@ -33,6 +35,7 @@ class _CompletedTripScreenState extends State<CompletedTripScreen> {
   Widget build(BuildContext context) => HistoricalTripLayout(
     trip: widget.trip,
     canManage: widget.canManage,
+    showBackButton: widget.showBackButton,
     onDelete: widget.onDelete,
     statusCard: _buildDayCard(),
   );

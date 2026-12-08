@@ -16,6 +16,9 @@ class GroupListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final latest = group.latestTripTitle;
+    final next = group.nextTripTitle;
+
     return AppTapBounce(
       semanticLabel: group.name,
       onTap: onTap,
@@ -56,31 +59,31 @@ class GroupListCard extends StatelessWidget {
                       maxVisible: 4,
                       avatarSize: 20,
                     ),
-                    ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.nextTripPill,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          group.nextTripTitle == null
-                              ? 'No trips yet'
-                              : 'Latest: ${group.nextTripTitle}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.primaryNavy,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.nextTripPill,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        latest != null
+                            ? 'Latest: $latest'
+                            : next != null
+                            ? 'Next: $next'
+                            : 'No trips yet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.primaryNavy,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
                         ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),

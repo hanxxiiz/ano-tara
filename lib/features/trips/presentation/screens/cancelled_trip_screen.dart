@@ -6,6 +6,7 @@ import '../../../../components/atoms/app_icon.dart';
 import '../../../../components/atoms/app_input_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../data/trip_expense_repository.dart';
 import '../../domain/trip_view_models.dart';
 import '../widgets/trip_card_widgets.dart';
 import '../widgets/historical_trip_layout.dart';
@@ -15,12 +16,16 @@ class CancelledTripScreen extends StatefulWidget {
     super.key,
     required this.trip,
     this.canManage = true,
+    this.showBackButton = false,
+    this.expenseRepository,
     this.onDelete,
     this.onReasonChanged,
   });
 
   final TripDetailData trip;
   final bool canManage;
+  final bool showBackButton;
+  final TripExpenseRepository? expenseRepository;
   final Future<bool> Function()? onDelete;
   final Future<bool> Function(String reason)? onReasonChanged;
 
@@ -36,6 +41,8 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
   Widget build(BuildContext context) => HistoricalTripLayout(
     trip: widget.trip,
     canManage: widget.canManage,
+    showBackButton: widget.showBackButton,
+    expenseRepository: widget.expenseRepository,
     onDelete: widget.onDelete,
     statusCard: const SizedBox.shrink(),
     statusCardBuilder: (hasExpenses, onViewExpenses) =>

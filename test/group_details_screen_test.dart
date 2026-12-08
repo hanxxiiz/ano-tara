@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iconsax/iconsax.dart';
 
 import 'package:anotara/components/organisms/availability_calendar.dart';
 import 'package:anotara/components/organisms/availability_member_filter.dart';
-import 'package:anotara/components/organisms/group_header_organism.dart';
-import 'package:anotara/components/organisms/group_trip_card.dart';
+import 'package:anotara/features/trips/presentation/screens/trip_overview_screen.dart';
+import 'package:anotara/features/trips/presentation/widgets/trip_list_card.dart';
+import 'package:anotara/features/trips/presentation/widgets/trip_map_banner.dart';
 import 'package:anotara/components/organisms/group_member_card.dart';
 import 'package:anotara/models/group_models.dart';
 import 'package:anotara/screens/groups/edit_group_screen.dart';
@@ -58,47 +60,45 @@ void main() {
     expect(find.text('Delete Group'), findsOneWidget);
   });
 
-  testWidgets('selected trip keeps the group name pill above its title', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(375, 812);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: GroupDetailsScreen(
-          group: organizerGroup,
-          focusedTripId: 'baguio',
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    Finder inHeader(String text) => find.descendant(
-      of: find.byType(GroupHeaderOrganism),
-      matching: find.text(text),
-    );
-    expect(inHeader('Baguio Retreat'), findsOneWidget);
-    expect(inHeader('The Group'), findsOneWidget);
-
-    await tester.tap(find.text('Siargao Getaway'));
-    await tester.pumpAndSettle();
-    expect(inHeader('Siargao Getaway'), findsOneWidget);
-    expect(inHeader('The Group'), findsOneWidget);
-    expect(find.text('Group Actions'), findsNothing);
-  });
-
-  testWidgets('trip arrow opens Group Actions for organizers', (tester) async {
+  testWidgets('trip cards open the standard overview and return to the group', (tester) async {
     await pumpScreen(tester, organizerGroup);
 
-    final arrow = find.bySemanticsLabel('Bantayan Trip options');
-    await tester.ensureVisible(arrow);
+    final card = find.widgetWithText(TripListCard, 'Siargao Getaway');
+    await tester.ensureVisible(card);
+    expect(find.descendant(of: card, matching: find.byType(TripMapBanner)), findsOneWidget);
+    final item = tester.widget<TripListCard>(card).trip;
+    expect(item.destination, 'Siargao, Philippines');
+    expect(item.dateRangeLabel, 'Dec 20 - Dec 27');
+    expect(item.members, hasLength(5));
+    await tester.tap(find.text('Siargao Getaway').hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(arrow);
+
+    final overview = tester.widget<TripOverviewScreen>(find.byType(TripOverviewScreen));
+    expect(overview.tripId, 'siargao');
+    expect(overview.groupId, organizerGroup.id);
+
+    await tester.tap(find.byIcon(Iconsax.arrow_left));
     await tester.pumpAndSettle();
-    expect(find.text('Group Actions'), findsOneWidget);
+    expect(find.byType(GroupDetailsScreen), findsOneWidget);
+    final details = tester.widget<GroupDetailsScreen>(find.byType(GroupDetailsScreen));
+    expect(details.group.id, organizerGroup.id);
+  });
+
+  testWidgets('trip arrow opens the same overview for organizers', (tester) async {
+    await pumpScreen(tester, organizerGroup);
+
+    final arrow = find.descendant(
+      of: find.widgetWithText(TripListCard, 'Bantayan Trip'),
+      matching: find.byIcon(Icons.arrow_forward_rounded),
+    );
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.tap(arrow.hitTestable());
+    await tester.pumpAndSettle();
+
+    final overview = tester.widget<TripOverviewScreen>(find.byType(TripOverviewScreen));
+    expect(overview.tripId, 'bantayan');
+    expect(find.text('Group Actions'), findsNothing);
   });
 
   testWidgets('Availability tab shows the heat map and best dates', (
@@ -227,12 +227,12 @@ void main() {
     tester,
   ) async {
     await pumpScreen(tester, organizerGroup);
-    expect(find.byType(GroupTripCard), findsNWidgets(3));
+    expect(find.byType(TripListCard), findsNWidgets(3));
 
     await tester.tap(find.text('Availability'));
     await tester.pumpAndSettle();
     expect(find.byType(GroupMemberCard), findsNothing);
-    expect(find.byType(GroupTripCard), findsNothing);
+    expect(find.byType(TripListCard), findsNothing);
 
     await tester.tap(find.text('Members'));
     await tester.pumpAndSettle();
@@ -257,7 +257,7 @@ void main() {
     await tester.tap(find.text('Apply Filters'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(GroupTripCard), findsOneWidget);
+    expect(find.byType(TripListCard), findsOneWidget);
     expect(find.text('Baguio Retreat'), findsOneWidget);
   });
 

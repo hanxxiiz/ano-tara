@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../atoms/app_icon.dart';
 
 enum AppToastType { info, success, error }
 
@@ -163,11 +164,12 @@ class _AppToastHostState extends State<_AppToastHost>
                         Container(
                           width: 34,
                           height: 34,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: color,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Icon(icon, size: 18, color: AppColors.white),
+                          child: AppIcon(icon, size: 18, color: AppColors.white),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

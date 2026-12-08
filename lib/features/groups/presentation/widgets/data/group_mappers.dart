@@ -5,6 +5,8 @@
 import 'package:iconsax/iconsax.dart';
 import 'package:anotara/models/group_models.dart';
 import 'package:anotara/models/notification_models.dart';
+import '../../../../trips/data/trip_mappers.dart' show shortDay, tripDay;
+import '../../../../trips/data/trip_repository.dart' as trips;
 import 'group_repository.dart';
 
 Map<String, dynamic>? _map(dynamic value) =>
@@ -51,6 +53,7 @@ GroupMember groupMemberFromRow(
     id: userId, // the real user id: used for remove-member
     name: _personName(profile),
     handle: _handle(profile),
+    avatarUrl: profile?['avatar_url'] as String?,
     addedAt: _date(row['joined_at']),
     status: MemberStatus.joined,
     isCurrentUser: userId == myUserId,
@@ -58,31 +61,99 @@ GroupMember groupMemberFromRow(
 }
 
 /// From GroupRepository.loadGroup().
-/// Trips and availability stay empty here; they are separate features.
+/// Availability is loaded separately for the visible month.
 GroupDetails groupDetailsFrom(GroupBundle bundle) {
   final g = bundle.group;
+  final members = [
+    for (final m in bundle.members)
+      groupMemberFromRow(m, myUserId: bundle.myUserId),
+  ];
+  final namesById = {for (final member in members) member.id: member.name};
   return GroupDetails(
     id: g['id'] as String,
     name: g['name'] as String,
     description: (g['description'] as String?) ?? '',
     inviteCode: '', // the share-code sheet loads the real code on demand
     currentUserRole: _role(bundle.myRole),
-    members: [
-      for (final m in bundle.members)
-        groupMemberFromRow(m, myUserId: bundle.myUserId),
-    ],
+    members: members,
+    trips: [for (final row in bundle.trips) _groupTrip(row, namesById)],
     avatarUrl:
         (g['avatar_display_url'] as String?) ?? g['avatar_url'] as String?,
   );
 }
 
+TripStatus _tripStatus(Object? value) => switch (value) {
+  'ongoing' || 'active' => TripStatus.ongoing,
+  'completed' || 'archived' => TripStatus.completed,
+  'cancelled' => TripStatus.cancelled,
+  _ => TripStatus.upcoming,
+};
+
+GroupTrip _groupTrip(Map<String, dynamic> row, Map<String, String> namesById) {
+  final start =
+      tripDay(row['starts_at']) ?? tripDay(row['created_at']) ?? DateTime.now();
+  return GroupTrip(
+    id: row['id'] as String,
+    title: row['name'] as String,
+    location: row['destination_name'] as String? ?? '',
+    startDate: start,
+    endDate: tripDay(row['ends_at']) ?? start,
+    status: _tripStatus(row['status']),
+    description: row['description'] as String? ?? '',
+    meetingPlace: row['meeting_location_name'] as String? ?? '',
+    memberNames: [
+      for (final member in row['trip_members'] as List? ?? const [])
+        if (member['membership_status'] == 'active' &&
+            namesById[member['user_id']] != null)
+          namesById[member['user_id']]!,
+    ],
+  );
+}
+
+/// Adapts a group trip to the same card data used by the Trips list.
+trips.TripModel tripListItemFromGroup(GroupTrip trip, GroupDetails group) =>
+    trips.TripModel(
+      id: trip.id,
+      groupId: group.id,
+      groupName: group.name,
+      name: trip.title,
+      destination: trip.location,
+      startDate: shortDay(trip.startDate),
+      endDate: shortDay(trip.endDate),
+      startsAt: trip.startDate,
+      endsAt: trip.endDate,
+      sortDate: trip.startDate,
+      status: switch (trip.status) {
+        TripStatus.upcoming => trips.TripStatus.upcoming,
+        TripStatus.ongoing => trips.TripStatus.ongoing,
+        TripStatus.completed => trips.TripStatus.completed,
+        TripStatus.cancelled => trips.TripStatus.cancelled,
+      },
+      meetingPlace: trip.meetingPlace,
+      description: trip.description,
+      isAiGenerated: false,
+      isOrganizer: group.isOrganizer,
+      members: [
+        for (final name in trip.memberNames)
+          trips.TripMemberModel(
+            name: name,
+            role: 'Member',
+            availabilityDays: const [],
+          ),
+      ],
+      itineraryItems: const [],
+    );
+
 /// One row from GroupRepository.myGroupsDetailed().
 GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
   final g = _map(row['groups'])!;
-  final trip = _map(row['latest_trip']);
   final memberRows = [
     for (final m in (row['member_rows'] as List? ?? const [])) _map(m)!,
   ];
+  final trips =
+      row['trip_rows'] as List? ??
+      (row['latest_trip'] == null ? const [] : [row['latest_trip']]);
+  final statuses = trips.map((trip) => _tripStatus(trip['status'])).toSet();
   final organizerRow = memberRows
       .where((m) => m['role'] == 'organizer')
       .firstOrNull;
@@ -97,12 +168,12 @@ GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
     memberAvatarUrls: [
       for (final m in memberRows) _map(m['profile'])?['avatar_url'] as String?,
     ],
-    nextTripTitle: trip?['name'] as String?,
-    activity: switch (trip?['status']) {
-      'ongoing' => GroupActivity.activeTrip,
-      'upcoming' => GroupActivity.upcomingTrip,
-      _ => GroupActivity.noActiveTrip,
-    },
+    latestTripTitle: trips.isEmpty ? null : trips.first['name'] as String,
+    activity: statuses.contains(TripStatus.ongoing)
+        ? GroupActivity.activeTrip
+        : statuses.contains(TripStatus.upcoming)
+        ? GroupActivity.upcomingTrip
+        : GroupActivity.noActiveTrip,
     createdAt: _date(g['created_at']),
     avatarUrl:
         (row['avatar_display_url'] as String?) ?? g['avatar_url'] as String?,

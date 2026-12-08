@@ -1,5 +1,4 @@
 import '../domain/trip_view_models.dart' as history;
-import 'trip_expense_preview.dart';
 import 'trip_mappers.dart';
 import 'trip_repository.dart';
 
@@ -73,7 +72,7 @@ history.TripDetailData tripDetailData(TripModel trip) {
           notes: entry.notes,
         ),
     ],
-    expenses: previewExpensesFor(trip),
+    expenses: const [],
     memberResponses: members,
     respondedCount: going + notGoing,
     totalInvitedCount: members.length,

@@ -30,7 +30,9 @@
 -- app can recognise them (PostgrestException.hint in Flutter).
 
 BEGIN;
+
 SET LOCAL lock_timeout = '5s';
+
 SET LOCAL statement_timeout = '60s';
 
 DO $guard$
@@ -148,6 +150,7 @@ $fn$;
 
 REVOKE ALL ON FUNCTION public.anotara_entitlements_for(uuid)
   FROM PUBLIC, anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.anotara_ai_usage_window(jsonb)
   FROM PUBLIC, anon, authenticated;
 
@@ -199,6 +202,7 @@ END;
 $fn$;
 
 DROP TRIGGER IF EXISTS anotara_quota_groups ON public.groups;
+
 CREATE TRIGGER anotara_quota_groups
   BEFORE INSERT OR UPDATE OF archived_at, created_by ON public.groups
   FOR EACH ROW EXECUTE FUNCTION public.anotara_enforce_group_quota();
@@ -254,6 +258,7 @@ END;
 $fn$;
 
 DROP TRIGGER IF EXISTS anotara_quota_group_members ON public.group_members;
+
 CREATE TRIGGER anotara_quota_group_members
   BEFORE INSERT OR UPDATE OF status, group_id ON public.group_members
   FOR EACH ROW EXECUTE FUNCTION public.anotara_enforce_group_member_quota();
@@ -301,6 +306,7 @@ END;
 $fn$;
 
 DROP TRIGGER IF EXISTS anotara_quota_trips ON public.trips;
+
 CREATE TRIGGER anotara_quota_trips
   BEFORE INSERT OR UPDATE OF status, created_by ON public.trips
   FOR EACH ROW EXECUTE FUNCTION public.anotara_enforce_active_trip_quota();
@@ -387,15 +393,18 @@ BEGIN
   RETURN NULL;
 END;
 $fn$;
+
 REVOKE ALL ON FUNCTION public.anotara_record_usage_event()
   FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS anotara_usage_group_created ON public.groups;
+
 CREATE TRIGGER anotara_usage_group_created
   AFTER INSERT ON public.groups
   FOR EACH ROW EXECUTE FUNCTION public.anotara_record_usage_event();
 
 DROP TRIGGER IF EXISTS anotara_usage_trip_created ON public.trips;
+
 CREATE TRIGGER anotara_usage_trip_created
   AFTER INSERT ON public.trips
   FOR EACH ROW EXECUTE FUNCTION public.anotara_record_usage_event();
@@ -403,6 +412,7 @@ CREATE TRIGGER anotara_usage_trip_created
 -- Usage rows are written only by trusted database code. Table INSERT is
 -- already revoked; also drop the legacy V1 policy so it can never be reused.
 DROP POLICY IF EXISTS usage_events_insert_own ON public.usage_events;
+
 REVOKE INSERT, UPDATE, DELETE ON public.usage_events
   FROM PUBLIC, anon, authenticated;
 
@@ -494,8 +504,10 @@ BEGIN
   );
 END;
 $fn$;
+
 REVOKE ALL ON FUNCTION public.anotara_get_subscription_usage()
   FROM PUBLIC, anon, authenticated;
+
 GRANT EXECUTE ON FUNCTION public.anotara_get_subscription_usage()
   TO authenticated;
 
@@ -524,4 +536,5 @@ END;
 $verify$;
 
 COMMIT;
+
 NOTIFY pgrst, 'reload schema';
