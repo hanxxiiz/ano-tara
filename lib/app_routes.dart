@@ -20,6 +20,8 @@ class AppRoutes {
   static const completedTrip = '/trips/completed';
   static const cancelledTrip = '/trips/cancelled';
   static const profile = '/profile';
+  static const mySchedule = '/profile/schedule';
+  static const tripInvites = '/profile/schedule/invites';
   static const messages = '/messages';
   static const expenses = '/expenses';
   static const tripMembers = '/trip-members';

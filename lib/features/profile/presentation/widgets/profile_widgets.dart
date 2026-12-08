@@ -4,6 +4,7 @@ import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_icon.dart';
+import '../../../../components/atoms/app_tap_bounce.dart';
 import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -225,7 +226,7 @@ class ProfileStatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget stat(String value, String label, IconData icon) => Expanded(
+    Widget stat(String value, String label) => Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
@@ -269,11 +270,11 @@ class ProfileStatsCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            stat('${summary.trips}', 'Trips', Iconsax.airplane5),
+            stat('${summary.trips}', 'Trips'),
             divider,
-            stat('${summary.groups}', 'Groups', Iconsax.people5),
+            stat('${summary.groups}', 'Groups'),
             divider,
-            stat('${summary.activeTrips}', 'Active Trips', Iconsax.clock),
+            stat('${summary.activeTrips}', 'Active Trips'),
           ],
         ),
       ),
@@ -292,7 +293,7 @@ class ManageSubscriptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: AppColors.semanticYellow,
         borderRadius: BorderRadius.circular(15),
@@ -305,8 +306,8 @@ class ManageSubscriptionCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 57,
-                height: 57,
+                width: 40,
+                height: 40,
                 decoration: const BoxDecoration(
                   color: AppColors.primaryOrange,
                   shape: BoxShape.circle,
@@ -314,11 +315,11 @@ class ManageSubscriptionCard extends StatelessWidget {
                 alignment: Alignment.center,
                 child: const AppIcon(
                   Iconsax.crown_15,
-                  size: 30,
+                  size: 23,
                   color: AppColors.semanticYellow,
                 ),
               ),
-              const SizedBox(width: 25),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'View your current plan and usage.',
@@ -329,7 +330,7 @@ class ManageSubscriptionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 10),
           AppButton(
             key: const ValueKey('manage-subscription'),
             text: 'Manage Subscription',
@@ -356,6 +357,137 @@ class ProfileSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700));
+}
+
+/// Entry-point card on the Profile screen leading to My Schedule.
+class ProfileScheduleCard extends StatelessWidget {
+  const ProfileScheduleCard({
+    super.key,
+    required this.pendingCount,
+    required this.clashCount,
+    required this.onTap,
+  });
+
+  final int pendingCount;
+  final int clashCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTapBounce(
+      key: const ValueKey('profile-my-schedule'),
+      onTap: onTap,
+      builder: (context, pressed) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: _ink, width: 2),
+          boxShadow: pressed
+              ? const [BoxShadow(color: _ink, offset: Offset(0, 2))]
+              : _hardShadow,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 18, 14),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryNavy,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: const AppIcon(
+                  Iconsax.calendar_1,
+                  size: 24,
+                  color: AppColors.white,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'My Schedule',
+                      style: AppTypography.titleLarge.copyWith(
+                        color: _ink,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    if (pendingCount > 0 || clashCount > 0)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (pendingCount > 0)
+                            _ScheduleEntryPill(
+                              label:
+                                  '$pendingCount ${pendingCount == 1 ? 'invite' : 'invites'}',
+                              backgroundColor: AppColors.highlightYellow,
+                              textColor: const Color(0xFF7A5900),
+                            ),
+                          if (clashCount > 0)
+                            _ScheduleEntryPill(
+                              label: '$clashCount clash',
+                              backgroundColor: const Color(0xFFFCE3DA),
+                              textColor: const Color(0xFFC73D1C),
+                            ),
+                        ],
+                      )
+                    else
+                      Text(
+                        'View your trips calendar',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.slate,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right_rounded, size: 24, color: _ink),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleEntryPill extends StatelessWidget {
+  const _ScheduleEntryPill({
+    required this.label,
+    required this.backgroundColor,
+    required this.textColor,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.badge.copyWith(
+          color: textColor,
+          fontSize: 11.5,
+          letterSpacing: 0,
+        ),
+      ),
+    );
+  }
 }
 
 /// One row of the Preferences card.
