@@ -24,21 +24,22 @@ class CreateTripResult {
   const CreateTripResult(this.trip, this.action);
 }
 
-typedef CreateTripSubmit = Future<TripCreateResult> Function({
-  required String groupId,
-  required String name,
-  required DateTime startDay,
-  required DateTime endDay,
-  String? description,
-  String? destination,
-  double? destinationLatitude,
-  double? destinationLongitude,
-  String? meetingPlace,
-  String? meetingAddress,
-  double? meetingLatitude,
-  double? meetingLongitude,
-  List<String> inviteeIds,
-});
+typedef CreateTripSubmit =
+    Future<TripCreateResult> Function({
+      required String groupId,
+      required String name,
+      required DateTime startDay,
+      required DateTime endDay,
+      String? description,
+      String? destination,
+      double? destinationLatitude,
+      double? destinationLongitude,
+      String? meetingPlace,
+      String? meetingAddress,
+      double? meetingLatitude,
+      double? meetingLongitude,
+      List<String> inviteeIds,
+    });
 
 /// Create Trip: 08.01 trip essentials → 08.02 Who's coming → "Your trip is
 /// ready!" (Plan Itinerary / View Trip).
@@ -63,7 +64,7 @@ class CreateTripScreen extends StatefulWidget {
 class _CreateTripScreenState extends State<CreateTripScreen> {
   late final TripRepository _repo =
       widget.repository ?? TripRepository.instance;
-  final _essentials = TripEssentialsController();
+  final _essentials = TripEssentialsController(preventPastStartDate: true);
   Set<String> _selectedIds = {};
   int _step = 0;
   bool _saving = false;
@@ -98,6 +99,10 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
 
   Future<void> _create() async {
     if (_saving) return;
+    if (!_essentials.validate()) {
+      setState(() => _step = 0);
+      return;
+    }
     setState(() => _saving = true);
 
     final e = _essentials;

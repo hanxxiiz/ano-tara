@@ -317,10 +317,19 @@ class _FilterGroupsSheetState extends State<_FilterGroupsSheet> {
 // 05.10 Group Actions (organizer menu)
 // =============================================================================
 
-enum GroupAction { editGroup, inviteMembers, inviteCode, deleteGroup }
+enum GroupAction {
+  editGroup,
+  inviteMembers,
+  inviteCode,
+  deleteGroup,
+  leaveGroup,
+}
 
 /// Organizer-only menu. Returns the tapped action, or null if dismissed.
-Future<GroupAction?> showGroupActionsSheet(BuildContext context) {
+Future<GroupAction?> showGroupActionsSheet(
+  BuildContext context, {
+  bool isOrganizer = true,
+}) {
   return showAppBottomSheet<GroupAction>(
     context,
     builder: (context) => AppBottomSheet(
@@ -328,42 +337,66 @@ Future<GroupAction?> showGroupActionsSheet(BuildContext context) {
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(top: 14),
         child: Column(
-          children: const [
-            _SheetDivider(spacing: 0),
-            _GroupActionTile(
-              action: GroupAction.editGroup,
-              icon: Iconsax.edit_2,
-              title: 'Edit Group',
-              subtitle: 'Update the group name, photo, and description.',
-            ),
-            _SheetDivider(spacing: 0),
-            _GroupActionTile(
-              action: GroupAction.inviteMembers,
-              icon: Iconsax.user_add,
-              title: 'Invite Members',
-              subtitle:
-                  'Search for friends or send invites to add new members.',
-            ),
-            _SheetDivider(spacing: 0),
-            _GroupActionTile(
-              action: GroupAction.inviteCode,
-              icon: Iconsax.link_2,
-              title: 'Group Invite Code',
-              subtitle:
-                  "Share your group's unique code so friends can join instantly.",
-            ),
-            _SheetDivider(spacing: 0),
-            _GroupActionTile(
-              action: GroupAction.deleteGroup,
-              icon: Iconsax.trash,
-              title: 'Delete Group',
-              subtitle: 'Permanently remove this group and all of its data.',
-              isDestructive: true,
-            ),
+          children: [
+            if (isOrganizer) ...[
+              const _SheetDivider(spacing: 0),
+              const _GroupActionTile(
+                action: GroupAction.editGroup,
+                icon: Iconsax.edit_2,
+                title: 'Edit Group',
+                subtitle: 'Update the group name, photo, and description.',
+              ),
+              const _SheetDivider(spacing: 0),
+              const _GroupActionTile(
+                action: GroupAction.inviteMembers,
+                icon: Iconsax.user_add,
+                title: 'Invite Members',
+                subtitle:
+                    'Search for friends or send invites to add new members.',
+              ),
+              const _SheetDivider(spacing: 0),
+              const _GroupActionTile(
+                action: GroupAction.inviteCode,
+                icon: Iconsax.link_2,
+                title: 'Group Invite Code',
+                subtitle:
+                    "Share your group's unique code so friends can join instantly.",
+              ),
+              const _SheetDivider(spacing: 0),
+              const _GroupActionTile(
+                action: GroupAction.deleteGroup,
+                icon: Iconsax.trash,
+                title: 'Delete Group',
+                subtitle: 'Permanently remove this group and all of its data.',
+                isDestructive: true,
+              ),
+            ] else ...[
+              const _SheetDivider(spacing: 0),
+              const _GroupActionTile(
+                action: GroupAction.leaveGroup,
+                icon: Iconsax.logout,
+                title: 'Leave Group',
+                subtitle: 'Leave this group and its trips.',
+                isDestructive: true,
+              ),
+            ],
           ],
         ),
       ),
     ),
+  );
+}
+
+Future<bool> showLeaveGroupSheet(
+  BuildContext context, {
+  required String groupName,
+}) {
+  return _showDestructiveConfirmSheet(
+    context,
+    title: 'Leave Group',
+    message:
+        'Leave $groupName? You can rejoin later with an active invitation code.',
+    confirmLabel: 'Leave Group',
   );
 }
 
@@ -903,7 +936,9 @@ class _ShareGroupCodeSheetState extends State<_ShareGroupCodeSheet> {
       if (!mounted) return;
       setState(() {
         // Old 12-character codes can't be typed into the join sheet.
-        if (current != null && current.code.length == 5) {
+        if (current != null &&
+            current.code.length == 5 &&
+            current.expiresAt.isAfter(DateTime.now())) {
           _code = current.code;
           _expiresAt = current.expiresAt;
         }
@@ -1239,6 +1274,22 @@ Future<bool> showJoinSuccessSheet(
   );
 }
 
+/// Resolves to true for View Group, false for Back to Groups or dismiss.
+Future<bool> showAlreadyMemberSheet(
+  BuildContext context, {
+  required String groupName,
+}) {
+  return _showStatusSheet(
+    context,
+    icon: Iconsax.info_circle,
+    iconColor: AppColors.primaryNavy,
+    title: 'Already a Member',
+    message: "You're already a member of $groupName.",
+    confirmLabel: 'View Group',
+    cancelLabel: 'Back to Groups',
+  );
+}
+
 /// Resolves to true for Try Again, false for Cancel or dismiss.
 /// Resolves to true for Try Again, false for Cancel or dismiss.
 Future<bool> showInvalidCodeSheet(BuildContext context, {String? message}) {
@@ -1251,6 +1302,21 @@ Future<bool> showInvalidCodeSheet(BuildContext context, {String? message}) {
         message ??
         'The code you entered is invalid or no longer active. Please check '
             'the code or ask the group organizer for a new one.',
+    confirmLabel: 'Try Again',
+    confirmVariant: AppButtonVariant.primaryOrange,
+  );
+}
+
+Future<bool> showJoinCodeErrorSheet(
+  BuildContext context, {
+  required String message,
+}) {
+  return _showStatusSheet(
+    context,
+    icon: Iconsax.warning_25,
+    iconColor: AppColors.primaryOrange,
+    title: 'Unable to Join Group',
+    message: message,
     confirmLabel: 'Try Again',
     confirmVariant: AppButtonVariant.primaryOrange,
   );

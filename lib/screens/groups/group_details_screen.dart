@@ -248,8 +248,10 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   }
 
   Future<void> _openGroupActions() async {
-    if (!_group.isOrganizer) return;
-    final action = await showGroupActionsSheet(context);
+    final action = await showGroupActionsSheet(
+      context,
+      isOrganizer: _group.isOrganizer,
+    );
     if (!mounted || action == null) return;
 
     switch (action) {
@@ -310,6 +312,19 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         }
         if (!mounted) return;
         Navigator.of(context).pop(); // the list reloads when it regains focus
+      case GroupAction.leaveGroup:
+        final confirmed = await showLeaveGroupSheet(
+          context,
+          groupName: _group.name,
+        );
+        if (!mounted || !confirmed) return;
+        try {
+          await _repo.leaveGroup(_group.id);
+        } on GroupException catch (e) {
+          if (mounted) _showMessage(e.message);
+          return;
+        }
+        if (mounted) Navigator.of(context).pop();
     }
   }
 

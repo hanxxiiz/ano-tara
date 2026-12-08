@@ -89,7 +89,7 @@ class AppAvatar extends StatelessWidget {
     // it can't be loaded.
     Widget content = Center(child: childWidget);
     final link = imageUrl;
-    if (link != null && link.isNotEmpty && type != AppAvatarType.initials) {
+    if (link != null && link.isNotEmpty) {
       content = ClipOval(
         child: Image.network(
           link,
@@ -244,12 +244,14 @@ class AppMemberTokenCluster extends StatelessWidget {
 /// Uses the same overlap spacing pattern (0.62 * size in a Stack + 4px gap for "+N") as [AppMemberTokenCluster].
 class AppAvatarGroup extends StatelessWidget {
   final List<String> names;
+  final List<String?> imageUrls;
   final int maxVisible;
   final double avatarSize;
 
   const AppAvatarGroup({
     super.key,
     required this.names,
+    this.imageUrls = const [],
     this.maxVisible = 3,
     this.avatarSize = 32.0,
   });
@@ -299,6 +301,7 @@ class AppAvatarGroup extends StatelessWidget {
                       ),
                       child: AppAvatar(
                         name: visibleNames[i],
+                        imageUrl: i < imageUrls.length ? imageUrls[i] : null,
                         type: AppAvatarType.initials,
                         size: avatarSize,
                         backgroundColor: avatarColors[i % avatarColors.length],

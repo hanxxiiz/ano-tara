@@ -10,6 +10,9 @@ import '../components/organisms/trip_members_summary_card.dart';
 import '../core/constants/app_colors.dart';
 import '../core/constants/app_typography.dart';
 import '../models/trip_participant.dart';
+import '../models/group_models.dart';
+import '../core/theme/smooth_page_route.dart';
+import '../features/profile/presentation/screens/member_profile_screen.dart';
 import '../features/trips/data/trip_repository.dart';
 import '../theme/app_theme.dart' show AppFonts;
 
@@ -228,6 +231,25 @@ class _ViewTripMembersScreenState extends State<ViewTripMembersScreen> {
               for (int i = 0; i < visibleParticipants.length; i++) ...[
                 TripParticipantCard(
                   participant: visibleParticipants[i],
+                  onTap:
+                      visibleParticipants[i].id.isEmpty ||
+                          visibleParticipants[i].id.contains(':')
+                      ? null
+                      : () {
+                          final member = visibleParticipants[i];
+                          Navigator.of(context).push(
+                            SmoothPageRoute(
+                              page: MemberProfileScreen(
+                                member: GroupMember(
+                                  id: member.id,
+                                  name: member.name,
+                                  handle: member.handle,
+                                  addedAt: DateTime.now(),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                   canRemove:
                       widget.isOrganizer && !visibleParticipants[i].isOrganizer,
                   onRemoveTap: () =>

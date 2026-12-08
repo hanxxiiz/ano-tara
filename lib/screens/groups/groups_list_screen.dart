@@ -232,18 +232,30 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       if (!mounted) return;
 
       if (!result.success) {
-        final tryAgain = await showInvalidCodeSheet(
-          context,
-          message: result.message,
-        );
+        final message = result.message.trim();
+        final isInvalidCode =
+            message.isEmpty ||
+            message == 'That code is not valid.' ||
+            message == 'Invalid or expired invitation code.';
+        final tryAgain = isInvalidCode
+            ? await showInvalidCodeSheet(
+                context,
+                message: message.isEmpty ? null : message,
+              )
+            : await showJoinCodeErrorSheet(context, message: message);
         if (!mounted || !tryAgain) return;
         continue;
       }
 
-      final viewGroup = await showJoinSuccessSheet(
-        context,
-        groupName: result.groupName ?? 'the group',
-      );
+      final viewGroup = result.alreadyMember
+          ? await showAlreadyMemberSheet(
+              context,
+              groupName: result.groupName ?? 'the group',
+            )
+          : await showJoinSuccessSheet(
+              context,
+              groupName: result.groupName ?? 'the group',
+            );
       if (!mounted || !viewGroup) return;
       final joinedId = result.groupId;
       if (joinedId != null) _openGroupById(joinedId);
