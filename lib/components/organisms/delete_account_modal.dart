@@ -1,13 +1,29 @@
 import 'package:flutter/material.dart';
+
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_typography.dart';
 import '../../services/account_service.dart';
 import '../atoms/app_button.dart';
 import '../atoms/app_input_field.dart';
+import 'app_modal_bottom_sheet.dart';
 
 /// Password confirmation UI. The caller supplies the secure deletion operation.
 class DeleteAccountModal extends StatefulWidget {
   const DeleteAccountModal({super.key, required this.onDelete});
+
   final Future<void> Function(String password) onDelete;
+
+  static Future<bool?> show(
+    BuildContext context, {
+    required Future<void> Function(String password) onDelete,
+  }) {
+    return showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => DeleteAccountModal(onDelete: onDelete),
+    );
+  }
 
   @override
   State<DeleteAccountModal> createState() => _DeleteAccountModalState();
@@ -49,70 +65,90 @@ class _DeleteAccountModalState extends State<DeleteAccountModal> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppColors.secondaryDark, width: 2),
-      ),
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton.outlined(
-                  tooltip: 'Close',
-                  onPressed: _busy ? null : () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return PopScope(
+      canPop: !_busy,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: AppBottomSheetSurface(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: AppModalCloseButton(
+                    key: const ValueKey('delete-account-close'),
+                    onTap: _busy ? null : () => Navigator.pop(context),
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.report_rounded,
-                color: AppColors.primaryOrange,
-                size: 80,
-              ),
-              const Text(
-                'Delete your account?',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'This action is permanent. Your account and its associated data will be deleted.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.carla),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Divider(),
-              ),
-              AppInputField(
-                key: const ValueKey('delete-password'),
-                label: 'CONFIRM YOUR PASSWORD',
-                hint: 'Enter your password',
-                controller: _password,
-                isPassword: true,
-                isEnabled: !_busy,
-                errorText: _error,
-              ),
-              const SizedBox(height: 32),
-              AppButton(
-                key: const ValueKey('delete-confirm'),
-                text: 'Delete Account',
-                variant: AppButtonVariant.destructive,
-                isLoading: _busy,
-                onPressed: _delete,
-              ),
-              const SizedBox(height: 8),
-            ],
+                const AppWarningHexagonBadge(),
+                const SizedBox(height: 16),
+                Text(
+                  'Delete your account?',
+                  style: AppTypography.h2.copyWith(
+                    color: AppColors.secondaryDark,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'This action is permanent. Your account and its associated data will be deleted.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.carla,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                AppInputField(
+                  key: const ValueKey('delete-password'),
+                  label: 'CONFIRM YOUR PASSWORD',
+                  hint: 'Enter your password',
+                  controller: _password,
+                  isPassword: true,
+                  isEnabled: !_busy,
+                  errorText: _error,
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        key: const ValueKey('delete-cancel'),
+                        text: 'Cancel',
+                        variant: AppButtonVariant.secondary,
+                        customHeight: 50,
+                        borderRadius: 16,
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.pop(context, false),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: AppButton(
+                        key: const ValueKey('delete-confirm'),
+                        text: 'Delete Account',
+                        variant: AppButtonVariant.destructive,
+                        customHeight: 50,
+                        borderRadius: 16,
+                        isLoading: _busy,
+                        onPressed: _delete,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

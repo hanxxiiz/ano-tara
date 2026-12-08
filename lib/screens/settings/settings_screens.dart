@@ -226,10 +226,9 @@ class AccountSecurityScreen extends StatelessWidget {
 
   Future<void> _confirmDelete(BuildContext context) async {
     final accounts = service ?? AccountService();
-    final deleted = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => DeleteAccountModal(onDelete: accounts.deleteAccount),
+    final deleted = await DeleteAccountModal.show(
+      context,
+      onDelete: accounts.deleteAccount,
     );
     if (deleted == true && context.mounted) {
       Navigator.of(
