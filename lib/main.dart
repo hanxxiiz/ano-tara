@@ -19,6 +19,7 @@ import 'screens/groups/groups_list_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/onboarding/onboarding_flow.dart';
+import 'screens/settings/settings_screens.dart';
 import 'screens/view_trip_members_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -139,6 +140,13 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
         AppRoutes.subscription: (_) => const SubscriptionScreen(),
+        AppRoutes.settings: (_) => const SettingsScreen(),
+        AppRoutes.personalInformation: (_) =>
+            const PersonalInformationScreen(),
+        AppRoutes.accountSecurity: (_) => const AccountSecurityScreen(),
+        AppRoutes.changeEmail: (_) => const ChangeEmailScreen(),
+        AppRoutes.changePassword: (_) => const ChangePasswordScreen(),
+        AppRoutes.helpSupport: (_) => const HelpSupportScreen(),
         AppRoutes.messages: (_) => const MessagesListScreen(),
         AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),
       },

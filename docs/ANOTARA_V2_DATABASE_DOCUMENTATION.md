@@ -308,6 +308,14 @@ All six require an **active group organizer** managing an **upcoming or ongoing*
 
 Tables: `payments` (users can only SELECT their own rows; no card or bank credentials are stored) and private one-row `anotara_payment_settings` (`simulation_enabled`, `qr_valid_minutes`, default 15). Plans expire automatically because entitlements only count a subscription while `current_period_end > now()`. Manual test: `supabase/documentation/qrph_payments_test.sql` (ends in ROLLBACK).
 
+### 5.7 Delete account (migration `20261208090000_delete_account.sql`)
+
+| Function | Parameters | Returns | Purpose |
+|---|---|---|---|
+| `anotara_delete_my_account` | `p_password text` | `jsonb` `{deleted_groups, archived_groups}` | Checks the caller's password (HINT `account:wrong_password` / `account:no_password`). Groups the caller created are deleted, or **archived** when they have expense history (financial records are kept, per `anotara_prevent_financial_history_delete`). The caller leaves all other groups/trips; preferences, notifications, availability, invitations and subscription are deleted; the profile becomes "Deleted user"; the login is closed (email replaced, password scrambled, identities and sessions removed, banned). The `auth.users` row itself stays because shared records reference it with `ON DELETE RESTRICT`. The app then removes the photo files in `profile-avatars/<uid>/`. |
+
+Manual test: `supabase/documentation/delete_account_test.sql` (ends in ROLLBACK).
+
 ---
 
 ## 6. Internal database functions and triggers
