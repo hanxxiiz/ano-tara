@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/organisms/app_top_bar.dart';
+import '../../../../core/theme/slide_page_route.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../models/subscription_plan.dart';
@@ -100,8 +101,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen>
 
   Future<void> _openPlans(_SubscriptionData data) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChoosePlanScreen(
+      SlidePageRoute<void>(
+        slideRight: true,
+        page: ChoosePlanScreen(
           plans: data.plans,
           currentPlanId: data.usage.planId,
           usage: data.usage,

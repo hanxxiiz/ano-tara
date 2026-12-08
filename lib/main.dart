@@ -130,8 +130,26 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
           AppRoutes.profile => (_) => const ProfileScreen(),
           _ => null,
         };
-        if (builder == null) return null;
-        return InstantPageRoute<void>(settings: settings, builder: builder);
+        if (builder != null) {
+          return InstantPageRoute<void>(settings: settings, builder: builder);
+        }
+        final page = switch (settings.name) {
+          AppRoutes.settings => const SettingsScreen(),
+          AppRoutes.personalInformation => const PersonalInformationScreen(),
+          AppRoutes.accountSecurity => const AccountSecurityScreen(),
+          AppRoutes.changeEmail => const ChangeEmailScreen(),
+          AppRoutes.changePassword => const ChangePasswordScreen(),
+          AppRoutes.helpSupport => const HelpSupportScreen(),
+          AppRoutes.subscription => const SubscriptionScreen(),
+          _ => null,
+        };
+        return page == null
+            ? null
+            : SlidePageRoute<void>(
+                page: page,
+                settings: settings,
+                slideRight: true,
+              );
       },
       routes: {
         AppRoutes.createTrip: (_) =>
@@ -139,14 +157,6 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
         AppRoutes.onboarding: (_) => const OnboardingFlow(),
         AppRoutes.editPreferences: (_) => const OnboardingFlow(editing: true),
         AppRoutes.notifications: (_) => const NotificationsScreen(),
-        AppRoutes.subscription: (_) => const SubscriptionScreen(),
-        AppRoutes.settings: (_) => const SettingsScreen(),
-        AppRoutes.personalInformation: (_) =>
-            const PersonalInformationScreen(),
-        AppRoutes.accountSecurity: (_) => const AccountSecurityScreen(),
-        AppRoutes.changeEmail: (_) => const ChangeEmailScreen(),
-        AppRoutes.changePassword: (_) => const ChangePasswordScreen(),
-        AppRoutes.helpSupport: (_) => const HelpSupportScreen(),
         AppRoutes.messages: (_) => const MessagesListScreen(),
         AppRoutes.tripMembers: (_) => const ViewTripMembersScreen(),
       },

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_routes.dart';
@@ -344,25 +343,9 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<AvatarUpload?> _pickFromGallery() async {
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 640,
-      maxHeight: 640,
-      imageQuality: 85,
-    );
-    if (file == null) return null;
-    final ext = file.name.split('.').last.toLowerCase();
-    final extension = ext == 'jpeg' ? 'jpg' : ext;
-    if (!['jpg', 'png', 'webp'].contains(extension)) {
-      throw const AccountException('Choose a JPG, PNG or WEBP photo.');
-    }
-    return AvatarUpload(bytes: await file.readAsBytes(), extension: extension);
-  }
-
   Future<void> _choosePhoto() async {
     try {
-      final photo = await (widget.pickPhoto ?? _pickFromGallery)();
+      final photo = await (widget.pickPhoto ?? AvatarUpload.pickFromGallery)();
       if (photo != null && mounted) {
         setState(() {
           _newPhoto = photo;

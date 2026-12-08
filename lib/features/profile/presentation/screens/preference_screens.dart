@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/theme/slide_page_route.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -64,7 +66,7 @@ class PreferenceViewScreen extends StatelessWidget {
 
   void _edit(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      InstantPageRoute<bool>(
         builder: (_) =>
             PreferenceEditScreen(category: category, repository: _repo),
       ),

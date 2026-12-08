@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:anotara/app_routes.dart';
+import 'package:anotara/components/atoms/app_skeleton.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:anotara/features/profile/data/profile_repository.dart';
 import 'package:anotara/features/profile/presentation/screens/preference_detail_screens.dart';
@@ -7,10 +11,38 @@ import 'package:anotara/features/profile/presentation/screens/profile_screen.dar
 import 'package:anotara/features/profile/presentation/screens/subscription_screen.dart';
 import 'package:anotara/features/profile/presentation/widgets/preference_category.dart';
 import 'package:anotara/models/member_preferences.dart';
+import 'package:anotara/services/account_service.dart';
+import 'package:anotara/services/preferences_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:iconsax/iconsax.dart';
+
+class _PendingProfile extends ProfileRepository {
+  final pending = Completer<void>();
+
+  @override
+  Future<void> load({bool force = false}) => pending.future;
+}
+
+class _PhotoAccount extends AccountService {
+  final upload = Completer<String>();
+
+  @override
+  Future<String> saveAvatar(AvatarUpload photo) => upload.future;
+}
+
+class _TestPreferences extends PreferencesService {
+  MemberPreferences? saved;
+
+  @override
+  Future<MemberPreferences?> load() async => saved;
+
+  @override
+  Future<void> save(MemberPreferences preferences) async {
+    saved = preferences;
+  }
+}
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -18,7 +50,7 @@ void main() {
   late ProfileRepository repo;
 
   setUp(() {
-    repo = ProfileRepository();
+    repo = ProfileRepository(service: _TestPreferences());
     repo.preferences.value = const MemberPreferences(
       activities: ['Sightseeing', 'Hiking'],
       dietaryPreferences: ['Gluten-free', 'Vegetarian'],
@@ -81,16 +113,74 @@ void main() {
     expect(find.text('Relaxed'), findsOneWidget);
   });
 
-  testWidgets('Profile photo edit button shows its existing feedback', (
+  testWidgets('Profile shows skeletons until its data is ready', (
     tester,
   ) async {
-    await pumpApp(tester, ProfileScreen(repository: repo));
+    final pending = _PendingProfile();
+    await tester.pumpWidget(
+      MaterialApp(home: ProfileScreen(repository: pending)),
+    );
+    expect(find.byType(AppSkeleton), findsWidgets);
+    expect(find.text('Traveler'), findsNothing);
 
-    final editButton = find.byIcon(Iconsax.edit_25);
-    expect(editButton, findsOneWidget);
-    await tapAndSettle(tester, editButton);
+    pending.pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSkeleton), findsNothing);
+    expect(find.text('Traveler'), findsOneWidget);
+  });
 
-    expect(find.text('Photo editing is coming soon.'), findsOneWidget);
+  testWidgets(
+    'Profile photo upload shows progress and displays the saved photo',
+    (tester) async {
+      final account = _PhotoAccount();
+      final photo = AvatarUpload(bytes: Uint8List(1), extension: 'png');
+      await pumpApp(
+        tester,
+        ProfileScreen(
+          repository: repo,
+          accountService: account,
+          pickPhoto: () async => photo,
+        ),
+      );
+      await tester.tap(find.byIcon(Iconsax.edit_25));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      const url = 'https://example.test/profile.png';
+      account.upload.complete(url);
+      await tester.pumpAndSettle();
+      expect(find.text('Profile photo updated.'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image && widget.image == const NetworkImage(url),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('A failed photo upload restores the edit button', (tester) async {
+    final account = _PhotoAccount();
+    await pumpApp(
+      tester,
+      ProfileScreen(
+        repository: repo,
+        accountService: account,
+        pickPhoto: () async =>
+            AvatarUpload(bytes: Uint8List(1), extension: 'png'),
+      ),
+    );
+    await tester.tap(find.byIcon(Iconsax.edit_25));
+    await tester.pump();
+    account.upload.completeError(
+      const AccountException('Photo upload failed.'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Photo upload failed.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byIcon(Iconsax.edit_25), findsOneWidget);
   });
 
   testWidgets('Profile can open subscription management', (tester) async {
@@ -123,14 +213,21 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, ProfileScreen(repository: repo));
-    await tapAndSettle(
-      tester,
-      find.byKey(const ValueKey('profile-pref-Preferred Activities')),
-    );
+    final row = find.byKey(const ValueKey('profile-pref-Preferred Activities'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    final view = find.byType(PreferenceViewScreen);
+    expect(tester.getTopLeft(view).dx, lessThan(0));
+    await tester.pumpAndSettle();
     expect(find.byType(PreferenceViewScreen), findsOneWidget);
     expect(find.text('Please specify...'), findsOneWidget);
 
-    await tapAndSettle(tester, find.byKey(const ValueKey('pref-edit')));
+    await tester.tap(find.byKey(const ValueKey('pref-edit')));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(tester.getTopLeft(find.byType(PreferenceEditScreen)).dx, 0);
     expect(find.text('Edit Preferred Activities'), findsOneWidget);
     expect(find.text('Save Changes'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
@@ -157,6 +254,9 @@ void main() {
     hideAppToast();
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Iconsax.arrow_left));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(tester.getTopLeft(view).dx, lessThan(0));
     await tester.pumpAndSettle();
     expect(find.text('Beaches, Sightseeing'), findsOneWidget);
   });

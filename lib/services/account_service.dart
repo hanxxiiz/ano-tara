@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -40,6 +41,25 @@ class AvatarUpload {
 
   String get contentType =>
       extension == 'jpg' ? 'image/jpeg' : 'image/$extension';
+
+  static Future<AvatarUpload?> pickFromGallery() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 640,
+      maxHeight: 640,
+      imageQuality: 85,
+    );
+    if (file == null) return null;
+    final ext = file.name.split('.').last.toLowerCase();
+    final extension = ext == 'jpeg' ? 'jpg' : ext;
+    if (!['jpg', 'png', 'webp'].contains(extension)) {
+      throw const AccountException('Choose a JPG, PNG or WEBP photo.');
+    }
+    if (await file.length() > 5 * 1024 * 1024) {
+      throw const AccountException('Choose a photo under 5 MB.');
+    }
+    return AvatarUpload(bytes: await file.readAsBytes(), extension: extension);
+  }
 }
 
 /// Settings > Personal Information / Account and Security / Log Out.
@@ -66,7 +86,8 @@ class AccountService {
     final preferences = await SharedPreferences.getInstance();
     final pendingEmail = preferences.getString(_pendingEmailChangeKey);
     if (pendingEmail == null ||
-        pendingEmail.trim().toLowerCase() != currentEmail.trim().toLowerCase()) {
+        pendingEmail.trim().toLowerCase() !=
+            currentEmail.trim().toLowerCase()) {
       return false;
     }
 
@@ -97,14 +118,67 @@ class AccountService {
     } catch (e) {
       debugPrint('Profile row unavailable, using sign-up details: $e');
     }
-    String pick(String key) =>
-        (row?[key] ?? meta[key] ?? '').toString().trim();
+    String pick(String key) => (row?[key] ?? meta[key] ?? '').toString().trim();
     return PersonalInfo(
       firstName: pick('first_name'),
       lastName: pick('last_name'),
       username: pick('username'),
-      avatarUrl: _publicAvatarUrl(row?['avatar_url'] ?? meta['avatar_url']),
+      avatarUrl:
+          _publicAvatarUrl(row?['avatar_url']) ??
+          _publicAvatarUrl(meta['avatar_url'] ?? meta['picture']),
     );
+  }
+
+  /// Changes only the authenticated user's photo.
+  Future<String> saveAvatar(AvatarUpload photo) async {
+    final user = _user;
+    final path = await _uploadAvatar(user.id, photo);
+    try {
+      await _client
+          .from('profiles')
+          .update({
+            'avatar_url': path,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', user.id)
+          .select('id')
+          .single();
+    } on PostgrestException catch (e) {
+      await _discardAvatar(path);
+      debugPrint('Profile photo update failed: $e');
+      throw const AccountException(
+        "We couldn't save your profile photo. Please try again.",
+      );
+    }
+    return _publicAvatarUrl(path)!;
+  }
+
+  Future<String> _uploadAvatar(String userId, AvatarUpload photo) async {
+    final path =
+        '$userId/avatar-${DateTime.now().microsecondsSinceEpoch}.${photo.extension}';
+    try {
+      await _client.storage
+          .from(_avatarBucket)
+          .uploadBinary(
+            path,
+            photo.bytes,
+            fileOptions: FileOptions(contentType: photo.contentType),
+          );
+      return path;
+    } catch (e) {
+      debugPrint('Avatar upload failed: $e');
+      throw const AccountException(
+        "We couldn't upload that photo. Use a JPG, PNG or WEBP under 5 MB.",
+      );
+    }
+  }
+
+  Future<void> _discardAvatar(String path) async {
+    try {
+      await _client.storage.from(_avatarBucket).remove([path]);
+    } catch (e) {
+      debugPrint('Unused avatar cleanup skipped: $e');
+    }
   }
 
   /// Saves name, username and (optionally) a new photo.
@@ -118,27 +192,8 @@ class AccountService {
     String? storedAvatar;
     String? displayAvatar;
     if (photo != null) {
-      final path =
-          '${user.id}/avatar-${DateTime.now().millisecondsSinceEpoch}.${photo.extension}';
-      try {
-        await _client.storage
-            .from(_avatarBucket)
-            .uploadBinary(
-              path,
-              photo.bytes,
-              fileOptions: FileOptions(
-                contentType: photo.contentType,
-                upsert: true,
-              ),
-            );
-      } catch (e) {
-        debugPrint('Avatar upload failed: $e');
-        throw const AccountException(
-          "We couldn't upload that photo. Use a JPG, PNG or WEBP under 5 MB.",
-        );
-      }
-      storedAvatar = path;
-      displayAvatar = _publicAvatarUrl(path);
+      storedAvatar = await _uploadAvatar(user.id, photo);
+      displayAvatar = _publicAvatarUrl(storedAvatar);
     }
 
     final changes = <String, dynamic>{
@@ -149,8 +204,14 @@ class AccountService {
       'avatar_url': ?storedAvatar,
     };
     try {
-      await _client.from('profiles').update(changes).eq('id', user.id);
+      await _client
+          .from('profiles')
+          .update(changes)
+          .eq('id', user.id)
+          .select('id')
+          .single();
     } on PostgrestException catch (e) {
+      if (storedAvatar != null) await _discardAvatar(storedAvatar);
       if (e.code == '23505') {
         throw const AccountException('That username is already taken.');
       }
@@ -160,7 +221,7 @@ class AccountService {
       );
     }
 
-    // Keep the sign-in details in sync: the Profile header reads them.
+    // Keep sign-in details in sync for consumers of Auth metadata.
     try {
       await _client.auth.updateUser(
         UserAttributes(
@@ -259,9 +320,9 @@ class AccountService {
           .from(_avatarBucket)
           .list(path: user.id);
       if (files.isNotEmpty) {
-        await _client.storage
-            .from(_avatarBucket)
-            .remove([for (final f in files) '${user.id}/${f.name}']);
+        await _client.storage.from(_avatarBucket).remove([
+          for (final f in files) '${user.id}/${f.name}',
+        ]);
       }
     } catch (e) {
       debugPrint('Avatar cleanup skipped: $e');
