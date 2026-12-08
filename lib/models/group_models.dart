@@ -264,6 +264,8 @@ class GroupDetails {
   /// Dates (time stripped) each member marked as available, keyed by member id.
   final Map<String, Set<DateTime>> availability;
 
+  final String? avatarUrl;
+
   const GroupDetails({
     required this.id,
     required this.name,
@@ -273,6 +275,7 @@ class GroupDetails {
     this.members = const [],
     this.trips = const [],
     this.availability = const {},
+    this.avatarUrl,
   });
 
   GroupMember? get currentUser {
@@ -362,6 +365,7 @@ class GroupDetails {
     List<GroupMember>? members,
     List<GroupTrip>? trips,
     Map<String, Set<DateTime>>? availability,
+    String? avatarUrl,
   }) => GroupDetails(
     id: id,
     name: name ?? this.name,
@@ -371,6 +375,7 @@ class GroupDetails {
     members: members ?? this.members,
     trips: trips ?? this.trips,
     availability: availability ?? this.availability,
+    avatarUrl: avatarUrl ?? this.avatarUrl,
   );
 
   GroupDetails withTrip(GroupTrip trip) {
@@ -594,6 +599,7 @@ class GroupSummary {
   final String? nextTripTitle;
   final GroupActivity activity;
   final DateTime createdAt;
+  final String? avatarUrl;
 
   /// Group photo, if one was uploaded.
   final String? photoUrl;
@@ -607,6 +613,7 @@ class GroupSummary {
     required this.activity,
     required this.createdAt,
     this.nextTripTitle,
+    this.avatarUrl,
     this.photoUrl,
   });
 
@@ -624,6 +631,7 @@ class GroupSummary {
       memberNames: group.memberNames,
       activity: GroupActivity.noActiveTrip,
       createdAt: createdAt ?? DateTime.now(),
+      avatarUrl: group.avatarUrl,
     );
   }
 

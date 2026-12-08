@@ -6,6 +6,7 @@ import 'package:anotara/features/profile/presentation/screens/preference_screens
 import 'package:anotara/features/profile/presentation/screens/profile_screen.dart';
 import 'package:anotara/features/profile/presentation/screens/subscription_screen.dart';
 import 'package:anotara/features/profile/presentation/widgets/preference_category.dart';
+import 'package:anotara/models/member_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -16,7 +17,16 @@ void main() {
 
   late ProfileRepository repo;
 
-  setUp(() => repo = ProfileRepository());
+  setUp(() {
+    repo = ProfileRepository();
+    repo.preferences.value = const MemberPreferences(
+      activities: ['Sightseeing', 'Hiking'],
+      dietaryPreferences: ['Gluten-free', 'Vegetarian'],
+      allergies: ['Dairy', 'Gluten', 'Eggs', 'Sesame'],
+      budget: 5000,
+      travelPace: 'relaxed',
+    );
+  });
 
   Future<void> pumpApp(WidgetTester tester, Widget home) async {
     tester.view.physicalSize = const Size(375, 1300);
@@ -42,17 +52,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Profile shows header, stats, plan and preferences', (
+  testWidgets('Profile shows real profile stats and saved preferences', (
     tester,
   ) async {
     await pumpApp(tester, ProfileScreen(repository: repo));
 
-    expect(find.text('Lucy Hayden Halilia'), findsOneWidget);
-    expect(find.text('@lucyheartfilia_123'), findsOneWidget);
-    expect(find.text('276'), findsOneWidget);
+    expect(find.text('Traveler'), findsOneWidget);
+    expect(find.text('@'), findsNothing);
+    expect(find.text('0'), findsNWidgets(3));
     expect(find.text('Active Trips'), findsOneWidget);
-    expect(find.text('Plus Plan'), findsOneWidget);
-    expect(find.text('Expires: Jan 12, 2027'), findsOneWidget);
+    expect(find.byIcon(Iconsax.airplane5), findsOneWidget);
+    expect(find.byIcon(Iconsax.people5), findsOneWidget);
+    expect(find.byIcon(Iconsax.clock), findsOneWidget);
+    expect(find.text('Plus Plan'), findsNothing);
+    expect(find.text('Current Plan'), findsNothing);
     for (final title in [
       'Preferred Activities',
       'Dietary Preferences',
@@ -68,16 +81,14 @@ void main() {
     expect(find.text('Relaxed'), findsOneWidget);
   });
 
-  testWidgets('Manage Subscription opens the subscription screen', (
+  testWidgets('Subscription screen has no fabricated plan details', (
     tester,
   ) async {
-    await pumpApp(tester, ProfileScreen(repository: repo));
-    await tapAndSettle(
-      tester,
-      find.byKey(const ValueKey('manage-subscription')),
-    );
+    await pumpApp(tester, const SubscriptionScreen());
     expect(find.byType(SubscriptionScreen), findsOneWidget);
     expect(find.text('Manage Subscription'), findsOneWidget);
+    expect(find.text('No subscription details'), findsOneWidget);
+    expect(find.text('Plus Plan'), findsNothing);
   });
 
   testWidgets('Edit activities, save, and the view + profile update', (

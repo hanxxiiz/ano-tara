@@ -104,6 +104,17 @@ void main() {
     },
   );
 
+  testWidgets('No-results search hides Reset Filters', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: TripsListScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'no matching trip');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No matching trips'), findsOneWidget);
+    expect(find.text('Reset Filters'), findsNothing);
+  });
+
   testWidgets('FilterTripsSheet displays all status, role, and sort options', (
     tester,
   ) async {

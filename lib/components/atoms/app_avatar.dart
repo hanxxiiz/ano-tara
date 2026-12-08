@@ -3,14 +3,12 @@ import 'package:iconsax/iconsax.dart';
 import '../../core/constants/app_colors.dart';
 import 'app_icon.dart';
 
-enum AppAvatarType {
-  singleUser,
-  group,
-  initials,
-}
+enum AppAvatarType { singleUser, group, initials }
 
 /// Avatar atom matching Figma "Avatars" board:
 /// Supports single user avatar (yellow circle), group avatar (orange with group icon), and avatar cluster.
+/// When [imageUrl] is set (single user and group types), the picture is shown
+/// inside the circle; the icon is the fallback while it loads or if it fails.
 class AppAvatar extends StatelessWidget {
   final String? name;
   final String? imageUrl;
@@ -31,18 +29,20 @@ class AppAvatar extends StatelessWidget {
     this.hasBorder = false,
   });
 
-  factory AppAvatar.group({double size = 56.0}) {
+  factory AppAvatar.group({double size = 56.0, String? imageUrl}) {
     return AppAvatar(
       size: size,
+      imageUrl: imageUrl,
       type: AppAvatarType.group,
       hasBorder: true,
       backgroundColor: AppColors.primaryOrange,
     );
   }
 
-  factory AppAvatar.singleUser({double size = 44.0}) {
+  factory AppAvatar.singleUser({double size = 44.0, String? imageUrl}) {
     return AppAvatar(
       size: size,
+      imageUrl: imageUrl,
       type: AppAvatarType.singleUser,
       backgroundColor: AppColors.semanticYellow,
     );
@@ -50,7 +50,8 @@ class AppAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color bg = backgroundColor ??
+    final Color bg =
+        backgroundColor ??
         (type == AppAvatarType.group
             ? AppColors.primaryOrange
             : AppColors.semanticYellow);
@@ -69,14 +70,32 @@ class AppAvatar extends StatelessWidget {
         size: size * 0.55,
       );
     } else {
-      final initial =
-          (name != null && name!.isNotEmpty) ? name![0].toUpperCase() : 'U';
+      final initial = (name != null && name!.isNotEmpty)
+          ? name![0].toUpperCase()
+          : 'U';
       childWidget = Text(
         initial,
         style: TextStyle(
           color: textColor ?? AppColors.white,
           fontSize: size * 0.42,
           fontWeight: FontWeight.w800,
+        ),
+      );
+    }
+
+    // The icon (or initial) is the default content. If a picture link is
+    // given, show the picture and fall back to the icon while it loads or if
+    // it can't be loaded.
+    Widget content = Center(child: childWidget);
+    final link = imageUrl;
+    if (link != null && link.isNotEmpty && type != AppAvatarType.initials) {
+      content = ClipOval(
+        child: Image.network(
+          link,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, progress) =>
+              progress == null ? child : Center(child: childWidget),
+          errorBuilder: (context, error, stack) => Center(child: childWidget),
         ),
       );
     }
@@ -100,7 +119,45 @@ class AppAvatar extends StatelessWidget {
               ]
             : null,
       ),
-      child: Center(child: childWidget),
+      child: content,
+    );
+  }
+}
+
+/// A group's photo in a rounded box, for places that draw the group avatar as
+/// a rounded square (group cards, home tiles). Shows [fallback], your existing
+/// placeholder, when there is no photo or while it loads or fails.
+class AppGroupPhoto extends StatelessWidget {
+  final String? url;
+  final Widget fallback;
+  final double? width;
+  final double? height;
+  final BorderRadius borderRadius;
+
+  const AppGroupPhoto({
+    super.key,
+    required this.url,
+    required this.fallback,
+    this.width,
+    this.height,
+    this.borderRadius = BorderRadius.zero,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final link = url;
+    if (link == null || link.isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: Image.network(
+        link,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : fallback,
+        errorBuilder: (context, error, stack) => fallback,
+      ),
     );
   }
 }
@@ -258,10 +315,7 @@ class AppAvatarGroup extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.primaryOrange,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.5,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.5),
               ),
               child: Center(
                 child: Text(
@@ -333,7 +387,10 @@ class AppInitialsTokenRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: _tokenColors[i % _tokenColors.length],
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.secondaryDark, width: 1.3),
+                      border: Border.all(
+                        color: AppColors.secondaryDark,
+                        width: 1.3,
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Text(

@@ -70,7 +70,8 @@ class GroupMessagesStore extends ChangeNotifier {
 
         // The active chat's group-specific subscription refreshes its messages
         // and marks them read, so avoid doing that work twice.
-        if (_channels.containsKey(groupId)) return;
+        if (_repository.currentUserId == null || _channels.containsKey(groupId))
+          return;
 
         _threadMessageRevision++;
         final thread = getById(groupId);
@@ -95,7 +96,9 @@ class GroupMessagesStore extends ChangeNotifier {
       thread = getById(groupId);
     }
     if (thread == null) {
-      throw StateError('This group is unavailable or you are no longer a member.');
+      throw StateError(
+        'This group is unavailable or you are no longer a member.',
+      );
     }
 
     final messages = await _repository.fetchMessages(groupId: groupId);
@@ -134,7 +137,8 @@ class GroupMessagesStore extends ChangeNotifier {
   }
 
   void watchThread(String groupId) {
-    if (_channels.containsKey(groupId)) return;
+    if (_repository.currentUserId == null || _channels.containsKey(groupId))
+      return;
 
     _channels[groupId] = _repository.subscribeToMessages(
       groupId: groupId,

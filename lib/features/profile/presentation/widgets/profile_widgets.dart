@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:iconsax/iconsax.dart';
 
-import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_icon.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -13,10 +12,9 @@ const _hardShadow = [BoxShadow(color: _ink, offset: Offset(0, 4))];
 
 /// Navy banner with the round avatar overlapping its bottom edge.
 class ProfileHeader extends StatelessWidget {
-  const ProfileHeader({super.key, required this.summary, this.onEditAvatar});
+  const ProfileHeader({super.key, required this.summary});
 
   final ProfileSummary summary;
-  final VoidCallback? onEditAvatar;
 
   static const _bannerHeight = 135.0;
   static const _avatarSize = 121.0;
@@ -46,16 +44,7 @@ class ProfileHeader extends StatelessWidget {
                   height: _avatarSize,
                   child: Stack(
                     clipBehavior: Clip.none,
-                    children: [
-                      _Avatar(summary: summary, size: _avatarSize),
-                      // Hidden on read-only profiles (no edit callback).
-                      if (onEditAvatar != null)
-                        Positioned(
-                          left: 95,
-                          top: 77,
-                          child: _EditAvatarButton(onTap: onEditAvatar),
-                        ),
-                    ],
+                    children: [_Avatar(summary: summary, size: _avatarSize)],
                   ),
                 ),
               ),
@@ -72,10 +61,11 @@ class ProfileHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          '@${summary.username}',
-          style: AppTypography.bodySmall.copyWith(fontSize: 11, color: _ink),
-        ),
+        if (summary.username.isNotEmpty)
+          Text(
+            '@${summary.username}',
+            style: AppTypography.bodySmall.copyWith(fontSize: 11, color: _ink),
+          ),
       ],
     );
   }
@@ -119,35 +109,6 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-class _EditAvatarButton extends StatelessWidget {
-  const _EditAvatarButton({this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Edit profile photo',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFFD9D9D9),
-            border: Border.all(color: _ink, width: 2),
-            boxShadow: _hardShadow,
-          ),
-          alignment: Alignment.center,
-          child: const AppIcon(Iconsax.edit_25, size: 17, color: _ink),
-        ),
-      ),
-    );
-  }
-}
-
 /// Trips | Groups | Active Trips card.
 class ProfileStatsCard extends StatelessWidget {
   const ProfileStatsCard({super.key, required this.summary});
@@ -156,16 +117,24 @@ class ProfileStatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget stat(String value, String label) => Expanded(
+    Widget stat(String value, String label, IconData icon) => Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(value, style: AppTypography.h2.copyWith(height: 1.1)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(icon, size: 14, color: _ink),
+                const SizedBox(width: 4),
+                Text(value, style: AppTypography.h2.copyWith(height: 1.1)),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(
               label,
+              textAlign: TextAlign.center,
               style: AppTypography.bodySmall.copyWith(
                 fontSize: 12,
                 color: _ink,
@@ -189,11 +158,11 @@ class ProfileStatsCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            stat('${summary.trips}', 'Trips'),
+            stat('${summary.trips}', 'Trips', Iconsax.airplane5),
             divider,
-            stat('${summary.groups}', 'Groups'),
+            stat('${summary.groups}', 'Groups', Iconsax.people5),
             divider,
-            stat('${summary.activeTrips}', 'Active Trips'),
+            stat('${summary.activeTrips}', 'Active Trips', Iconsax.clock),
           ],
         ),
       ),
@@ -209,90 +178,6 @@ class ProfileSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700));
-}
-
-/// Yellow "Current Plan" card with the Manage Subscription button.
-class CurrentPlanCard extends StatelessWidget {
-  const CurrentPlanCard({
-    super.key,
-    required this.summary,
-    this.onManageSubscription,
-  });
-
-  final ProfileSummary summary;
-  final VoidCallback? onManageSubscription;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
-      decoration: BoxDecoration(
-        color: AppColors.semanticYellow,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: _ink, width: 2),
-        boxShadow: _hardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 57,
-                height: 57,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const AppIcon(
-                  Iconsax.crown_15,
-                  size: 30,
-                  color: AppColors.semanticYellow,
-                ),
-              ),
-              const SizedBox(width: 25),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      summary.planName,
-                      style: AppTypography.titleLarge.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Expires: ${summary.planExpires}',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (onManageSubscription != null) ...[
-            const SizedBox(height: 22),
-            AppButton(
-              key: const ValueKey('manage-subscription'),
-              text: 'Manage Subscription',
-              customHeight: 39,
-              borderRadius: 12,
-              iconTrailing: const Icon(
-                Iconsax.arrow_right_1,
-                size: 18,
-                color: AppColors.white,
-              ),
-              onPressed: onManageSubscription,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 /// One row of the Preferences card.

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../app_routes.dart';
@@ -130,26 +129,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: 28),
             children: [
-              ProfileHeader(
-                summary: summary,
-                onEditAvatar: () =>
-                    showAppToast(context, 'Photo editing is coming soon.'),
-              ),
+              ProfileHeader(summary: summary),
               Padding(
                 padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ProfileStatsCard(summary: summary),
-                    const SizedBox(height: 28),
-                    const ProfileSectionTitle('Current Plan'),
-                    const SizedBox(height: 14),
-                    CurrentPlanCard(
-                      summary: summary,
-                      onManageSubscription: () => Navigator.of(
-                        context,
-                      ).pushNamed(AppRoutes.subscription),
-                    ),
                     const SizedBox(height: 34),
                     const ProfileSectionTitle('Preferences'),
                     const SizedBox(height: 14),
