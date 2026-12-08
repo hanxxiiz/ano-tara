@@ -13,6 +13,7 @@ import '../components/organisms/trip_summary_card.dart';
 import '../components/molecules/group_tile.dart';
 import '../components/molecules/action_needed_tile.dart';
 import '../core/theme/smooth_page_route.dart';
+import '../core/theme/container_transform_route.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../features/trips/presentation/screens/trip_overview_screen.dart';
@@ -370,15 +371,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Align(
                   alignment: Alignment.topCenter,
-                  child: TripSummaryCard(
-                    title: trip.name,
-                    location: trip.destination,
-                    groupLabel: trip.goingCount > 0
-                        ? '${trip.groupName} (${trip.goingCount} going)'
-                        : trip.groupName,
-                    dateRange: dates.join(' - '),
-                    imageAsset: 'assets/cover.png',
-                    onTap: () => _openTripOverview(trip),
+                  child: Builder(
+                    builder: (itemContext) => TripSummaryCard(
+                      title: trip.name,
+                      location: trip.destination,
+                      groupLabel: trip.goingCount > 0
+                          ? '${trip.groupName} (${trip.goingCount} going)'
+                          : trip.groupName,
+                      dateRange: dates.join(' - '),
+                      imageAsset: 'assets/cover.png',
+                      onTap: () => _openTripOverview(trip, itemContext),
+                    ),
                   ),
                 ),
               );
@@ -448,10 +451,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openAction(Widget page) =>
       Navigator.of(context).push(SmoothPageRoute<void>(page: page));
 
-  void _openTripOverview(HomeTrip trip) {
-    Navigator.of(
-      context,
-    ).push(SmoothPageRoute<void>(page: TripOverviewScreen(tripId: trip.id)));
+  /// Grows the tapped upcoming-trip card into the trip screen.
+  void _openTripOverview(HomeTrip trip, BuildContext itemContext) {
+    Navigator.of(context).push(
+      containerTransformRoute<void>(
+        itemContext,
+        page: TripOverviewScreen(tripId: trip.id),
+        radius: 20,
+      ),
+    );
   }
 }
 

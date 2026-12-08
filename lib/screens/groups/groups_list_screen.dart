@@ -14,6 +14,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/theme/smooth_page_route.dart';
 import '../../core/theme/slide_page_route.dart';
+import '../../core/theme/container_transform_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../models/group_models.dart';
@@ -123,7 +124,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     setState(() => _filter = filter);
   }
 
-  Future<void> _openGroup(GroupSummary group) async {
+  Future<void> _openGroup(GroupSummary group, BuildContext itemContext) async {
     final GroupDetails details;
     try {
       details = await _detailsFor(group);
@@ -136,9 +137,15 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       _planTrip(details);
       return;
     }
-    await Navigator.of(
-      context,
-    ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    // Grows the tapped card into the group screen (container transform).
+    await Navigator.of(context).push(
+      containerTransformRoute<void>(
+        // ignore: use_build_context_synchronously
+        itemContext,
+        page: GroupDetailsScreen(group: details),
+        radius: 15,
+      ),
+    );
     if (mounted) _load(); // picks up edits, removals, deletion
   }
 
@@ -386,9 +393,11 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
               for (final group in groups)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
-                  child: GroupListCard(
-                    group: group,
-                    onTap: () => _openGroup(group),
+                  child: Builder(
+                    builder: (itemContext) => GroupListCard(
+                      group: group,
+                      onTap: () => _openGroup(group, itemContext),
+                    ),
                   ),
                 ),
           ],

@@ -3,6 +3,7 @@ import 'package:iconsax/iconsax.dart';
 import '../../../../components/molecules/app_empty_state.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import '../../../../app_routes.dart';
+import '../../../../core/theme/container_transform_route.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../components/molecules/app_search_filter_bar.dart';
@@ -133,9 +134,14 @@ class _TripsListScreenState extends State<TripsListScreen> {
     return filtered;
   }
 
-  void _openTripOverview(TripModel trip) {
+  /// Grows the tapped trip card into the trip screen.
+  void _openTripOverview(TripModel trip, BuildContext itemContext) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => TripOverviewScreen(tripId: trip.id)),
+      containerTransformRoute<void>(
+        itemContext,
+        page: TripOverviewScreen(tripId: trip.id),
+        radius: 18,
+      ),
     );
   }
 
@@ -237,9 +243,12 @@ class _TripsListScreenState extends State<TripsListScreen> {
                                 const SizedBox(height: 18),
                             itemBuilder: (context, index) {
                               final trip = trips[index];
-                              return TripListCard(
-                                trip: trip,
-                                onTap: () => _openTripOverview(trip),
+                              return Builder(
+                                builder: (itemContext) => TripListCard(
+                                  trip: trip,
+                                  onTap: () =>
+                                      _openTripOverview(trip, itemContext),
+                                ),
                               );
                             },
                           ),
