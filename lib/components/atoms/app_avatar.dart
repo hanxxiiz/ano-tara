@@ -55,6 +55,7 @@ class AppAvatar extends StatelessWidget {
         (type == AppAvatarType.group
             ? AppColors.primaryOrange
             : AppColors.semanticYellow);
+    final hasOffsetShadow = hasBorder && type != AppAvatarType.group;
 
     Widget childWidget;
     if (type == AppAvatarType.group) {
@@ -109,7 +110,7 @@ class AppAvatar extends StatelessWidget {
         border: hasBorder
             ? Border.all(color: AppColors.secondaryDark, width: 2.0)
             : null,
-        boxShadow: hasBorder
+        boxShadow: hasOffsetShadow
             ? const [
                 BoxShadow(
                   color: AppColors.secondaryDark,

@@ -20,6 +20,8 @@ class MemberPreferences {
 
   /// One of [TravelPace.values] names, or null if not picked yet.
   final String? travelPace;
+  /// Legacy value read from older rows. The current Supabase schema no longer
+  /// stores this field, so [toMap] intentionally omits it.
   final List<String> availableDays;
   final String notes;
 
@@ -97,6 +99,8 @@ class MemberPreferences {
       allergies: [...list('allergies'), if (otherAllergy != null) otherAllergy],
       budget: (map['budget_preference'] as num?)?.toInt() ?? 2000,
       travelPace: map['travel_pace'] as String?,
+      // Keep reads compatible with older records that still have this column.
+      availableDays: list('usual_free_days'),
       notes: map['notes'] as String? ?? '',
     );
   }

@@ -4,6 +4,8 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_avatar.dart';
 import '../atoms/app_button.dart';
+import '../molecules/app_description_card.dart';
+import '../molecules/app_group_name_pill.dart';
 
 /// O02 Group header organism matching Figma "05.03 Group details":
 /// Recipe: Yellow band with the role badge in its top-right corner, a large
@@ -25,6 +27,7 @@ class GroupHeaderOrganism extends StatelessWidget {
   /// Defaults to [groupName].
   final String? avatarName;
   final String? photoUrl;
+  final String? groupPillName;
 
   const GroupHeaderOrganism({
     super.key,
@@ -38,6 +41,7 @@ class GroupHeaderOrganism extends StatelessWidget {
     this.onMenuTap,
     this.avatarName,
     this.photoUrl,
+    this.groupPillName,
   });
 
   static const double _bandHeight = 48;
@@ -67,14 +71,19 @@ class GroupHeaderOrganism extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: _bandHeight,
-                decoration: const BoxDecoration(
-                  color: AppColors.semanticYellow,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: AppColors.secondaryDark,
-                      width: 2,
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(13),
+                ),
+                child: Container(
+                  height: _bandHeight,
+                  decoration: const BoxDecoration(
+                    color: AppColors.semanticYellow,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: AppColors.secondaryDark,
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),
@@ -89,6 +98,10 @@ class GroupHeaderOrganism extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (groupPillName?.trim().isNotEmpty == true) ...[
+                      AppGroupNamePill(groupName: groupPillName!),
+                      const SizedBox(height: 6),
+                    ],
                     Text(
                       groupName,
                       maxLines: 1,
@@ -119,43 +132,11 @@ class GroupHeaderOrganism extends StatelessWidget {
                   _sidePadding,
                   0,
                 ),
-                child: Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(minHeight: 140),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.8,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        aboutLabel,
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.shayne,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        description.trim().isEmpty
-                            ? 'No description provided.'
-                            : description,
-                        style: AppTypography.bodyLarge.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 16,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ),
+                child: AppDescriptionCard(
+                  label: aboutLabel,
+                  description: description.trim().isEmpty
+                      ? 'No description provided.'
+                      : description,
                 ),
               ),
               Padding(
@@ -308,16 +289,15 @@ class _GroupAvatar extends StatelessWidget {
         border: Border.fromBorderSide(
           BorderSide(color: AppColors.secondaryDark, width: 2),
         ),
-        boxShadow: [
-          BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 3)),
-        ],
       ),
       child: url == null || url.isEmpty
           ? letter
-          : Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => letter,
+          : ClipOval(
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => letter,
+              ),
             ),
     );
   }

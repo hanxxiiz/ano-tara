@@ -13,7 +13,9 @@ import 'validators.dart';
 import 'package:anotara/main.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.confirmationMessage});
+
+  final String? confirmationMessage;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -82,18 +84,16 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
-      final response = await supabase.auth.signInWithPassword(
+      await supabase.auth.signInWithPassword(
         email: _email.text.trim(),
         password: _password.text,
       );
 
       if (!mounted) return;
 
-      if (response.user != null) {
-        Navigator.of(
-          context,
-        ).pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
-      }
+      // AuthGate now has the session and will choose onboarding or home based
+      // on the member's saved preferences. The auth listener below returns to
+      // that gate instead of forcing every account straight to Home.
     } on AuthException catch (e) {
       _show(_friendlyAuthError(e));
     } on SocketException {
@@ -135,6 +135,22 @@ class _LoginScreenState extends State<LoginScreen> {
         const LogoBadge(),
         const SizedBox(height: 24),
         const AuthHeader(title: 'Welcome Back'),
+        if (widget.confirmationMessage != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF7EF),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              widget.confirmationMessage!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF176B3A)),
+            ),
+          ),
+        ],
         const SizedBox(height: 28),
         Form(
           key: _formKey,

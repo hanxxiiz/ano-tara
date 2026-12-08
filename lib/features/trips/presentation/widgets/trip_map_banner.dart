@@ -8,11 +8,13 @@ import '../../data/trip_repository.dart';
 class TripMapBanner extends StatelessWidget {
   final TripStatus status;
   final double height;
+  final String? imageAsset;
 
   const TripMapBanner({
     super.key,
     required this.status,
     this.height = 104,
+    this.imageAsset,
   });
 
   @override
@@ -23,9 +25,16 @@ class TripMapBanner extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          CustomPaint(
-            painter: _StylizedMapPainter(),
-          ),
+          if (imageAsset == null)
+            CustomPaint(painter: _StylizedMapPainter())
+          else
+            Image.asset(
+              imageAsset!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => CustomPaint(
+                painter: _StylizedMapPainter(),
+              ),
+            ),
           Positioned(
             top: 12,
             right: 12,
