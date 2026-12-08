@@ -51,7 +51,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   /// No longer asked during onboarding; kept so editing preserves any days
   /// saved earlier.
   final _days = <String>{};
-  int _budget = 2000;
+  num _budgetMin = 2000;
+  num _budgetMax = 10000;
   TravelPace? _pace;
 
   final _activitiesOther = TextEditingController();
@@ -105,7 +106,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _allergies,
       _allergiesOther,
     );
-    _budget = budgetStops.contains(p.budget) ? p.budget : 2000;
+    final (minimum, maximum) = onboardingBudgetRange(p.budgetMin, p.budgetMax);
+    _budgetMin = minimum;
+    _budgetMax = maximum;
     _pace = TravelPace.values.where((v) => v.name == p.travelPace).firstOrNull;
     _days
       ..clear()
@@ -142,7 +145,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     activities: _collect(_activities, _activitiesOther),
     dietaryPreferences: _collect(_dietary, _dietaryOther),
     allergies: _collect(_allergies, _allergiesOther),
-    budget: _budget,
+    budgetMin: _budgetMin,
+    budgetMax: _budgetMax,
     travelPace: _pace?.name,
     availableDays: weekDays.where(_days.contains).toList(),
     notes: _notes.text.trim(),
@@ -261,8 +265,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         otherController: _allergiesOther,
       ),
       3 => BudgetStep(
-        budget: _budget,
-        onChanged: (v) => setState(() => _budget = v),
+        minimum: _budgetMin,
+        maximum: _budgetMax,
+        onChanged: (min, max) => setState(() {
+          _budgetMin = min;
+          _budgetMax = max;
+        }),
       ),
       4 => PaceStep(pace: _pace, onChanged: (v) => setState(() => _pace = v)),
       _ => NotesStep(controller: _notes),

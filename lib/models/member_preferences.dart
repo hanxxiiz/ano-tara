@@ -1,22 +1,32 @@
 /// Answers collected during onboarding, stored in the `member_preferences`
-/// table (one row per member, keyed by `member_id`).
+/// table (one row per member, keyed by `user_id`).
 class MemberPreferences {
   const MemberPreferences({
     this.activities = const [],
     this.dietaryPreferences = const [],
     this.allergies = const [],
-    this.budget = 2000,
+    int budget = 2000,
+    num? budgetMin,
+    num? budgetMax,
     this.travelPace,
     this.availableDays = const [],
     this.notes = '',
-  });
+  }) : assert((budgetMin == null) == (budgetMax == null)),
+       assert(budgetMin == null || budgetMin >= 0),
+       assert(budgetMin == null || budgetMax == null || budgetMax >= budgetMin),
+       budgetMin = budgetMin ?? budget,
+       budgetMax = budgetMax ?? budget;
 
   final List<String> activities;
   final List<String> dietaryPreferences;
   final List<String> allergies;
 
-  /// Budget in pesos. 10000 means "10,000+".
-  final int budget;
+  /// Inclusive preferred budget bounds in pesos, retaining numeric precision.
+  final num budgetMin;
+  final num budgetMax;
+
+  /// Compatibility value for the existing single-value UI.
+  int get budget => budgetMax.toInt();
 
   /// One of [TravelPace.values] names, or null if not picked yet.
   final String? travelPace;
@@ -60,6 +70,8 @@ class MemberPreferences {
     List<String>? dietaryPreferences,
     List<String>? allergies,
     int? budget,
+    num? budgetMin,
+    num? budgetMax,
     String? travelPace,
     List<String>? availableDays,
     String? notes,
@@ -67,7 +79,13 @@ class MemberPreferences {
     activities: activities ?? this.activities,
     dietaryPreferences: dietaryPreferences ?? this.dietaryPreferences,
     allergies: allergies ?? this.allergies,
-    budget: budget ?? this.budget,
+    // Saving the unchanged compatibility value must not collapse a saved range.
+    budgetMin:
+        budgetMin ??
+        (budget != null && budget != this.budget ? budget : this.budgetMin),
+    budgetMax:
+        budgetMax ??
+        (budget != null && budget != this.budget ? budget : this.budgetMax),
     travelPace: travelPace ?? this.travelPace,
     availableDays: availableDays ?? this.availableDays,
     notes: notes ?? this.notes,
@@ -88,16 +106,17 @@ class MemberPreferences {
     final otherAllergy = other('other_allergy');
 
     return MemberPreferences(
-      activities: [
-        ...list('preferred_activities'),
-        if (otherInterests != null) otherInterests,
-      ],
-      dietaryPreferences: [
-        ...list('dietary_preferences'),
-        if (otherDietary != null) otherDietary,
-      ],
-      allergies: [...list('allergies'), if (otherAllergy != null) otherAllergy],
-      budget: (map['budget_preference'] as num?)?.toInt() ?? 2000,
+      activities: list('preferred_activities'),
+      dietaryPreferences: list('dietary_preferences'),
+      allergies: list('allergies'),
+      budgetMin:
+          (map['budget_min'] as num?) ??
+          (map['budget_preference'] as num?) ??
+          2000,
+      budgetMax:
+          (map['budget_max'] as num?) ??
+          (map['budget_preference'] as num?) ??
+          2000,
       travelPace: map['travel_pace'] as String?,
       // Keep reads compatible with older records that still have this column.
       availableDays: list('usual_free_days'),
@@ -106,32 +125,22 @@ class MemberPreferences {
   }
 
   Map<String, dynamic> toMap() {
-    String? customText(List<String> values, Set<String> presetOptions) {
-      final customValues = values
-          .where((value) => !presetOptions.contains(value))
-          .map((value) => value.trim())
-          .where((value) => value.isNotEmpty)
-          .toList();
-
-      return customValues.isEmpty ? null : customValues.join(', ');
+    if (!budgetMin.isFinite ||
+        !budgetMax.isFinite ||
+        budgetMin < 0 ||
+        budgetMax < budgetMin) {
+      throw ArgumentError(
+        'Budget must have finite, nonnegative, ordered bounds.',
+      );
     }
-
     return {
-      'preferred_activities': activities
-          .where(_activityOptions.contains)
-          .toList(),
-      'other_interests': customText(activities, _activityOptions),
-      'dietary_preferences': dietaryPreferences
-          .where(_dietaryOptions.contains)
-          .toList(),
-      'other_dietary_preference': customText(
-        dietaryPreferences,
-        _dietaryOptions,
-      ),
-      'allergies': allergies.where(_allergyOptions.contains).toList(),
-      'other_allergy': customText(allergies, _allergyOptions),
-      'budget_preference': budget,
+      'preferred_activities': activities,
+      'dietary_preferences': dietaryPreferences,
+      'allergies': allergies,
+      'budget_min': budgetMin,
+      'budget_max': budgetMax,
       'travel_pace': travelPace,
+      'usual_free_days': availableDays,
       'notes': notes,
     };
   }

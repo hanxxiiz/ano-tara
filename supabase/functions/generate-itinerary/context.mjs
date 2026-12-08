@@ -27,7 +27,7 @@ export async function loadGenerationContext(userClient, serviceClient, tripId) {
   const ids = members.map((member) => member.user_id).filter((id) => active.has(id));
   if (!ids.length) throw new Error('No participating members');
   const preferences = await checked(serviceClient.from('member_preferences')
-    .select('preferred_activities,dietary_preferences,allergies,budget_preference,travel_pace')
+    .select('preferred_activities,dietary_preferences,allergies,budget_min,budget_max,travel_pace')
     .in('user_id', ids));
   const existingItems = await checked(serviceClient.from('itinerary_items')
     .select('id,title,description,category,location_name,starts_at,ends_at,latitude,longitude')
@@ -35,17 +35,15 @@ export async function loadGenerationContext(userClient, serviceClient, tripId) {
   const { group_id: _groupId, ...planningTrip } = trip;
   const collect = (key) => [...new Set(preferences.flatMap((row) =>
     Array.isArray(row[key]) ? row[key].filter((value) => typeof value === 'string') : []))];
-  const budgets = preferences.map((row) => Number(row.budget_preference))
-    .filter((value, index) => preferences[index].budget_preference != null && Number.isFinite(value) && value >= 0);
+  const groupProfile = buildGroupProfile({ participantCount: ids.length, preferenceRows: preferences, tripBudgetPerPerson: trip.budget_per_person });
   const aggregated = {
     activities: collect('preferred_activities'),
     dietaryPreferences: collect('dietary_preferences'),
     allergies: collect('allergies'),
     travelPaces: [...new Set(preferences.map((row) => row.travel_pace).filter((value) => ['relaxed', 'balanced', 'packed'].includes(value)))],
-    ...(budgets.length ? { lowestBudget: Math.min(...budgets) } : {}),
+    ...(groupProfile.budget.participantMinimum !== null ? { lowestBudget: groupProfile.budget.participantMinimum } : {}),
   };
   // Retain the legacy context shape for compatibility. The active pipeline uses
   // only groupProfile, which stays server-side except for minimized projections.
-  const groupProfile = buildGroupProfile({ participantCount: ids.length, preferenceRows: preferences, tripBudgetPerPerson: trip.budget_per_person });
   return { trip: planningTrip, preferences: aggregated, groupProfile, existingItems, missingPreferences: ids.length - preferences.length };
 }
