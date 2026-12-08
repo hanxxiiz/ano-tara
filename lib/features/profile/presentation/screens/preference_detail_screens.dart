@@ -160,21 +160,26 @@ class _PreferenceDetailEditScreenState
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
+
     final current = _repo.preferences.value;
     final updated = switch (_detail) {
       PreferenceDetail.budget => current.copyWith(budget: _budget),
       PreferenceDetail.pace => current.copyWith(travelPace: _pace),
       PreferenceDetail.notes => current.copyWith(notes: _notes.text.trim()),
     };
-    final synced = await _repo.save(updated);
-    if (!mounted) return;
-    showAppToast(
-      context,
-      synced
-          ? '${_detail.title} updated.'
-          : '${_detail.title} saved on this device.',
-    );
-    Navigator.of(context).pop(true);
+
+    try {
+      await _repo.save(updated);
+      if (!mounted) return;
+      showAppToast(context, '${_detail.title} updated.');
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save preferences: $error')),
+      );
+    }
   }
 
   @override
