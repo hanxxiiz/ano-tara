@@ -1,9 +1,6 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -11,53 +8,53 @@ import '../../../../core/constants/app_typography.dart';
 import '../../../../models/payment_session.dart';
 import '../../../../models/subscription_plan.dart';
 import '../../../../services/payment_service.dart';
-import '../widgets/subscription_widgets.dart';
+import '../widgets/secure_checkout_details.dart';
 import 'payment_success_screen.dart';
 
-/// Figma 04 - Payment Method (QR Ph).
-///
-/// 1. Asks the database to start a payment (it sets the price and checks the
-///    user is an organizer) and shows the returned QR.
-/// 2. Checks the status every few seconds (and on "I've paid").
-/// 3. Paid -> Payment Successful. Failed / expired -> message + new QR.
-///
-/// While no real provider is connected the payment is a TEST payment and the
-/// screen shows buttons that act as the bank app.
+/// The app never interprets a return URL as proof of payment.
 class PaymentMethodScreen extends StatefulWidget {
   const PaymentMethodScreen({
     super.key,
-    required this.plan,
+    this.plan,
+    this.paymentId,
     this.service,
     this.pollInterval = const Duration(seconds: 3),
-  });
-
-  final SubscriptionPlan plan;
+    this.openCheckout,
+  }) : assert(plan != null || paymentId != null);
+  final SubscriptionPlan? plan;
+  final String? paymentId;
   final PaymentService? service;
   final Duration pollInterval;
-
+  final Future<bool> Function(Uri)? openCheckout;
   @override
   State<PaymentMethodScreen> createState() => _PaymentMethodScreenState();
 }
 
-class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
+class _PaymentMethodScreenState extends State<PaymentMethodScreen>
+    with WidgetsBindingObserver {
   late final PaymentService _service = widget.service ?? PaymentService();
-
   PaymentSession? _payment;
   String? _error;
-  bool _busy = true;
+  bool _busy = true, _checking = false, _finished = false;
+  bool _opening = false, _openedCheckout = false;
   Timer? _poller;
-  bool _checking = false;
-
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _start();
   }
 
   @override
   void dispose() {
     _poller?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
   }
 
   Future<void> _start() async {
@@ -65,303 +62,257 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
     setState(() {
       _busy = true;
       _error = null;
-      _payment = null;
     });
     try {
-      final payment = await _service.createPayment(widget.plan.id);
+      final payment = widget.paymentId != null
+          ? await _service.fetchStatus(widget.paymentId!)
+          : await _service.createPayment(widget.plan!.id);
       if (!mounted) return;
       setState(() {
         _payment = payment;
         _busy = false;
       });
-      _poller = Timer.periodic(widget.pollInterval, (_) => _check());
-    } catch (e) {
-      debugPrint('Could not start payment: $e');
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error =
-            PaymentNotAllowedException.from(e)?.message ??
-            "We couldn't start the payment. Check your connection and try again.";
-      });
+      _apply(payment);
+      if (payment.isPending) {
+        _poller = Timer.periodic(widget.pollInterval, (_) => _check());
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error =
+              PaymentNotAllowedException.from(error)?.message ??
+              'Checkout is unavailable. Please try again.';
+        });
+      }
+    }
+  }
+
+  void _apply(PaymentSession payment) {
+    if (!mounted || _finished) return;
+    if (_payment != null && !_payment!.isPending && payment.isPending) return;
+    setState(() {
+      _payment = payment;
+    });
+    if (payment.status == PaymentStatus.paid) {
+      _finished = true;
+      _poller?.cancel();
+      if (payment.requiresReview) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PaymentSuccessScreen(
+            plan: SubscriptionPlan.find(
+              SubscriptionPlan.fallbackCatalog,
+              payment.planId,
+            ),
+          ),
+        ),
+      );
+    } else if (!payment.isPending) {
+      _poller?.cancel();
     }
   }
 
   Future<void> _check() async {
-    final payment = _payment;
-    if (payment == null || !payment.isPending || _checking) return;
+    if (_payment == null || !_payment!.isPending || _checking || _finished) {
+      return;
+    }
     _checking = true;
     try {
-      _apply(await _service.fetchStatus(payment.id));
-    } catch (e) {
-      debugPrint('Payment status check failed: $e');
+      final latest = await _service.fetchStatus(_payment!.id);
+      if (mounted) {
+        setState(() => _error = null);
+        _apply(latest);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'We could not verify your payment yet. Please check again.',
+        );
+      }
     } finally {
       _checking = false;
     }
   }
 
-  Future<void> _simulate({required bool paid}) async {
-    final payment = _payment;
-    if (payment == null) return;
+  Future<void> _open() async {
+    if (_opening || _busy || _payment?.isPending != true) return;
+    final uri = Uri.tryParse(_payment?.checkoutUrl ?? '');
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.userInfo.isNotEmpty ||
+        !const [
+          'dev.xen.to',
+          'checkout-staging.xendit.co',
+        ].contains(uri.host)) {
+      setState(() => _error = 'A secure checkout link is unavailable.');
+      return;
+    }
+    setState(() => _opening = true);
+    try {
+      final opened =
+          await (widget.openCheckout?.call(uri) ??
+              launchUrl(
+                uri,
+                mode: LaunchMode.externalApplication,
+                webOnlyWindowName: '_self',
+              ));
+      if (opened && mounted) setState(() => _openedCheckout = true);
+      if (!opened && mounted) {
+        setState(() => _error = 'Could not open checkout. Please try again.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not open checkout. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    if (_payment == null || _busy || _opening) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel checkout?'),
+        content: const Text('You can start a new checkout later.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep checkout'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel checkout'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      _apply(await _service.simulate(payment.id, paid: paid));
-    } catch (e) {
-      debugPrint('Test payment failed: $e');
+      final result = await _service.cancelPayment(_payment!.id);
+      _apply(result);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Cancellation could not be confirmed. Check your payment status.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _apply(PaymentSession latest) {
-    if (!mounted) return;
-    if (latest.status == PaymentStatus.paid) {
-      _poller?.cancel();
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => PaymentSuccessScreen(plan: widget.plan),
-        ),
-      );
-      return;
-    }
-    if (!latest.isPending) _poller?.cancel();
-    // Only rebuild when something actually changed.
-    if (latest.status != _payment?.status) setState(() => _payment = latest);
-  }
-
   @override
   Widget build(BuildContext context) {
+    final payment = _payment;
+    final pending = payment?.isPending == true;
+    final plan = payment == null
+        ? widget.plan
+        : SubscriptionPlan.find(
+            SubscriptionPlan.fallbackCatalog,
+            payment.planId,
+          );
+    final closedMessage = switch (payment?.status) {
+      PaymentStatus.paid when payment!.requiresReview => 'Payment received',
+      PaymentStatus.expired => 'Checkout expired',
+      PaymentStatus.cancelled => 'Checkout cancelled',
+      PaymentStatus.failed => 'Payment unsuccessful',
+      _ => null,
+    };
     return Scaffold(
       backgroundColor: AppColors.white,
-      appBar: const AppTopBar(title: 'Payment Method'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-        children: [
-          const SubscriptionHeading(
-            title: 'One last step',
-            subtitle: 'Complete your payment securely using QR PH.',
-          ),
-          const SizedBox(height: 22),
-          ..._body(context),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _body(BuildContext context) {
-    final payment = _payment;
-    if (_error != null) {
-      return [
-        _StatusMessage(
-          key: const ValueKey('payment-error'),
-          icon: Iconsax.info_circle5,
-          title: "Payment couldn't start",
-          message: _error!,
-        ),
-        const SizedBox(height: 18),
-        AppButton(
-          key: const ValueKey('payment-retry'),
-          text: 'Try again',
-          onPressed: _start,
-        ),
-      ];
-    }
-    if (payment == null) {
-      return const [
-        Padding(
-          padding: EdgeInsets.only(top: 60),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      ];
-    }
-    if (!payment.isPending) {
-      final expired = payment.status == PaymentStatus.expired;
-      return [
-        _StatusMessage(
-          key: ValueKey('payment-${payment.status.name}'),
-          icon: expired ? Iconsax.timer_15 : Iconsax.close_circle5,
-          title: expired ? 'QR code expired' : 'Payment failed',
-          message:
-              '${payment.failureReason ?? 'The payment was not completed.'} '
-              'Your plan was not changed and you were not charged.',
-        ),
-        const SizedBox(height: 18),
-        AppButton(
-          key: const ValueKey('payment-retry'),
-          text: 'Generate a new QR code',
-          onPressed: _start,
-        ),
-      ];
-    }
-
-    Widget step(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(
-        text,
-        style: AppTypography.bodySmall.copyWith(color: AppColors.secondaryDark),
-      ),
-    );
-    final until = TimeOfDay.fromDateTime(payment.expiresAt.toLocal());
-
-    return [
-      Center(
-        child: Semantics(
-          label: 'QR Ph payment code for ${widget.plan.name}',
-          child: Container(
-            key: const ValueKey('payment-qr'),
-            width: 210,
-            height: 210,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.semanticYellow,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.secondaryDark, width: 2),
-              boxShadow: const [
-                BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 4)),
+      appBar: const AppTopBar(title: 'Secure checkout'),
+      body: _busy
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              children: [
+                if (closedMessage != null) ...[
+                  Text(closedMessage, style: AppTypography.h3),
+                  const SizedBox(height: 8),
+                  Text(
+                    payment?.requiresReview == true
+                        ? 'Your existing plan remains active. This payment needs review. Please contact support before making another payment.'
+                        : 'Return to the plan list to start a new checkout.',
+                    style: AppTypography.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (plan != null) ...[
+                  SecureCheckoutSummary(
+                    plan: plan,
+                    amount: payment?.amount ?? plan.price,
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                SecureCheckoutMethods(isTest: payment?.isTest == true),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      key: const ValueKey('payment-error'),
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.semanticRed,
+                      ),
+                    ),
+                  ),
+                ],
+                if (pending &&
+                    (_openedCheckout ||
+                        widget.paymentId != null ||
+                        _error != null))
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const ValueKey('check-status'),
+                      onPressed: _checking ? null : _check,
+                      child: const Text('Check payment status'),
+                    ),
+                  ),
               ],
             ),
-            child: Container(
-              color: AppColors.white,
-              child: QrImageView(
-                data: payment.qrPayload,
-                padding: const EdgeInsets.all(6),
-                backgroundColor: AppColors.white,
+      bottomNavigationBar: _busy ? null : SafeArea(
+        minimum: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (pending) ...[
+              AppButton(
+                key: const ValueKey('open-checkout'),
+                text: 'Continue to payment',
+                isLoading: _opening,
+                onPressed: pending && !_busy ? _open : null,
               ),
-            ),
-          ),
+              const SizedBox(height: 6),
+              AppButton(
+                key: const ValueKey('cancel-checkout'),
+                text: 'Cancel checkout',
+                variant: AppButtonVariant.secondary,
+                isLoading: _busy && payment != null,
+                onPressed: pending && !_busy && !_opening ? _cancel : null,
+              ),
+            ] else if (!_busy && payment == null)
+              AppButton(
+                key: const ValueKey('payment-retry'),
+                text: 'Try again',
+                onPressed: _start,
+              )
+            else if (!_busy)
+              AppButton(
+                text: 'Back to plans',
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+          ],
         ),
       ),
-      const SizedBox(height: 14),
-      Text(
-        '${formatPeso(payment.amount)} · Ref ${payment.reference}',
-        textAlign: TextAlign.center,
-        style: AppTypography.bodySmall.copyWith(
-          color: AppColors.secondaryDark,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        'Waiting for payment · QR valid until ${until.format(context)}',
-        key: const ValueKey('payment-waiting'),
-        textAlign: TextAlign.center,
-        style: AppTypography.caption.copyWith(color: AppColors.secondaryDark),
-      ),
-      const SizedBox(height: 22),
-      step('1. Open GCash, Maya or your bank app'),
-      step('2. Tap Scan QR and scan this code'),
-      step('3. Return here to check payment status'),
-      const SizedBox(height: 10),
-      const SubscriptionInfoNote(
-        icon: Iconsax.shield_tick5,
-        title: 'Payment details stay secure',
-        message:
-            'This is a QR checkout. You will never need to share your account password with the person receiving payment.',
-      ),
-      const SizedBox(height: 18),
-      AppButton(
-        key: const ValueKey('check-status'),
-        text: "I've paid · Check status",
-        variant: AppButtonVariant.secondary,
-        isLoading: _busy,
-        onPressed: _check,
-      ),
-      if (payment.isTest) ...[
-        const SizedBox(height: 24),
-        _TestModePanel(
-          busy: _busy,
-          onPaid: () => _simulate(paid: true),
-          onFailed: () => _simulate(paid: false),
-        ),
-      ],
-    ];
+    );
   }
-}
-
-class _StatusMessage extends StatelessWidget {
-  const _StatusMessage({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Icon(icon, size: 72, color: AppColors.primaryOrange),
-      const SizedBox(height: 12),
-      Text(
-        title,
-        textAlign: TextAlign.center,
-        style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        message,
-        textAlign: TextAlign.center,
-        style: AppTypography.bodySmall.copyWith(color: AppColors.secondaryDark),
-      ),
-    ],
-  );
-}
-
-/// Shown only for TEST payments (no real provider connected yet). The
-/// buttons ask the database to treat the payment as paid or failed, exactly
-/// like a real provider's webhook would.
-class _TestModePanel extends StatelessWidget {
-  const _TestModePanel({
-    required this.busy,
-    required this.onPaid,
-    required this.onFailed,
-  });
-
-  final bool busy;
-  final VoidCallback onPaid;
-  final VoidCallback onFailed;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'TEST MODE',
-          style: AppTypography.caption.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'No real payment provider is connected yet. Use these buttons to '
-          'act as the bank app.',
-          style: AppTypography.caption.copyWith(color: AppColors.secondaryDark),
-        ),
-        const SizedBox(height: 12),
-        AppButton(
-          key: const ValueKey('simulate-paid'),
-          text: 'Simulate successful payment',
-          size: AppButtonSize.small,
-          isDisabled: busy,
-          onPressed: onPaid,
-        ),
-        const SizedBox(height: 8),
-        AppButton(
-          key: const ValueKey('simulate-failed'),
-          text: 'Simulate failed payment',
-          variant: AppButtonVariant.ghost,
-          size: AppButtonSize.small,
-          isDisabled: busy,
-          onPressed: onFailed,
-        ),
-      ],
-    ),
-  );
 }

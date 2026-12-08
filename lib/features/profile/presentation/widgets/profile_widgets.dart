@@ -48,7 +48,6 @@ class ProfileHeader extends StatelessWidget {
                     clipBehavior: Clip.none,
                     children: [
                       _Avatar(summary: summary, size: _avatarSize),
-                      // Hidden on read-only profiles (no edit callback).
                       if (onEditAvatar != null)
                         Positioned(
                           left: 95,
@@ -72,10 +71,11 @@ class ProfileHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          '@${summary.username}',
-          style: AppTypography.bodySmall.copyWith(fontSize: 11, color: _ink),
-        ),
+        if (summary.username.isNotEmpty)
+          Text(
+            '@${summary.username}',
+            style: AppTypography.bodySmall.copyWith(fontSize: 11, color: _ink),
+          ),
       ],
     );
   }
@@ -104,13 +104,14 @@ class _Avatar extends StatelessWidget {
         color: const Color(0xFFFFBD12),
         border: Border.all(color: _ink, width: 2),
         boxShadow: _hardShadow,
-        image: url != null && url.isNotEmpty
-            ? DecorationImage(image: NetworkImage(url), fit: BoxFit.cover)
-            : null,
       ),
       alignment: Alignment.center,
       child: url != null && url.isNotEmpty
-          ? null
+          ? ClipOval(
+              child: SizedBox.expand(
+                child: Image.network(url, fit: BoxFit.cover),
+              ),
+            )
           : Text(
               initials.isEmpty ? '?' : initials,
               style: AppTypography.h1.copyWith(fontSize: 40, color: _ink),
@@ -156,16 +157,24 @@ class ProfileStatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget stat(String value, String label) => Expanded(
+    Widget stat(String value, String label, IconData icon) => Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(value, style: AppTypography.h2.copyWith(height: 1.1)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(icon, size: 14, color: _ink),
+                const SizedBox(width: 4),
+                Text(value, style: AppTypography.h2.copyWith(height: 1.1)),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(
               label,
+              textAlign: TextAlign.center,
               style: AppTypography.bodySmall.copyWith(
                 fontSize: 12,
                 color: _ink,
@@ -189,11 +198,11 @@ class ProfileStatsCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            stat('${summary.trips}', 'Trips'),
+            stat('${summary.trips}', 'Trips', Iconsax.airplane5),
             divider,
-            stat('${summary.groups}', 'Groups'),
+            stat('${summary.groups}', 'Groups', Iconsax.people5),
             divider,
-            stat('${summary.activeTrips}', 'Active Trips'),
+            stat('${summary.activeTrips}', 'Active Trips', Iconsax.clock),
           ],
         ),
       ),
@@ -201,26 +210,10 @@ class ProfileStatsCard extends StatelessWidget {
   }
 }
 
-class ProfileSectionTitle extends StatelessWidget {
-  const ProfileSectionTitle(this.text, {super.key});
+class ManageSubscriptionCard extends StatelessWidget {
+  const ManageSubscriptionCard({super.key, required this.onManageSubscription});
 
-  final String text;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(text, style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700));
-}
-
-/// Yellow "Current Plan" card with the Manage Subscription button.
-class CurrentPlanCard extends StatelessWidget {
-  const CurrentPlanCard({
-    super.key,
-    required this.summary,
-    this.onManageSubscription,
-  });
-
-  final ProfileSummary summary;
-  final VoidCallback? onManageSubscription;
+  final VoidCallback onManageSubscription;
 
   @override
   Widget build(BuildContext context) {
@@ -253,46 +246,42 @@ class CurrentPlanCard extends StatelessWidget {
               ),
               const SizedBox(width: 25),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      summary.planName,
-                      style: AppTypography.titleLarge.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Expires: ${summary.planExpires}',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.black,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'View your current plan and usage.',
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.black,
+                  ),
                 ),
               ),
             ],
           ),
-          if (onManageSubscription != null) ...[
-            const SizedBox(height: 22),
-            AppButton(
-              key: const ValueKey('manage-subscription'),
-              text: 'Manage Subscription',
-              customHeight: 39,
-              borderRadius: 12,
-              iconTrailing: const Icon(
-                Iconsax.arrow_right_1,
-                size: 18,
-                color: AppColors.white,
-              ),
-              onPressed: onManageSubscription,
+          const SizedBox(height: 22),
+          AppButton(
+            key: const ValueKey('manage-subscription'),
+            text: 'Manage Subscription',
+            customHeight: 39,
+            borderRadius: 12,
+            iconTrailing: const Icon(
+              Iconsax.arrow_right_1,
+              size: 18,
+              color: AppColors.white,
             ),
-          ],
+            onPressed: onManageSubscription,
+          ),
         ],
       ),
     );
   }
+}
+
+class ProfileSectionTitle extends StatelessWidget {
+  const ProfileSectionTitle(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700));
 }
 
 /// One row of the Preferences card.

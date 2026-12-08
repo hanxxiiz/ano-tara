@@ -45,7 +45,8 @@ class _FakeAccounts extends AccountService {
   }
 
   @override
-  Future<void> changeEmail(String newEmail) async => calls.add('email:$newEmail');
+  Future<void> changeEmail(String newEmail) async =>
+      calls.add('email:$newEmail');
 
   @override
   Future<void> changePassword({
@@ -144,10 +145,8 @@ void main() {
         tester,
         PersonalInformationScreen(
           service: accounts,
-          pickPhoto: () async => AvatarUpload(
-            bytes: _onePixelPng,
-            extension: 'png',
-          ),
+          pickPhoto: () async =>
+              AvatarUpload(bytes: _onePixelPng, extension: 'png'),
         ),
       );
 
@@ -157,7 +156,9 @@ void main() {
       await _tap(tester, 'edit-photo');
       await _enter(tester, 'first-name', 'Hana');
       await _tap(tester, 'save-changes');
-      expect(accounts.calls, ['save:Hana Labandero @hannah.labandero photo=true']);
+      expect(accounts.calls, [
+        'save:Hana Labandero @hannah.labandero photo=true',
+      ]);
       expect(find.text('Your changes were saved.'), findsOneWidget);
     });
 
@@ -170,7 +171,9 @@ void main() {
       await _tap(tester, 'save-changes');
       expect(find.text('Enter your first name.'), findsOneWidget);
       expect(
-        find.text('Use 3–30 letters, numbers, dots or underscores (no spaces).'),
+        find.text(
+          'Use 3–30 letters, numbers, dots or underscores (no spaces).',
+        ),
         findsOneWidget,
       );
       expect(accounts.calls, isEmpty);
@@ -259,17 +262,53 @@ void main() {
       var calls = 0;
       await _pump(
         tester,
-        Scaffold(
-          body: DeleteAccountModal(
-            onDelete: (_) async {
-              calls++;
-            },
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('open-delete-modal'),
+                onPressed: () => DeleteAccountModal.show(
+                  context,
+                  onDelete: (_) async {
+                    calls++;
+                  },
+                ),
+                child: const Text('Open delete modal'),
+              ),
+            ),
           ),
         ),
       );
+      await _tap(tester, 'open-delete-modal');
+      expect(find.byType(BottomSheet), findsOneWidget);
       await _tap(tester, 'delete-confirm');
       expect(find.text('Enter your password to continue.'), findsOneWidget);
       expect(calls, 0);
+    });
+
+    testWidgets('cancel, close and backdrop dismiss without deleting', (
+      tester,
+    ) async {
+      final accounts = _FakeAccounts();
+      await _pump(tester, AccountSecurityScreen(service: accounts));
+
+      await _tap(tester, 'security-delete');
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await _tap(tester, 'delete-cancel');
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(accounts.calls, isEmpty);
+
+      await _tap(tester, 'security-delete');
+      await tester.tap(find.byKey(const ValueKey('delete-account-close')));
+      await _settleFonts(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+
+      await _tap(tester, 'security-delete');
+      final sheetTop = tester.getTopLeft(find.byType(BottomSheet)).dy;
+      await tester.tapAt(Offset(12, sheetTop / 2));
+      await _settleFonts(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(accounts.calls, isEmpty);
     });
 
     testWidgets('wrong password is shown; right password deletes and leaves', (
@@ -283,7 +322,10 @@ void main() {
 
       await _enter(tester, 'delete-password', 'nope');
       await _tap(tester, 'delete-confirm');
-      expect(find.text('Incorrect password. Please try again.'), findsOneWidget);
+      expect(
+        find.text('Incorrect password. Please try again.'),
+        findsOneWidget,
+      );
       expect(accounts.calls, isEmpty);
 
       await _enter(tester, 'delete-password', 'Correct-pass-1');

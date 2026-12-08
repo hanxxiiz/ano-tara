@@ -390,22 +390,25 @@ class _TripMapScreenState extends State<TripMapScreen>
                         ),
                       if (activity != null) Text(_timeLabel(activity)),
                       if (meeting != null)
-                        ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
-                            Icons.flag,
-                            color: AppColors.primaryOrange,
+                        Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.flag,
+                              color: AppColors.primaryOrange,
+                            ),
+                            title: Text(
+                              meeting['location_name'] as String? ??
+                                  'Meeting Point',
+                            ),
+                            subtitle: Text(meeting['address'] as String? ?? ''),
+                            onTap: () => setState(() {
+                              _focus = _coordinate(meeting);
+                              _selected = 'meeting';
+                            }),
                           ),
-                          title: Text(
-                            meeting['location_name'] as String? ??
-                                'Meeting Point',
-                          ),
-                          subtitle: Text(meeting['address'] as String? ?? ''),
-                          onTap: () => setState(() {
-                            _focus = _coordinate(meeting);
-                            _selected = 'meeting';
-                          }),
                         ),
                       if (live?.routingAllowed == true)
                         SizedBox(

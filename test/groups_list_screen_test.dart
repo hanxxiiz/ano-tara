@@ -197,7 +197,7 @@ void main() {
     expect(find.text('Group Activity'), findsOneWidget);
     expect(find.text('Your Role'), findsOneWidget);
 
-    // The cards behind the sheet also say "Organizer"; the sheet is on top.
+    // Choose the sheet's role option above the group cards behind it.
     await tapVisible(tester, find.text('Organizer').last);
     await tapVisible(tester, find.text('Group Name (A-Z)'));
     await tapVisible(tester, find.text('Apply Filters'));

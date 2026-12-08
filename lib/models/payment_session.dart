@@ -1,6 +1,6 @@
-/// The state of one QR Ph payment.
+/// The state of one subscription checkout.
 enum PaymentStatus {
-  /// QR shown, waiting for the user to pay.
+  /// Checkout is open, waiting for the user to pay.
   pending,
 
   /// Confirmed by the payment provider. The plan is now active.
@@ -9,8 +9,10 @@ enum PaymentStatus {
   /// Declined or cancelled. The plan did not change.
   failed,
 
-  /// The QR ran out of time before it was paid. The plan did not change.
-  expired;
+  /// The checkout expired before it was paid. The plan did not change.
+  expired,
+
+  cancelled;
 
   static PaymentStatus parse(Object? value) => PaymentStatus.values.firstWhere(
     (s) => s.name == value,
@@ -30,7 +32,8 @@ class PaymentSession {
     required this.amount,
     required this.status,
     required this.reference,
-    required this.qrPayload,
+    this.qrPayload = '',
+    this.checkoutUrl,
     required this.expiresAt,
     this.failureReason,
     this.planPeriodEnd,
@@ -43,7 +46,8 @@ class PaymentSession {
     amount: num.parse('${map['amount']}').toDouble(),
     status: PaymentStatus.parse(map['status']),
     reference: map['reference'] as String,
-    qrPayload: map['qr_payload'] as String,
+    qrPayload: map['qr_payload'] as String? ?? '',
+    checkoutUrl: map['checkout_url'] as String?,
     expiresAt: DateTime.parse(map['expires_at'] as String),
     failureReason: map['failure_reason'] as String?,
     planPeriodEnd: map['plan_period_end'] == null
@@ -58,6 +62,7 @@ class PaymentSession {
   final PaymentStatus status;
   final String reference;
   final String qrPayload;
+  final String? checkoutUrl;
   final DateTime expiresAt;
   final String? failureReason;
 
@@ -68,4 +73,11 @@ class PaymentSession {
   final bool isTest;
 
   bool get isPending => status == PaymentStatus.pending;
+
+  /// A verified capture can need reconciliation without replacing the active
+  /// subscription (for example a late duplicate or downgrade payment).
+  bool get requiresReview =>
+      status == PaymentStatus.paid &&
+      ((failureReason ?? '').startsWith('Late confirmation:') ||
+          (failureReason ?? '').startsWith('Verified capture:'));
 }

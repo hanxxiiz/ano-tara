@@ -9,17 +9,25 @@ import '../models/group_chat_models.dart';
 /// and marking messages read use database RPCs so the client cannot spoof a
 /// sender or update another user's notifications.
 class GroupChatRepository {
-  GroupChatRepository({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+  GroupChatRepository({SupabaseClient? client}) : _providedClient = client;
 
-  final SupabaseClient _client;
+  final SupabaseClient? _providedClient;
+  SupabaseClient get _client => _providedClient ?? Supabase.instance.client;
 
-  String? get currentUserId => _client.auth.currentUser?.id;
+  String? get currentUserId {
+    final client = _providedClient;
+    if (client != null) return client.auth.currentUser?.id;
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } on AssertionError {
+      return null;
+    }
+  }
 
   /// Returns every active, non-archived group the signed-in user can chat in,
   /// ordered by most recent activity.
   Future<List<GroupMessageThread>> fetchThreads() async {
-    if (_client.auth.currentUser == null) return const [];
+    if (currentUserId == null) return const [];
 
     final response = await _client.rpc('anotara_get_group_chat_threads');
     final rows = (response as List<dynamic>)
@@ -67,8 +75,7 @@ class GroupChatRepository {
     final currentUserId = _client.auth.currentUser?.id;
     if (currentUserId == null) return const [];
 
-    final selectedColumns =
-        'id,group_id,sender_id,message_text,created_at';
+    final selectedColumns = 'id,group_id,sender_id,message_text,created_at';
     final rows = await _client
         .from('group_messages')
         .select(selectedColumns)

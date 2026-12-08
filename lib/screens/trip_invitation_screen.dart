@@ -21,7 +21,7 @@ class TripInvitationScreen extends StatelessWidget {
   });
 
   final InvitationItem invitation;
-  final ValueChanged<InvitationStatus>? onRespond;
+  final Future<void> Function(InvitationStatus)? onRespond;
 
   static const Color darkNavy = Color(0xFF10052F);
   static const Color inkText = Color(0xFF0F0331);
@@ -40,8 +40,23 @@ class TripInvitationScreen extends StatelessWidget {
     }
   }
 
-  void _handleRespond(BuildContext context, InvitationStatus decision) {
-    onRespond?.call(decision);
+  Future<void> _handleRespond(
+    BuildContext context,
+    InvitationStatus decision,
+  ) async {
+    try {
+      await onRespond?.call(decision);
+    } catch (error) {
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'Could not update your response: $error',
+          type: AppToastType.error,
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
     Navigator.of(context).pushReplacement(
       SlidePageRoute(
         page: InvitationResultScreen(
@@ -135,7 +150,7 @@ class TripInvitationScreen extends StatelessWidget {
                             ),
                             TextSpan(
                               text:
-                                  ' (${invitation.displayHandle}) invited you to join ${invitation.title}! Get ready to explore, make memories, and enjoy the adventure together.',
+                                  ' (${invitation.displayHandle}) invited you to join ${invitation.title}! ${invitation.summary}',
                             ),
                           ],
                         ),
@@ -293,7 +308,7 @@ class TripInvitationScreen extends StatelessWidget {
                       variant: AppButtonVariant.primaryNavy,
                       customHeight: 48,
                       borderRadius: 14,
-                      onPressed: () =>
+                      onPressed: () async =>
                           _handleRespond(context, InvitationStatus.accepted),
                     ),
                     const SizedBox(height: 10),
@@ -302,7 +317,7 @@ class TripInvitationScreen extends StatelessWidget {
                       variant: AppButtonVariant.secondary,
                       customHeight: 48,
                       borderRadius: 14,
-                      onPressed: () =>
+                      onPressed: () async =>
                           _handleRespond(context, InvitationStatus.declined),
                     ),
                   ] else if (invitation.status ==

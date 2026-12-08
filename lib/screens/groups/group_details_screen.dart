@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_routes.dart';
 import '../../components/molecules/app_empty_state.dart';
 import '../../components/molecules/app_segmented_tabs.dart';
 import '../../components/organisms/app_bottom_navigation.dart';
 import '../../components/atoms/app_button.dart';
-import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_filter_button.dart';
-import '../../components/atoms/app_tap_bounce.dart';
 import '../../components/organisms/app_main_top_bar.dart';
 import '../../components/organisms/availability_calendar.dart';
 import '../../components/organisms/group_header_organism.dart';
@@ -24,6 +23,10 @@ import '../../features/profile/presentation/screens/member_profile_screen.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../features/trips/presentation/screens/edit_trip_screen.dart';
+import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
+import 'availability_repository.dart';
 import '../../models/group_models.dart';
 import 'edit_group_screen.dart';
 import 'group_sheets.dart';
@@ -39,11 +42,14 @@ class GroupDetailsScreen extends StatefulWidget {
   /// Trip shown in the header, e.g. the trip tapped on Home.
   final String? focusedTripId;
 
+  final GroupRepository? repository;
+
   const GroupDetailsScreen({
     super.key,
     required this.group,
     this.initialTab = GroupTab.trips,
     this.focusedTripId,
+    this.repository,
   });
 
   @override
@@ -54,6 +60,87 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   late GroupDetails _group = widget.group;
   late GroupTab _tab = widget.initialTab;
   late String? _focusedTripId = widget.focusedTripId;
+  late final GroupRepository _repo = widget.repository ?? GroupRepository();
+  late final AvailabilityRepository _availabilityRepo =
+      AvailabilityRepository();
+
+  RealtimeChannel? _availabilityChannel;
+  bool _availabilityLoading = false;
+
+  /// Re-reads name, description and members from the database.
+  Future<void> _reloadGroup() async {
+    try {
+      final bundle = await _repo.loadGroup(_group.id);
+      if (!mounted) return;
+      final fresh = groupDetailsFrom(bundle);
+      setState(() {
+        _group = _group.copyWith(
+          name: fresh.name,
+          description: fresh.description,
+          members: fresh.members,
+          avatarUrl: fresh.avatarUrl,
+        );
+      });
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
+
+  void _subscribeToAvailability() {
+    _availabilityChannel?.unsubscribe();
+
+    _availabilityChannel = Supabase.instance.client
+        .channel('availability:${_group.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'member_availability',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'group_id',
+            value: _group.id,
+          ),
+          callback: (_) {
+            // Reload the current month snapshot. This also handles DELETE events.
+            _reloadAvailabilityMonth();
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _reloadAvailabilityMonth() async {
+    setState(() => _availabilityLoading = true);
+
+    try {
+      final rows = await _availabilityRepo.loadMonth(
+        _group.id,
+        _availabilityMonth,
+      );
+
+      final availability = <String, Set<DateTime>>{};
+
+      for (final row in rows) {
+        // The existing GroupDetails model represents only available dates.
+        if (row['status'] != 'available') continue;
+
+        final userId = row['user_id'] as String;
+        final parsed = DateTime.parse(row['available_on'] as String);
+        final day = DateTime(parsed.year, parsed.month, parsed.day);
+
+        availability.putIfAbsent(userId, () => <DateTime>{}).add(day);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _group = _group.copyWith(availability: availability);
+        _availabilityLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _availabilityLoading = false);
+      _showMessage('Could not load availability: $error');
+    }
+  }
 
   /// Trip shown in the header, chosen on Home or by tapping a trip card.
   GroupTrip? get _focusedTrip {
@@ -90,6 +177,13 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _reloadAvailabilityMonth();
+    _subscribeToAvailability();
+  }
+
+  @override
   void dispose() {
     _memberSearchController.dispose();
     super.dispose();
@@ -120,8 +214,19 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       selected: _group.myAvailability,
     );
     if (!mounted || dates == null) return;
-    setState(() => _group = _group.withMyAvailability(dates));
-    _showMessage('Your availability was updated');
+    try {
+      await _availabilityRepo.saveAvailableDates(
+        _group.id,
+        _availabilityMonth,
+        dates,
+      );
+      await _reloadAvailabilityMonth();
+      if (mounted) _showMessage('Your availability was updated');
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Could not save availability: $error');
+      }
+    }
   }
 
   Future<void> _confirmRemoveMember(GroupMember member) async {
@@ -131,15 +236,15 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       memberName: member.name,
     );
     if (!mounted || !confirmed) return;
-    setState(() {
-      _group = _group.copyWith(
-        members: [
-          for (final m in _group.members)
-            if (m.id != member.id) m,
-        ],
-      );
-    });
-    _showMessage('${member.name} was removed from the group');
+    try {
+      await _repo.removeMember(_group.id, member.id);
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+      return;
+    }
+    if (!mounted) return;
+    await _reloadGroup();
+    if (mounted) _showMessage('${member.name} was removed from the group');
   }
 
   Future<void> _openGroupActions() async {
@@ -150,29 +255,46 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     switch (action) {
       case GroupAction.editGroup:
         final updated = await Navigator.of(context).push<GroupDetails>(
-          SmoothPageRoute(page: EditGroupScreen(group: _group)),
+          SmoothPageRoute(
+            page: EditGroupScreen(group: _group, repository: _repo),
+          ),
         );
         if (!mounted || updated == null) return;
         setState(() => _group = updated);
+        await _reloadGroup();
         _showMessage('Group details updated');
       case GroupAction.inviteMembers:
         final people = await showInviteMembersSheet(
           context,
           excludeIds: {for (final m in _group.members) m.id},
+          groupId: _group.id,
+          repository: _repo,
         );
         if (!mounted || people == null || people.isEmpty) return;
-        setState(() => _group = _group.withInvited(people));
+        final sent = <UserProfile>[];
+        final failed = <String>[];
+        for (final person in people) {
+          try {
+            await _repo.sendInvitation(_group.id, person.id);
+            sent.add(person);
+          } on GroupException {
+            failed.add(person.name);
+          }
+        }
+        if (!mounted) return;
+        if (sent.isNotEmpty) setState(() => _group = _group.withInvited(sent));
         _showMessage(
-          people.length == 1
-              ? 'Invitation sent to ${people.single.name}'
-              : 'Invitations sent to ${people.length} people',
+          failed.isNotEmpty
+              ? 'Couldn\'t invite: ${failed.join(', ')}'
+              : sent.length == 1
+              ? 'Invitation sent to ${sent.single.name}'
+              : 'Invitations sent to ${sent.length} people',
         );
       case GroupAction.inviteCode:
         await showShareGroupCodeSheet(
           context,
-          code: _group.inviteCode,
-          onCodeChanged: (code) =>
-              setState(() => _group = _group.copyWith(inviteCode: code)),
+          groupId: _group.id,
+          repository: _repo,
         );
       case GroupAction.deleteGroup:
         final confirmed = await showDeleteGroupSheet(
@@ -180,8 +302,14 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           groupName: _group.name,
         );
         if (!mounted || !confirmed) return;
-        _showMessage('"${_group.name}" was deleted');
-        Navigator.of(context).pop();
+        try {
+          await _repo.deleteGroup(_group.id);
+        } on GroupException catch (e) {
+          if (mounted) _showMessage(e.message);
+          return;
+        }
+        if (!mounted) return;
+        Navigator.of(context).pop(); // the list reloads when it regains focus
     }
   }
 
@@ -201,7 +329,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   /// 08.01 Create Trip → ready screen; shows the new trip afterwards.
   Future<void> _planTrip() async {
     final result = await Navigator.of(context).push<CreateTripResult>(
-      SmoothPageRoute(page: CreateTripScreen(group: _group)),
+      SlideUpPageRoute(page: CreateTripScreen(group: _group)),
     );
     if (result == null || !mounted) return;
     setState(() {
@@ -239,8 +367,14 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 13, 16, 24),
           children: [
             GroupHeaderOrganism(
-              // The selected trip takes over the header; otherwise the group.
+              // Keep the owning group visible when the selected trip is the title.
               groupName: _focusedTrip?.title ?? _group.name,
+              groupPillName: _focusedTrip == null ? null : _group.name,
+              description: _focusedTrip?.description ?? _group.description,
+              aboutLabel: _focusedTrip == null
+                  ? 'ABOUT THIS GROUP'
+                  : 'ABOUT THIS TRIP',
+              avatarUrl: _group.avatarUrl,
               isOrganizer: _group.isOrganizer,
               memberNames: _focusedTrip?.memberNames ?? _group.memberNames,
               onPlanTripTap: _planTrip,
@@ -312,7 +446,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         ),
       ),
       bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
+        currentIndex: 3,
         onCreateTrip: _planTrip,
       ),
     );
@@ -383,41 +517,51 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           children: [
             AvailabilityMonthNav(
               month: _availabilityMonth,
-              onPrevious: () => setState(
-                () => _availabilityMonth = DateTime(
-                  _availabilityMonth.year,
-                  _availabilityMonth.month - 1,
-                ),
-              ),
-              onNext: () => setState(
-                () => _availabilityMonth = DateTime(
-                  _availabilityMonth.year,
-                  _availabilityMonth.month + 1,
-                ),
-              ),
+              onPrevious: () {
+                setState(() {
+                  _availabilityMonth = DateTime(
+                    _availabilityMonth.year,
+                    _availabilityMonth.month - 1,
+                  );
+                });
+                _reloadAvailabilityMonth();
+              },
+              onNext: () {
+                setState(() {
+                  _availabilityMonth = DateTime(
+                    _availabilityMonth.year,
+                    _availabilityMonth.month + 1,
+                  );
+                });
+                _reloadAvailabilityMonth();
+              },
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: ids == null || selected.isEmpty
-                    ? AppFilterButton(
-                        label: ids == null ? 'All members' : 'No members',
-                        hasActiveFilters: ids != null,
-                        semanticLabel: ids == null
-                            ? 'Filter availability, showing all members'
-                            : 'Filter availability, showing no members',
-                        onTap: _openAvailabilityFilter,
-                      )
-                    : _SelectedMembersFilterButton(
-                        names: [for (final m in selected) m.name],
-                        onTap: _openAvailabilityFilter,
-                      ),
+                child: AppFilterButton(
+                  label: ids == null
+                      ? 'All members'
+                      : selected.isEmpty
+                      ? 'No members'
+                      : '${selected.length} members',
+                  hasActiveFilters: ids != null,
+                  semanticLabel: ids == null
+                      ? 'Filter availability, showing all members'
+                      : 'Filter availability, showing ${selected.length} members',
+                  onTap: _openAvailabilityFilter,
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 10),
+        if (_availabilityLoading)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          ),
         AvailabilityCalendar(
           month: _availabilityMonth,
           dayStyle: (day) => AvailabilityDayStyle.heat(countOn(day), total),
@@ -477,8 +621,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child: _FilterChipButton(
-            isActive: !_tripFilter.isDefault,
+          child: AppFilterButton(
+            hasActiveFilters: !_tripFilter.isDefault,
             onTap: _openTripFilter,
             semanticLabel: 'Filter trips',
           ),
@@ -498,6 +642,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
               padding: const EdgeInsets.only(bottom: 14),
               child: GroupTripCard(
                 trip: trip,
+                groupName: _group.name,
                 onTap: () => setState(() => _focusedTripId = trip.id),
                 onArrowTap: _group.isOrganizer ? _openGroupActions : null,
               ),
@@ -525,163 +670,4 @@ class _EmptyState extends StatelessWidget {
     message: message,
     padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
   );
-}
-
-class _FilterChipButton extends StatelessWidget {
-  final bool isActive;
-  final String semanticLabel;
-  final VoidCallback onTap;
-
-  const _FilterChipButton({
-    required this.isActive,
-    required this.onTap,
-    this.semanticLabel = 'Filter trips',
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: isActive ? '$semanticLabel, filters applied' : semanticLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 102, minHeight: 28),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppColors.secondaryLight,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: AppColors.secondaryDark, width: 2),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  kFilterIcon,
-                  size: 15,
-                  color: AppColors.secondaryDark,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Filter',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                if (isActive) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryOrange,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Availability filter when only some members are picked: the filter icon
-/// followed by the picked members' initials, overlapping.
-class _SelectedMembersFilterButton extends StatelessWidget {
-  const _SelectedMembersFilterButton({
-    required this.names,
-    required this.onTap,
-  });
-
-  final List<String> names;
-  final VoidCallback onTap;
-
-  static const int _maxVisible = 4;
-  static const double _tokenSize = 26;
-
-  @override
-  Widget build(BuildContext context) {
-    final visible = names.take(_maxVisible).toList();
-    final extra = names.length - visible.length;
-    const step = _tokenSize * 0.78;
-
-    return AppTapBounce(
-      onTap: onTap,
-      semanticLabel:
-          'Filter availability, showing ${names.length} members: '
-          '${names.join(', ')}',
-      builder: (context, pressed) => Container(
-        padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFFE9E7E7),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.secondaryDark, width: 1.5),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(kFilterIcon, size: 18, color: AppColors.secondaryDark),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: _tokenSize + (visible.length - 1) * step,
-              height: _tokenSize,
-              child: Stack(
-                children: [
-                  for (int i = 0; i < visible.length; i++)
-                    Positioned(
-                      left: i * step,
-                      child: Container(
-                        width: _tokenSize,
-                        height: _tokenSize,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppColors.semanticYellow,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.secondaryDark,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Text(
-                          AppInitialsTokenRow.initialsOf(visible[i]),
-                          style: const TextStyle(
-                            fontFamily: 'Urbanist',
-                            color: AppColors.secondaryDark,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            height: 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (extra > 0) ...[
-              const SizedBox(width: 4),
-              Text(
-                '+$extra',
-                style: const TextStyle(
-                  fontFamily: 'Urbanist',
-                  color: AppColors.secondaryDark,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-            const SizedBox(width: 2),
-          ],
-        ),
-      ),
-    );
-  }
 }

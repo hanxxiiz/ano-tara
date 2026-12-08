@@ -17,6 +17,10 @@ import '../../core/theme/slide_page_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
 import '../../models/group_models.dart';
+import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
+import '../../screens/notifications_screen.dart';
 import 'create_group_screen.dart';
 import 'group_details_screen.dart';
 import 'group_sheets.dart';
@@ -28,35 +32,85 @@ class GroupsListScreen extends StatefulWidget {
     this.selectGroupForTrip = false,
     this.initialGroups,
     this.initialDetails = const {},
+    this.repository,
   });
 
   final bool selectGroupForTrip;
   final List<GroupSummary>? initialGroups;
   final Map<String, GroupDetails> initialDetails;
+  final GroupRepository? repository;
 
   @override
   State<GroupsListScreen> createState() => _GroupsListScreenState();
 }
 
 class _GroupsListScreenState extends State<GroupsListScreen> {
-  late final List<GroupSummary> _groups =
-      widget.initialGroups?.toList() ?? GroupSummary.sampleList();
+  late final GroupRepository _repo = widget.repository ?? GroupRepository();
+  List<GroupSummary> _groups = [];
+  bool _loading = true;
+  String? _error;
 
-  /// Groups created or joined in this session, so their details survive
-  /// reopening.
+  /// Details passed in by tests or by the "pick a group for a trip" screen.
   late final Map<String, GroupDetails> _created = {...widget.initialDetails};
   GroupFilter _filter = const GroupFilter();
   String _query = '';
 
-  /// True while a pull-to-refresh is running.
-  bool _refreshing = false;
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialGroups;
+    if (initial != null) {
+      _groups = initial.toList();
+      _loading = false;
+    } else {
+      _load();
+    }
+    GroupRepository.changes.addListener(_onGroupsChanged);
+  }
 
-  /// Groups are still local sample data, so a refresh only redraws the list.
-  /// Swap the delay for the Supabase fetch once groups are backed by it.
-  Future<void> _refresh() async {
-    setState(() => _refreshing = true);
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (mounted) setState(() => _refreshing = false);
+  @override
+  void dispose() {
+    GroupRepository.changes.removeListener(_onGroupsChanged);
+    super.dispose();
+  }
+
+  void _onGroupsChanged() {
+    if (mounted) _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.initialGroups != null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await _repo.myGroupsDetailed();
+      if (!mounted) return;
+      setState(() {
+        _groups = [for (final row in rows) groupSummaryFromRow(row)];
+        _loading = false;
+      });
+    } catch (e) {
+      // Any failure (including a mapping error) must end the spinner.
+      debugPrint('Loading groups failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _error = e is GroupException
+            ? e.message
+            : 'Couldn\'t load your groups.';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<GroupDetails> _detailsFor(GroupSummary group) async {
+    final cached = _created[group.id];
+    if (cached != null) return cached;
+    if (widget.initialGroups != null) {
+      return GroupDetails.sample(group.name, role: group.role);
+    }
+    return groupDetailsFrom(await _repo.loadGroup(group.id));
   }
 
   void _showMessage(String message) {
@@ -69,25 +123,58 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     setState(() => _filter = filter);
   }
 
-  void _openGroup(GroupSummary group) {
-    final details =
-        _created[group.id] ?? GroupDetails.sample(group.name, role: group.role);
+  Future<void> _openGroup(GroupSummary group) async {
+    final GroupDetails details;
+    try {
+      details = await _detailsFor(group);
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+      return;
+    }
+    if (!mounted) return;
     if (widget.selectGroupForTrip) {
       _planTrip(details);
       return;
     }
-    Navigator.of(
+    await Navigator.of(
       context,
     ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    if (mounted) _load(); // picks up edits, removals, deletion
   }
+
+  Future<void> _openGroupById(String groupId) async {
+    final GroupDetails details;
+    try {
+      details = groupDetailsFrom(await _repo.loadGroup(groupId));
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(
+      context,
+    ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    if (mounted) _load();
+  }
+
+  // void _pickTripGroup() {
+  //   Navigator.of(context).push(
+  //     SmoothPageRoute(
+  //       page: GroupsListScreen(
+  //         selectGroupForTrip: true,
+  //         initialGroups: _groups,
+  //         initialDetails: _created,
+  //       ),
+  //     ),
+  //   );
+  // }
 
   void _pickTripGroup() {
     Navigator.of(context).push(
       SmoothPageRoute(
         page: GroupsListScreen(
           selectGroupForTrip: true,
-          initialGroups: _groups,
-          initialDetails: _created,
+          repository: widget.repository,
         ),
       ),
     );
@@ -122,53 +209,56 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   }
 
   Future<void> _createGroup() async {
-    final group = await Navigator.of(
-      context,
-    ).push<GroupDetails>(SlideUpPageRoute(page: const CreateGroupScreen()));
-    if (!mounted || group == null) return;
-    final summary = GroupSummary.fromDetails(group);
-    setState(() {
-      _created[group.id] = group;
-      _groups.add(summary);
-    });
-    _openGroup(summary);
+    final groupId = await Navigator.of(context).push<String>(
+      SlideUpPageRoute(page: CreateGroupScreen(repository: _repo)),
+    );
+    if (!mounted || groupId == null) return;
+    await _openGroupById(groupId);
   }
 
   /// Enter code → success or invalid. Try Again on an invalid code reopens
-  /// the code sheet; the joined group is added to the list.
+  /// the code sheet; the joined group appears in the list.
   Future<void> _joinWithCode() async {
     while (true) {
       final code = await showJoinGroupSheet(context);
       if (!mounted || code == null) return;
 
-      final match = GroupDetails.findByInviteCode(code);
-      if (match == null) {
-        final tryAgain = await showInvalidCodeSheet(context);
+      final RedeemResult result;
+      try {
+        result = await _repo.redeemCode(code);
+      } on GroupException catch (e) {
+        if (mounted) _showMessage(e.message);
+        return;
+      }
+      if (!mounted) return;
+
+      if (!result.success) {
+        final tryAgain = await showInvalidCodeSheet(
+          context,
+          message: result.message,
+        );
         if (!mounted || !tryAgain) return;
         continue;
       }
 
-      final group = match.group;
-      var summary = _groups.where((g) => g.id == group.id).firstOrNull;
-      if (summary == null) {
-        summary = GroupSummary.fromDetails(
-          group,
-          organizerName: match.organizerName,
-        );
-        setState(() {
-          _created[group.id] = group;
-          _groups.add(summary!);
-        });
-      }
-
       final viewGroup = await showJoinSuccessSheet(
         context,
-        groupName: group.name,
+        groupName: result.groupName ?? 'the group',
       );
       if (!mounted || !viewGroup) return;
-      _openGroup(summary);
+      final joinedId = result.groupId;
+      if (joinedId != null) _openGroupById(joinedId);
       return;
     }
+  }
+
+  Future<void> _openInvitations() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const NotificationsScreen(initialTabIndex: 1),
+      ),
+    );
+    if (mounted) _load();
   }
 
   @override
@@ -200,8 +290,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
                   Navigator.of(context).pushNamed(AppRoutes.notifications),
             ),
       body: RefreshIndicator(
-        onRefresh: _refresh,
-        color: AppColors.primaryNavy,
+        onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
@@ -246,26 +335,52 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
                 ],
               ),
             const SizedBox(height: 22),
-            if (_refreshing)
-              AppSkeleton(
-                label: 'Loading groups',
-                child: Column(
-                  spacing: 16,
-                  children: List.generate(
-                    3,
-                    (_) => const AppSkeletonListCard(),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: AppSkeleton(
+                  label: 'Loading groups',
+                  child: Column(
+                    spacing: 16,
+                    children: [
+                      AppSkeletonListCard(),
+                      AppSkeletonListCard(),
+                      AppSkeletonListCard(),
+                    ],
                   ),
+                ),
+              )
+            else if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Column(
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.carla,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AppButton(
+                      text: 'Try Again',
+                      variant: AppButtonVariant.secondary,
+                      borderRadius: 16,
+                      customHeight: 46,
+                      isFullWidth: false,
+                      onPressed: _load,
+                    ),
+                  ],
                 ),
               )
             else if (groups.isEmpty)
               AppEmptyState(
-                icon: Iconsax.people5,
-                title: _groups.isEmpty
-                    ? 'Travel is better together'
-                    : 'No crews match that',
+                icon: Iconsax.people,
+                title: _groups.isEmpty ? 'No groups yet' : 'No groups found',
                 message: _groups.isEmpty
-                    ? 'You are not in any groups yet.'
-                    : 'No groups match your search or filters.',
+                    ? 'Create a group or join one with a code.'
+                    : 'Try a different search or filter.',
               )
             else
               for (final group in groups)
@@ -279,6 +394,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
           ],
         ),
       ),
+
       floatingActionButton: widget.selectGroupForTrip
           ? null
           : Semantics(
@@ -286,9 +402,9 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
               container: true,
               label: 'Group invitations',
               excludeSemantics: true,
-              onTap: () => _showMessage('Group invitations are coming soon'),
+              onTap: () => _openInvitations(),
               child: GestureDetector(
-                onTap: () => _showMessage('Group invitations are coming soon'),
+                onTap: () => _openInvitations(),
                 child: Container(
                   width: 58,
                   height: 58,

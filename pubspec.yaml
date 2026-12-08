@@ -16,6 +16,10 @@ dependencies:
   iconsax: ^0.0.8
   google_fonts: ^6.2.1
   flutter_svg: ^2.2.0
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
+  image_picker: ^1.2.4
+  uuid: ^4.6.0
   http: ^1.6.0
   maplibre_gl: 0.27.1
   geolocator: ^14.1.2
@@ -23,7 +27,7 @@ dependencies:
   qr_flutter: ^4.1.0
   image_picker: ^1.2.4
   url_launcher: ^6.3.3
-  shared_preferences: ^2.5.6
+  app_links: ^7.0.0
 
 dev_dependencies:
   flutter_test:
@@ -34,6 +38,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/banner.png
+    - assets/cover.png
     - assets/icons/
     - assets/config/
 
