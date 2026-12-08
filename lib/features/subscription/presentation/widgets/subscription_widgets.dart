@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
+import '../../../../components/atoms/app_icon.dart';
+import '../../../../components/atoms/iconsax_solid_paths.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../models/subscription_plan.dart';
@@ -31,8 +33,8 @@ class SubscriptionSectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Text(
-      text.toUpperCase(),
-      style: AppTypography.badge.copyWith(color: _ink, letterSpacing: 0.4),
+      text,
+      style: AppTypography.titleMedium.copyWith(color: _ink, fontWeight: FontWeight.w800),
     ),
   );
 }
@@ -44,18 +46,31 @@ class SubscriptionHeading extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.foregroundColor,
+    this.secondaryColor,
   });
 
   final String title;
   final String subtitle;
+  final Color? foregroundColor;
+  final Color? secondaryColor;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: AppTypography.h4.copyWith(fontWeight: FontWeight.w700)),
+      Text(
+        title,
+        style: AppTypography.h4.copyWith(
+          fontWeight: FontWeight.w700,
+          color: foregroundColor,
+        ),
+      ),
       const SizedBox(height: 4),
-      Text(subtitle, style: AppTypography.bodySmall.copyWith(color: _ink)),
+      Text(
+        subtitle,
+        style: AppTypography.bodySmall.copyWith(color: secondaryColor ?? _ink),
+      ),
     ],
   );
 }
@@ -193,7 +208,6 @@ class UsageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
-    decoration: _cardDecoration(AppColors.white),
     child: Row(
       children: [
         Container(
@@ -204,21 +218,42 @@ class UsageTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           alignment: Alignment.center,
-          child: Icon(icon, size: 22, color: iconColor),
+          child: Center(
+            child: icon == Iconsax.routing5
+                ? SizedBox(width: 22, height: 22, child: CustomPaint(painter: _CenteredTripIcon(iconColor)))
+                : AppIcon(icon, size: 22, color: iconColor),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: AppTypography.titleMedium.copyWith(color: _ink),
-              ),
+              Row(children: [
+                Flexible(child: Text(title, style: AppTypography.titleMedium.copyWith(color: _ink, fontWeight: FontWeight.w800))),
+                if (quota.isAtLimit) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: const Color(0xFFFFD2C8), border: Border.all(color: _ink), borderRadius: BorderRadius.circular(5)),
+                    child: Text('FULL', style: AppTypography.caption.copyWith(color: _ink, fontSize: 9, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ]),
               const SizedBox(height: 2),
               Text(
                 subtitle,
                 style: AppTypography.caption.copyWith(color: AppColors.carla),
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: quota.fraction,
+                  minHeight: 5,
+                  backgroundColor: const Color(0xFFDDE1EA),
+                  valueColor: AlwaysStoppedAnimation<Color>(quota.isAtLimit ? AppColors.primaryOrange : AppColors.primaryNavy),
+                ),
               ),
             ],
           ),
@@ -236,56 +271,101 @@ class UsageTile extends StatelessWidget {
   );
 }
 
-/// Yellow "ACCESS UNTIL" card shown for paid plans.
+class _CenteredTripIcon extends CustomPainter {
+  const _CenteredTripIcon(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = buildIconsaxSolidPath(Iconsax.routing5.codePoint, size);
+    if (path == null) return;
+    final bounds = path.getBounds();
+    canvas.translate(size.width / 2 - bounds.center.dx, size.height / 2 - bounds.center.dy);
+    canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.fill..isAntiAlias = true);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CenteredTripIcon oldDelegate) => oldDelegate.color != color;
+}
+
+/// Expiration date and remaining time for a paid plan.
 class AccessUntilCard extends StatelessWidget {
-  const AccessUntilCard({
-    super.key,
-    required this.planName,
-    required this.until,
-  });
+  const AccessUntilCard({super.key, required this.planName, required this.until, this.start});
 
   final String planName;
   final DateTime until;
+  final DateTime? start;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-    decoration: _cardDecoration(AppColors.creamYellow),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget build(BuildContext context) {
+    final end = until.toLocal();
+    final remaining = end.difference(DateTime.now());
+    final days = remaining.isNegative ? 0 : (remaining.inSeconds / 86400).ceil();
+    final total = start == null ? 0 : until.difference(start!).inSeconds;
+    // Older subscriptions may not have a start date; estimate a 30-day term.
+    final termSeconds = total > 0 ? total : const Duration(days: 30).inSeconds;
+    final progress = (remaining.inSeconds / termSeconds).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(AppColors.white, radius: 15),
+      child: Row(children: [
+        Stack(
+          clipBehavior: Clip.none,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ACCESS UNTIL',
-                    style: AppTypography.caption.copyWith(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: _ink,
-                    ),
-                  ),
-                  Text(
-                    formatLongDate(until),
-                    style: AppTypography.h3.copyWith(color: _ink),
-                  ),
-                ],
-              ),
+        Container(
+          width: 86,
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            border: Border.all(color: _ink),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 4))],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              color: AppColors.primaryOrange,
+              child: Text(_months[end.month - 1].substring(0, 3).toUpperCase(), textAlign: TextAlign.center,
+                style: AppTypography.caption.copyWith(color: AppColors.white, fontWeight: FontWeight.w800)),
             ),
-            const Icon(Iconsax.calendar5, size: 26, color: _ink),
+            Text('${end.day}', style: AppTypography.h1.copyWith(fontSize: 40, color: _ink, fontWeight: FontWeight.w900)),
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${end.year}',
+              style: AppTypography.caption.copyWith(color: _ink, fontWeight: FontWeight.w700))),
+          ]),
+        ),
+        for (final left in [20.0, 60.0])
+          Positioned(
+            top: -6,
+            left: left,
+            child: Container(
+              width: 7,
+              height: 18,
+              decoration: BoxDecoration(color: _ink, borderRadius: BorderRadius.circular(4)),
+            ),
+          ),
           ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Your $planName benefits remain active through this date.',
-          style: AppTypography.caption.copyWith(color: _ink),
-        ),
-      ],
-    ),
-  );
+        const SizedBox(width: 18),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$planName access'.toUpperCase(), style: AppTypography.caption.copyWith(color: _ink, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
+          const SizedBox(height: 4),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 6, children: [
+            Text('$days', style: AppTypography.h1.copyWith(fontSize: 40, height: 1, color: _ink, fontWeight: FontWeight.w900)),
+            Padding(padding: const EdgeInsets.only(bottom: 3), child: Text(days == 1 ? 'day left' : 'days left', style: AppTypography.titleMedium.copyWith(color: _ink, fontWeight: FontWeight.w800))),
+          ]),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(border: Border.all(color: _ink), borderRadius: BorderRadius.circular(8)),
+            child: ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
+              value: progress, minHeight: 8, backgroundColor: AppColors.borderLight,
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.semanticYellow),
+            )),
+          ),
+        ])),
+      ]),
+    );
+  }
 }
 
 /// Orange "Ready for more adventures?" card with the upgrade button.
@@ -295,44 +375,82 @@ class UpgradeCard extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
-    decoration: _cardDecoration(AppColors.primaryOrange, radius: 15),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Ready for more adventures?',
-                style: AppTypography.titleLarge.copyWith(
-                  color: AppColors.white,
-                ),
+  Widget build(BuildContext context) {
+    Widget illustrationCard(Color color, double angle, double left, double top) =>
+        Positioned(
+          left: left,
+          top: top,
+          child: Transform.rotate(
+            angle: angle,
+            child: Container(
+              width: 64,
+              height: 84,
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: _ink, width: 1.5),
+                boxShadow: const [BoxShadow(color: _ink, offset: Offset(0, 3))],
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Explore plans with more trips, bigger groups, and extra AI features.',
-                style: AppTypography.caption.copyWith(color: AppColors.white),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    Container(
+                      width: i == 0 ? 29 : 42,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: AppColors.white.withValues(alpha: i == 0 ? 1 : 0.55),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                  ],
+                ],
               ),
-              const SizedBox(height: 12),
-              AppButton(
-                key: const ValueKey('view-upgrade-plans'),
-                text: 'View and Upgrade Plans',
-                size: AppButtonSize.small,
-                customHeight: 36,
-                borderRadius: 10,
-                isFullWidth: false,
-                onPressed: onPressed,
-              ),
-            ],
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        const Icon(Iconsax.discover_1, size: 64, color: _ink),
-      ],
-    ),
-  );
+        );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(AppColors.white, radius: 15),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Explore our plans', style: AppTypography.h3.copyWith(color: _ink, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text('Find the plan that fits your trips.', style: AppTypography.bodySmall.copyWith(color: _ink)),
+                const SizedBox(height: 12),
+                AppButton(
+                  key: const ValueKey('view-upgrade-plans'),
+                  text: 'View plans',
+                  size: AppButtonSize.small,
+                  customHeight: 36,
+                  borderRadius: 16,
+                  isFullWidth: false,
+                  onPressed: onPressed,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 124,
+            height: 108,
+            child: Stack(children: [
+              illustrationCard(AppColors.primaryNavy, -0.27, 6, 15),
+              illustrationCard(AppColors.semanticYellow, -0.06, 30, 3),
+              illustrationCard(AppColors.primaryOrange, 0.18, 54, 11),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Light-blue note box, e.g. "PAYMENT REMINDER".
@@ -354,32 +472,19 @@ class SubscriptionInfoNote extends StatelessWidget {
     decoration: BoxDecoration(
       color: AppColors.primaryNavyLight,
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: AppColors.primaryNavy),
     ),
-    child: Row(
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.primaryNavy),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title.toUpperCase(),
-                style: AppTypography.caption.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primaryNavy,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                message,
-                style: AppTypography.caption.copyWith(color: _ink),
-              ),
-            ],
+        Text(
+          title,
+          style: AppTypography.caption.copyWith(
+            color: AppColors.primaryNavy,
+            fontWeight: FontWeight.w800,
           ),
         ),
+        const SizedBox(height: 3),
+        Text(message, style: AppTypography.bodySmall.copyWith(color: _ink)),
       ],
     ),
   );
@@ -420,7 +525,11 @@ class PaymentSummaryCard extends StatelessWidget {
         ],
       ),
     );
-    const divider = Divider(height: 1, thickness: 1, color: AppColors.borderLight);
+    const divider = Divider(
+      height: 1,
+      thickness: 1,
+      color: AppColors.borderLight,
+    );
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -439,9 +548,20 @@ class PaymentSummaryCard extends StatelessWidget {
 }
 
 const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June', 'July',
-  'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /// "January 1, 2027"
-String formatLongDate(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
+String formatLongDate(DateTime d) =>
+    '${_months[d.month - 1]} ${d.day}, ${d.year}';

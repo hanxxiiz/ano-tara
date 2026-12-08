@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../atoms/app_avatar.dart';
 
 /// Compact group entry with the same press feedback as AppButton.
 class GroupTile extends StatefulWidget {
-  const GroupTile({super.key, required this.name, this.onTap});
+  const GroupTile({super.key, required this.name, this.onTap, this.avatarUrl});
   final String name;
   final VoidCallback? onTap;
+  final String? avatarUrl;
 
   @override
   State<GroupTile> createState() => _GroupTileState();
@@ -68,24 +70,17 @@ class _GroupTileState extends State<GroupTile> {
                       color: AppColors.secondaryDark,
                       width: 2,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.secondaryDark,
-                        offset: Offset(0, _isPressed ? 2 : 4),
-                        blurRadius: 0,
-                      ),
-                    ],
                   ),
-                  // No group photo yet: show the group's initial.
-                  child: Center(
-                    child: Text(
-                      _initial,
-                      style: const TextStyle(
-                        fontFamily: 'Urbanist',
-                        color: Color(0xFFF4773D),
-                        fontSize: 40,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
+                  child: AppGroupPhoto(
+                    url: widget.avatarUrl,
+                    borderRadius: BorderRadius.circular(14),
+                    fallback: Center(
+                      child: Text(
+                        _initial,
+                        style: AppTypography.h2.copyWith(
+                          color: const Color(0xFFF4773D),
+                          fontSize: 40,
+                        ),
                       ),
                     ),
                   ),
@@ -100,7 +95,7 @@ class _GroupTileState extends State<GroupTile> {
                   fontWeight: FontWeight.w700,
                 ),
                 textAlign: TextAlign.center,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ],

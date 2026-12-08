@@ -1,23 +1,29 @@
 import '../domain/trip_view_models.dart' as history;
-import 'trip_repository.dart';
 import 'trip_expense_preview.dart';
+import 'trip_mappers.dart';
+import 'trip_repository.dart';
 
 history.TripDetailData tripDetailData(TripModel trip) {
   final members = [
-    for (final (index, member) in trip.members.indexed)
+    for (final member in trip.members)
       history.TripMemberResponse(
-        id: '${trip.id}:$index',
+        id: member.userId,
         fullName: member.name,
-        username: '',
-        status: member.role.trim().toLowerCase() == 'organizer'
-            ? history.TripMemberRsvp.going
-            : history.TripMemberRsvp.pending,
+        username: member.username.isEmpty ? '' : '@${member.username}',
+        status: switch (member.response) {
+          'going' => history.TripMemberRsvp.going,
+          'not_going' => history.TripMemberRsvp.notGoing,
+          _ => history.TripMemberRsvp.pending,
+        },
       ),
   ];
-  final goingCount = members
-      .where((member) => member.status == history.TripMemberRsvp.going)
-      .length;
-  final dates = [for (final day in trip.days) day.dateLabel];
+  int count(history.TripMemberRsvp status) =>
+      members.where((member) => member.status == status).length;
+  final going = count(history.TripMemberRsvp.going);
+  final notGoing = count(history.TripMemberRsvp.notGoing);
+  final dates = daysBetween(trip.startsAt, trip.endsAt);
+  final cancelledAt = trip.cancelledAt;
+
   return history.TripDetailData(
     id: trip.id,
     title: trip.name,
@@ -35,12 +41,14 @@ history.TripDetailData tripDetailData(TripModel trip) {
     extraMemberCount: (trip.members.length - 3).clamp(0, trip.members.length),
     totalDays: trip.totalDays,
     currentDay: trip.currentDay,
-    shortDayDates: dates,
-    fullDayDates: dates,
+    shortDayDates: [for (final d in dates) shortDay(d)],
+    fullDayDates: [for (final d in dates) weekdayDay(d)],
     fullDateRange: trip.fullDateRange,
+    cancelledByText:
+        cancelledAt == null ? null : 'Cancelled on ${longDay(cancelledAt)}',
     cancellationReason: trip.cancellationReason,
     meetingPointName: trip.meetingPlace,
-    meetingPointAddress: '',
+    meetingPointAddress: trip.meetingAddress,
     itineraryEntries: [
       for (final entry in trip.itineraryItems)
         history.TripItineraryEntry(
@@ -65,11 +73,11 @@ history.TripDetailData tripDetailData(TripModel trip) {
     ],
     expenses: previewExpensesFor(trip),
     memberResponses: members,
-    respondedCount: goingCount,
+    respondedCount: going + notGoing,
     totalInvitedCount: members.length,
-    goingCount: goingCount,
-    notGoingCount: 0,
-    noResponseCount: members.length - goingCount,
+    goingCount: going,
+    notGoingCount: notGoing,
+    noResponseCount: members.length - going - notGoing,
     mapMembers: const [],
   );
 }

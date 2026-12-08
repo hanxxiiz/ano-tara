@@ -19,10 +19,8 @@ class QuotaUsage {
   /// "1 / 1" style count. Unlimited shows as "4 / ∞".
   String get label => '$used / ${limit ?? '∞'}';
 
-  factory QuotaUsage.fromMap(Map<String, dynamic>? map) => QuotaUsage(
-    used: _toInt(map?['used']) ?? 0,
-    limit: _toInt(map?['limit']),
-  );
+  factory QuotaUsage.fromMap(Map<String, dynamic>? map) =>
+      QuotaUsage(used: _toInt(map?['used']) ?? 0, limit: _toInt(map?['limit']));
 }
 
 /// Member count for one group the user owns.
@@ -44,23 +42,49 @@ class SubscriptionUsage {
     required this.planId,
     required this.planName,
     this.periodEnd,
+    this.periodStart,
     required this.groups,
     required this.activeTrips,
     required this.aiGenerations,
     this.aiResetsAt,
     this.membersPerGroupLimit,
     this.groupMembers = const [],
+    this.lastExpiredPlanId,
+    this.lastExpiredAt,
   });
 
   final String planId;
   final String planName;
   final DateTime? periodEnd;
+  final DateTime? periodStart;
   final QuotaUsage groups;
   final QuotaUsage activeTrips;
   final QuotaUsage aiGenerations;
   final DateTime? aiResetsAt;
   final int? membersPerGroupLimit;
   final List<GroupMemberUsage> groupMembers;
+  final String? lastExpiredPlanId;
+  final DateTime? lastExpiredAt;
+
+  /// Evaluate expiry locally between server refreshes; the server still owns
+  /// quotas and purchase eligibility.
+  String effectivePlanId([DateTime? now]) =>
+      planId != 'free' &&
+          periodEnd != null &&
+          !periodEnd!.isAfter(now ?? DateTime.now())
+      ? 'free'
+      : planId;
+
+  String? renewalPlanId([DateTime? now]) {
+    if (effectivePlanId(now) != 'free') return null;
+    if (planId != 'free' &&
+        periodEnd != null &&
+        !periodEnd!.isAfter(now ?? DateTime.now()) &&
+        (lastExpiredAt == null || !lastExpiredAt!.isAfter(periodEnd!))) {
+      return planId;
+    }
+    return lastExpiredPlanId;
+  }
 
   bool get isFree => planId == 'free';
 
@@ -79,6 +103,9 @@ class SubscriptionUsage {
       planId: (map['plan_id'] ?? 'free').toString(),
       planName: (map['plan_name'] ?? 'Free').toString(),
       periodEnd: _toDate(map['period_end']),
+      periodStart: _toDate(map['period_start']),
+      lastExpiredPlanId: map['last_expired_plan_id']?.toString(),
+      lastExpiredAt: _toDate(map['last_expired_at']),
       groups: QuotaUsage.fromMap(_asMap(map['groups'])),
       activeTrips: QuotaUsage.fromMap(_asMap(map['active_trips'])),
       aiGenerations: QuotaUsage.fromMap(ai),
@@ -89,7 +116,10 @@ class SubscriptionUsage {
           GroupMemberUsage(
             groupId: g['group_id'].toString(),
             groupName: (g['group_name'] ?? 'Group').toString(),
-            members: QuotaUsage(used: _toInt(g['used']) ?? 0, limit: memberLimit),
+            members: QuotaUsage(
+              used: _toInt(g['used']) ?? 0,
+              limit: memberLimit,
+            ),
           ),
       ],
     );

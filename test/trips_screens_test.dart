@@ -13,6 +13,52 @@ import 'package:anotara/features/trips/presentation/widgets/filter_trips_sheet.d
 import 'package:anotara/features/trips/presentation/widgets/trip_actions_sheet.dart';
 
 void main() {
+  testWidgets('TripOverviewScreen uses the bundled cover image', (
+    tester,
+  ) async {
+    final repository = TripRepository.instance;
+    final previousTrips = repository.tripsNotifier.value;
+    repository.tripsNotifier.value = const [
+      TripModel(
+        id: 'trip-overview-cover-test',
+        groupName: 'Weekend Crew',
+        name: 'Island Weekend',
+        destination: 'Siargao',
+        startDate: 'Jul 1',
+        endDate: 'Jul 3',
+        meetingPlace: '',
+        description: '',
+        isAiGenerated: false,
+        members: [],
+        itineraryItems: [],
+      ),
+    ];
+    addTearDown(() => repository.tripsNotifier.value = previousTrips);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TripOverviewScreen(tripId: 'trip-overview-cover-test'),
+      ),
+    );
+
+    final coverImage = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName == 'assets/cover.png',
+    );
+    expect(coverImage, findsOneWidget);
+    final coverClip = find
+        .ancestor(of: coverImage, matching: find.byType(ClipRRect))
+        .first;
+    final clip = tester.widget<ClipRRect>(coverClip);
+    expect(
+      clip.borderRadius,
+      const BorderRadius.vertical(top: Radius.circular(16)),
+    );
+    expect(clip.clipBehavior, Clip.antiAlias);
+  });
+
   testWidgets('Trip cards open the existing itinerary, expenses and map', (
     tester,
   ) async {
@@ -103,6 +149,17 @@ void main() {
       expect(find.text('El Nido Escape'), findsNothing);
     },
   );
+
+  testWidgets('No-results search hides Reset Filters', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: TripsListScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'no matching trip');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No matching trips'), findsOneWidget);
+    expect(find.text('Reset Filters'), findsNothing);
+  });
 
   testWidgets('FilterTripsSheet displays all status, role, and sort options', (
     tester,

@@ -308,7 +308,86 @@ class _CancelTripDialogState extends State<CancelTripDialog> {
   }
 }
 
-class _ActionMenuRow extends StatelessWidget {
+class _NeoBottomSheetContainer extends StatelessWidget {
+  final Widget child;
+
+  const _NeoBottomSheetContainer({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.9,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+          left: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+          right: BorderSide(color: AppColors.secondaryDark, width: 2.0),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 44,
+              height: 4.5,
+              decoration: BoxDecoration(
+                color: AppColors.secondaryDark,
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Flexible(child: SingleChildScrollView(child: child)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseSquareButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _CloseSquareButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+          boxShadow: const [
+            BoxShadow(
+              color: AppColors.secondaryDark,
+              offset: Offset(0, 3),
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: const Center(
+          child: Icon(
+            Icons.close_rounded,
+            size: 20,
+            color: AppColors.secondaryDark,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionMenuRow extends StatefulWidget {
   final IconData icon;
   final Color iconColor;
   final String title;
@@ -326,46 +405,77 @@ class _ActionMenuRow extends StatelessWidget {
   });
 
   @override
+  State<_ActionMenuRow> createState() => _ActionMenuRowState();
+}
+
+class _ActionMenuRowState extends State<_ActionMenuRow> {
+  bool _isPressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
-        child: Row(
-          children: [
-            Icon(icon, color: iconColor, size: 24),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      button: true,
+      label: widget.title,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) {
+          setState(() => _isPressed = false);
+          widget.onTap();
+        },
+        onTapCancel: () => setState(() => _isPressed = false),
+        child: AnimatedScale(
+          scale: _isPressed ? 0.985 : 1,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: _isPressed ? AppColors.surfaceLight : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+              child: Row(
                 children: [
-                  Text(
-                    title,
-                    style: AppTypography.titleLarge.copyWith(
-                      color: titleColor,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                  Icon(widget.icon, color: widget.iconColor, size: 24),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: AppTypography.titleLarge.copyWith(
+                            color: widget.titleColor,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.subtitle,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.carla,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.carla,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.secondaryDark,
+                    size: 24,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.secondaryDark,
-              size: 24,
-            ),
-          ],
+          ),
         ),
       ),
     );

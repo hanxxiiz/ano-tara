@@ -12,6 +12,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final Widget? leading;
   final Color backgroundColor;
+  final Color? foregroundColor;
 
   const AppTopBar({
     super.key,
@@ -22,6 +23,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.leading,
     this.backgroundColor = AppColors.background,
+    this.foregroundColor,
   });
 
   @override
@@ -34,9 +36,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       leadingWidget = ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 44.0, minHeight: 44.0),
         child: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Iconsax.arrow_left,
-            color: AppColors.secondaryDark,
+            color: foregroundColor ?? AppColors.secondaryDark,
             size: 22,
           ),
           onPressed: onBackPressed ?? () => Navigator.of(context).maybePop(),
@@ -65,7 +67,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
               children: [
                 Text(
                   title!,
-                  style: AppTypography.topBarTitle,
+                  style: AppTypography.topBarTitle.copyWith(
+                    color: foregroundColor,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

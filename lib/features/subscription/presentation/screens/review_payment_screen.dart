@@ -6,6 +6,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../models/subscription_plan.dart';
 import '../../../../services/payment_service.dart';
 import '../widgets/subscription_widgets.dart';
+import '../widgets/plan_selection_card.dart';
 import 'payment_method_screen.dart';
 
 /// Figma 03 - Review Payment: selected plan, payment summary, Continue.
@@ -28,7 +29,7 @@ class ReviewPaymentScreen extends StatelessWidget {
             subtitle: 'Check your plan before paying.',
           ),
           const SizedBox(height: 16),
-          PlanCard(plan: plan, badge: 'Selected'),
+          PlanSelectionCard(plan: plan, badge: 'Selected', showButton: false),
           const SizedBox(height: 22),
           const SubscriptionSectionLabel('Payment summary'),
           PaymentSummaryCard(plan: plan),
@@ -36,7 +37,7 @@ class ReviewPaymentScreen extends StatelessWidget {
           const SubscriptionInfoNote(
             title: 'Payment reminder',
             message:
-                'Please review your selected plan and payment details carefully before proceeding.',
+                'Choose your payment method on Xendit. Your plan activates after your payment is confirmed.',
           ),
         ],
       ),
@@ -44,10 +45,12 @@ class ReviewPaymentScreen extends StatelessWidget {
         minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: AppButton(
           key: const ValueKey('review-continue'),
-          text: 'Continue',
+          text: 'Continue to payment',
+          borderRadius: 12,
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => PaymentMethodScreen(plan: plan, service: payments),
+              builder: (_) =>
+                  PaymentMethodScreen(plan: plan, service: payments),
             ),
           ),
         ),

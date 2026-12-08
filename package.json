@@ -8,6 +8,7 @@
     "test": "test"
   },
   "scripts": {
+    "test:payments": "node --test --test-isolation=none supabase/functions/payment-webhook/handler.test.mjs supabase/tests/xendit_payments.test.mjs supabase/tests/hosted_checkout.test.mjs",
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:live-location": "node --test --test-isolation=none supabase/functions/meeting-route/handler.test.mjs supabase/tests/live_trip_map.test.mjs"
   },

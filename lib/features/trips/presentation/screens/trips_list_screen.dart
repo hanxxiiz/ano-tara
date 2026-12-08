@@ -218,6 +218,7 @@ class _TripsListScreenState extends State<TripsListScreen> {
                             hasFilters:
                                 _filterState.hasActiveFilters ||
                                 _searchQuery.isNotEmpty,
+                            showResetButton: _searchQuery.trim().isEmpty,
                             onReset: () {
                               _searchController.clear();
                               setState(() {
@@ -258,9 +259,14 @@ class _TripsListScreenState extends State<TripsListScreen> {
 
 class _EmptyTripsView extends StatelessWidget {
   final bool hasFilters;
+  final bool showResetButton;
   final VoidCallback onReset;
 
-  const _EmptyTripsView({required this.hasFilters, required this.onReset});
+  const _EmptyTripsView({
+    required this.hasFilters,
+    required this.showResetButton,
+    required this.onReset,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +276,7 @@ class _EmptyTripsView extends StatelessWidget {
       message: hasFilters
           ? 'Try adjusting your search or filter settings to see more trips.'
           : 'Your passport is getting dusty. Plan a trip with your group and it will land here.',
-      action: !hasFilters
+      action: !hasFilters || !showResetButton
           ? null
           : AppButton(
               text: 'Reset Filters',

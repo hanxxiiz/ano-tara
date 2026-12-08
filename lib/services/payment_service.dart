@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/payment_session.dart';
 
@@ -14,6 +15,17 @@ class PaymentNotAllowedException implements Exception {
   final String message;
 
   static PaymentNotAllowedException? from(Object error) {
+    if (error is PaymentNotAllowedException) return error;
+    if (error is FunctionException && error.details is Map) {
+      final details = error.details as Map;
+      final hint = details['hint'];
+      if (hint is String && hint.startsWith('payment_not_allowed:')) {
+        return PaymentNotAllowedException(
+          hint.substring('payment_not_allowed:'.length),
+          details['error']?.toString() ?? 'Payment is unavailable.',
+        );
+      }
+    }
     if (error is PostgrestException) {
       final hint = error.hint ?? '';
       if (hint.startsWith('payment_not_allowed:')) {
@@ -30,7 +42,7 @@ class PaymentNotAllowedException implements Exception {
   String toString() => message;
 }
 
-/// Starts QR Ph payments and checks their status.
+/// Starts Hosted Checkout and verifies its status on the server.
 ///
 /// The database sets the price, checks who may pay, and only activates a plan
 /// after the payment is confirmed. The app never decides any of that.
@@ -41,22 +53,29 @@ class PaymentService {
 
   SupabaseClient get _client => _clientOverride ?? Supabase.instance.client;
 
-  Future<PaymentSession> createPayment(String planId) =>
-      _call('anotara_create_payment', {'p_plan_id': planId});
+  Future<PaymentSession> createPayment(String planId) => _call('create', {
+    'plan_id': planId,
+    'return_url': kIsWeb
+        ? Uri.base.replace(query: '', fragment: '').toString()
+        : 'mobile',
+  });
 
   Future<PaymentSession> fetchStatus(String paymentId) =>
-      _call('anotara_get_payment_status', {'p_payment_id': paymentId});
+      _call('status', {'payment_id': paymentId});
 
-  /// TEST MODE ONLY (no real provider yet): acts like the bank app and
-  /// reports the payment as paid or failed.
-  Future<PaymentSession> simulate(String paymentId, {required bool paid}) =>
-      _call('anotara_simulate_payment', {
-        'p_payment_id': paymentId,
-        'p_outcome': paid ? 'paid' : 'failed',
-      });
+  Future<PaymentSession> cancelPayment(String paymentId) =>
+      _call('cancel', {'payment_id': paymentId});
 
-  Future<PaymentSession> _call(String fn, Map<String, dynamic> params) async {
-    final result = await _client.rpc(fn, params: params);
-    return PaymentSession.fromMap(Map<String, dynamic>.from(result as Map));
+  Future<PaymentSession> _call(
+    String action,
+    Map<String, dynamic> params,
+  ) async {
+    final response = await _client.functions.invoke(
+      'payments',
+      body: {'action': action, ...params},
+    );
+    return PaymentSession.fromMap(
+      Map<String, dynamic>.from(response.data as Map),
+    );
   }
 }
