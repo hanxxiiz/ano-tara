@@ -2,26 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../app_routes.dart';
-import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../components/molecules/app_toast.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
 import 'package:anotara/components/organisms/floating_messaging_layout.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
+import '../../../../core/theme/slide_page_route.dart';
 import '../../../../models/member_preferences.dart';
-import '../../../../screens/onboarding/onboarding_steps.dart' show formatPeso;
+import '../../../../services/account_service.dart';
 import '../../data/profile_repository.dart';
 import '../widgets/preference_category.dart';
 import '../widgets/profile_widgets.dart';
+import 'budget_preference_screen.dart';
 import 'preference_detail_screens.dart';
 import 'preference_screens.dart';
 
 /// 12.01 — avatar, stats, subscription management and the preferences list.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, this.repository});
+  const ProfileScreen({
+    super.key,
+    this.repository,
+    this.accountService,
+    this.pickPhoto,
+  });
 
   final ProfileRepository? repository;
+  final AccountService? accountService;
+  final Future<AvatarUpload?> Function()? pickPhoto;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -31,12 +39,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late final ProfileRepository _repo =
       widget.repository ?? ProfileRepository.instance;
 
-  /// True until saved preferences have been fetched once.
   bool _loading = true;
+  bool _editingPhoto = false;
+  bool _uploadingPhoto = false;
+  String? _uploadedAvatarUrl;
 
   Future<void> _refresh() async {
+    final previousUpload = _uploadedAvatarUrl;
     await _repo.load(force: true);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_repo.summary.avatarUrl != null &&
+          _uploadedAvatarUrl == previousUpload) {
+        _uploadedAvatarUrl = null;
+      }
+    });
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).pushNamed(AppRoutes.settings);
+    if (mounted) await _refresh();
+  }
+
+  Future<void> _editAvatar() async {
+    if (_editingPhoto) return;
+    _editingPhoto = true;
+    try {
+      final photo = await (widget.pickPhoto ?? AvatarUpload.pickFromGallery)();
+      if (!mounted || photo == null) return;
+      setState(() => _uploadingPhoto = true);
+      final url = await (widget.accountService ?? AccountService()).saveAvatar(
+        photo,
+      );
+      if (!mounted) return;
+      setState(() => _uploadedAvatarUrl = url);
+      showAppToast(
+        context,
+        'Profile photo updated.',
+        type: AppToastType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        e is AccountException
+            ? e.message
+            : "We couldn't update your photo. Please try again.",
+        type: AppToastType.error,
+      );
+    } finally {
+      _editingPhoto = false;
+      if (mounted && _uploadingPhoto) setState(() => _uploadingPhoto = false);
+    }
   }
 
   @override
@@ -49,18 +103,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _openCategory(PreferenceCategory category) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            PreferenceViewScreen(category: category, repository: _repo),
+      SlidePageRoute<void>(
+        slideRight: true,
+        page: PreferenceViewScreen(category: category, repository: _repo),
       ),
     );
   }
 
   void _openDetail(PreferenceDetail detail) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            PreferenceDetailViewScreen(detail: detail, repository: _repo),
+      SlidePageRoute<void>(
+        slideRight: true,
+        page: PreferenceDetailViewScreen(detail: detail, repository: _repo),
       ),
     );
   }
@@ -90,10 +144,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onTap: () => _openCategory(PreferenceCategory.allergies),
       ),
       ProfilePreferenceItem(
-        title: PreferenceDetail.budget.title,
-        value: formatPeso(p.budget),
+        title: 'Budget Preference',
+        value: budgetPreferenceLabel(p),
         icon: Iconsax.wallet_25,
-        onTap: () => _openDetail(PreferenceDetail.budget),
+        onTap: () => Navigator.of(context).push(
+          SlidePageRoute<void>(
+            slideRight: true,
+            page: BudgetPreferenceScreen(repository: _repo),
+          ),
+        ),
       ),
       ProfilePreferenceItem(
         title: PreferenceDetail.pace.title,
@@ -119,6 +178,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: AppColors.white,
       appBar: AppMainTopBar(
         onProfileTap: () {},
+        onSettingsTap: _openSettings,
         onNotificationTap: () =>
             Navigator.of(context).pushNamed(AppRoutes.notifications),
       ),
@@ -135,15 +195,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               ProfileHeader(
                 summary: summary,
-                onEditAvatar: () =>
-                    showAppToast(context, 'Photo editing is coming soon.'),
+                loading: _loading,
+                uploadingPhoto: _uploadingPhoto,
+                avatarUrl: _uploadedAvatarUrl,
+                onEditAvatar: _editAvatar,
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ProfileStatsCard(summary: summary),
+                    ProfileStatsCard(summary: summary, loading: _loading),
                     const SizedBox(height: 28),
                     const ProfileSectionTitle('Manage Subscription Plan'),
                     const SizedBox(height: 14),
@@ -155,39 +217,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 34),
                     const ProfileSectionTitle('Preferences'),
                     const SizedBox(height: 14),
-                    if (_loading)
-                      AppSkeleton(
-                        label: 'Loading preferences',
-                        child: Column(
-                          spacing: 14,
-                          children: List.generate(
-                            4,
-                            (_) => const Row(
-                              spacing: 12,
-                              children: [
-                                AppSkeletonBox(
-                                  width: 44,
-                                  height: 44,
-                                  radius: 12,
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    spacing: 8,
-                                    children: [
-                                      AppSkeletonBox(width: 120, height: 14),
-                                      AppSkeletonBox(height: 12),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      ProfilePreferencesCard(items: _items(prefs)),
+                    ProfilePreferencesCard(
+                      items: _items(prefs),
+                      loading: _loading,
+                    ),
                   ],
                 ),
               ),

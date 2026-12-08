@@ -158,8 +158,26 @@ class _AnoTaraAppState extends State<AnoTaraApp> {
           AppRoutes.profile => (_) => const ProfileScreen(),
           _ => null,
         };
-        if (builder == null) return null;
-        return InstantPageRoute<void>(settings: settings, builder: builder);
+        if (builder != null) {
+          return InstantPageRoute<void>(settings: settings, builder: builder);
+        }
+        final page = switch (settings.name) {
+          AppRoutes.settings => const SettingsScreen(),
+          AppRoutes.personalInformation => const PersonalInformationScreen(),
+          AppRoutes.accountSecurity => const AccountSecurityScreen(),
+          AppRoutes.changeEmail => const ChangeEmailScreen(),
+          AppRoutes.changePassword => const ChangePasswordScreen(),
+          AppRoutes.helpSupport => const HelpSupportScreen(),
+          AppRoutes.subscription => const SubscriptionScreen(),
+          _ => null,
+        };
+        return page == null
+            ? null
+            : SlidePageRoute<void>(
+                page: page,
+                settings: settings,
+                slideRight: true,
+              );
       },
       routes: {
         AppRoutes.createTrip: (_) =>
