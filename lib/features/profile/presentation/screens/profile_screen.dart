@@ -9,11 +9,11 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_preference_icons.dart';
 import '../../../../core/theme/slide_page_route.dart';
 import '../../../../models/member_preferences.dart';
-import '../../../../screens/onboarding/onboarding_steps.dart' show formatPeso;
 import '../../../../services/account_service.dart';
 import '../../data/profile_repository.dart';
 import '../widgets/preference_category.dart';
 import '../widgets/profile_widgets.dart';
+import 'budget_preference_screen.dart';
 import 'preference_detail_screens.dart';
 import 'preference_screens.dart';
 
@@ -143,10 +143,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onTap: () => _openCategory(PreferenceCategory.allergies),
       ),
       ProfilePreferenceItem(
-        title: PreferenceDetail.budget.title,
-        value: formatPeso(p.budget),
+        title: 'Budget Preference',
+        value: budgetPreferenceLabel(p),
         icon: Iconsax.wallet_25,
-        onTap: () => _openDetail(PreferenceDetail.budget),
+        onTap: () => Navigator.of(context).push(
+          SlidePageRoute<void>(
+            slideRight: true,
+            page: BudgetPreferenceScreen(repository: _repo),
+          ),
+        ),
       ),
       ProfilePreferenceItem(
         title: PreferenceDetail.pace.title,

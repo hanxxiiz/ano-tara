@@ -2,6 +2,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anotara/models/member_preferences.dart';
 
 void main() {
+  test('unset budget stays unset when saving another preference', () {
+    final prefs = MemberPreferences.fromMap({
+      'budget_min': null,
+      'budget_max': null,
+    }).copyWith(notes: 'Updated');
+
+    expect(prefs.hasBudget, isFalse);
+    expect(prefs.toMap(), isNot(contains('budget_min')));
+    expect(prefs.toMap(), isNot(contains('budget_max')));
+  });
+
+  test(
+    'legacy free days can be read and are omitted from preference saves',
+    () {
+      final prefs = MemberPreferences.fromMap({
+        'usual_free_days': ['Monday'],
+      });
+
+      expect(prefs.availableDays, ['Monday']);
+      expect(
+        prefs.copyWith(notes: 'Updated').toMap(),
+        isNot(contains('usual_free_days')),
+      );
+      expect(
+        const MemberPreferences().toMap(),
+        isNot(contains('usual_free_days')),
+      );
+    },
+  );
+
   test('range persists both bounds with decimal precision', () {
     final prefs = MemberPreferences.fromMap({
       'budget_min': 2000.25,

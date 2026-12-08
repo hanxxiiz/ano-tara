@@ -5,7 +5,7 @@ class MemberPreferences {
     this.activities = const [],
     this.dietaryPreferences = const [],
     this.allergies = const [],
-    int budget = 2000,
+    int? budget,
     num? budgetMin,
     num? budgetMax,
     this.travelPace,
@@ -14,24 +14,28 @@ class MemberPreferences {
   }) : assert((budgetMin == null) == (budgetMax == null)),
        assert(budgetMin == null || budgetMin >= 0),
        assert(budgetMin == null || budgetMax == null || budgetMax >= budgetMin),
-       budgetMin = budgetMin ?? budget,
-       budgetMax = budgetMax ?? budget;
+       _budgetMin = budgetMin ?? budget,
+       _budgetMax = budgetMax ?? budget;
 
   final List<String> activities;
   final List<String> dietaryPreferences;
   final List<String> allergies;
 
   /// Inclusive preferred budget bounds in pesos, retaining numeric precision.
-  final num budgetMin;
-  final num budgetMax;
+  final num? _budgetMin;
+  final num? _budgetMax;
+
+  bool get hasBudget => _budgetMin != null && _budgetMax != null;
+  num get budgetMin => _budgetMin ?? 2000;
+  num get budgetMax => _budgetMax ?? 2000;
 
   /// Compatibility value for the existing single-value UI.
   int get budget => budgetMax.toInt();
 
   /// One of [TravelPace.values] names, or null if not picked yet.
   final String? travelPace;
-  /// Legacy value read from older rows. The current Supabase schema no longer
-  /// stores this field, so [toMap] intentionally omits it.
+
+  /// Legacy value read from older rows. Preference saves leave it untouched.
   final List<String> availableDays;
   final String notes;
 
@@ -82,10 +86,18 @@ class MemberPreferences {
     // Saving the unchanged compatibility value must not collapse a saved range.
     budgetMin:
         budgetMin ??
-        (budget != null && budget != this.budget ? budget : this.budgetMin),
+        (budget != null && (!hasBudget || budget != this.budget)
+            ? budget
+            : budgetMax != null
+            ? this.budgetMin
+            : _budgetMin),
     budgetMax:
         budgetMax ??
-        (budget != null && budget != this.budget ? budget : this.budgetMax),
+        (budget != null && (!hasBudget || budget != this.budget)
+            ? budget
+            : budgetMin != null
+            ? this.budgetMax
+            : _budgetMax),
     travelPace: travelPace ?? this.travelPace,
     availableDays: availableDays ?? this.availableDays,
     notes: notes ?? this.notes,
@@ -104,19 +116,16 @@ class MemberPreferences {
     final otherInterests = other('other_interests');
     final otherDietary = other('other_dietary_preference');
     final otherAllergy = other('other_allergy');
+    final minimum = map['budget_min'] as num?;
+    final maximum = map['budget_max'] as num?;
+    final legacyBudget = map['budget_preference'] as num?;
 
     return MemberPreferences(
       activities: list('preferred_activities'),
       dietaryPreferences: list('dietary_preferences'),
       allergies: list('allergies'),
-      budgetMin:
-          (map['budget_min'] as num?) ??
-          (map['budget_preference'] as num?) ??
-          2000,
-      budgetMax:
-          (map['budget_max'] as num?) ??
-          (map['budget_preference'] as num?) ??
-          2000,
+      budgetMin: minimum ?? maximum ?? legacyBudget,
+      budgetMax: maximum ?? minimum ?? legacyBudget,
       travelPace: map['travel_pace'] as String?,
       // Keep reads compatible with older records that still have this column.
       availableDays: list('usual_free_days'),
@@ -137,10 +146,9 @@ class MemberPreferences {
       'preferred_activities': activities,
       'dietary_preferences': dietaryPreferences,
       'allergies': allergies,
-      'budget_min': budgetMin,
-      'budget_max': budgetMax,
+      if (hasBudget) 'budget_min': budgetMin,
+      if (hasBudget) 'budget_max': budgetMax,
       'travel_pace': travelPace,
-      'usual_free_days': availableDays,
       'notes': notes,
     };
   }

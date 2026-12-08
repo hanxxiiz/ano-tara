@@ -22,7 +22,7 @@ Widget _app(Widget onboarding) => MaterialApp(
   initialRoute: AppRoutes.onboarding,
   routes: {
     AppRoutes.onboarding: (_) => onboarding,
-    AppRoutes.welcome: (_) => const Scaffold(body: Text('WELCOME')),
+    AppRoutes.home: (_) => const Scaffold(body: Text('HOME')),
   },
 );
 
@@ -70,7 +70,7 @@ void main() {
     expect(onboardingBudgetRange(2000, 10000), (2000, 10000));
   });
 
-  testWidgets('Full onboarding saves answers and returns to Welcome', (
+  testWidgets('Full onboarding saves answers and opens Home', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -105,7 +105,7 @@ void main() {
     expect(find.text('3/6'), findsOneWidget);
     await _tapNext(tester);
 
-    expect(find.text('4/7'), findsOneWidget);
+    expect(find.text('4/6'), findsOneWidget);
     expect(
       tester
           .widget<Text>(find.byKey(const ValueKey('onboarding-budget-MIN')))
@@ -189,7 +189,7 @@ void main() {
     await tester.tap(find.text('Finish'));
     await tester.pumpAndSettle();
 
-    expect(find.text('WELCOME'), findsOneWidget);
+    expect(find.text('HOME'), findsOneWidget);
     final saved = service.saved!;
     expect(saved.activities, ['Hiking', 'Surfing']);
     expect(saved.dietaryPreferences, ['Vegan']);
@@ -197,7 +197,7 @@ void main() {
     expect(saved.budgetMin, 5000);
     expect(saved.budgetMax, 100000);
     expect(saved.travelPace, 'balanced');
-    expect(saved.availableDays, isEmpty);
+    expect(saved.toMap(), isNot(contains('usual_free_days')));
     expect(saved.notes, 'No early flights');
   });
 

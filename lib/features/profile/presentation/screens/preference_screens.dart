@@ -12,39 +12,51 @@ import '../widgets/preference_category.dart';
 
 const preferencePagePadding = EdgeInsets.fromLTRB(26, 24, 26, 32);
 
-/// Save Changes + Cancel pair at the bottom of every edit screen.
-class PreferenceEditActions extends StatelessWidget {
-  const PreferenceEditActions({
+/// Scrollable preference content with Save Changes and Cancel pinned below it.
+class PreferenceEditBody extends StatelessWidget {
+  const PreferenceEditBody({
     super.key,
+    required this.content,
     required this.saving,
     required this.onSave,
   });
 
+  final Widget content;
   final bool saving;
   final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppButton(
-          key: const ValueKey('pref-save'),
-          text: 'Save Changes',
-          borderRadius: 16,
-          customHeight: 53,
-          isLoading: saving,
-          onPressed: onSave,
-        ),
-        const SizedBox(height: 15),
-        AppButton(
-          key: const ValueKey('pref-cancel'),
-          text: 'Cancel',
-          variant: AppButtonVariant.secondary,
-          borderRadius: 16,
-          customHeight: 50,
-          isDisabled: saving,
-          onPressed: () => Navigator.of(context).pop(false),
+        Expanded(child: content),
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(26, 12, 26, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppButton(
+                key: const ValueKey('pref-save'),
+                text: 'Save Changes',
+                borderRadius: 16,
+                customHeight: 53,
+                isLoading: saving,
+                onPressed: onSave,
+              ),
+              const SizedBox(height: 15),
+              AppButton(
+                key: const ValueKey('pref-cancel'),
+                text: 'Cancel',
+                variant: AppButtonVariant.secondary,
+                borderRadius: 16,
+                customHeight: 50,
+                isDisabled: saving,
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -178,27 +190,23 @@ class _PreferenceEditScreenState extends State<PreferenceEditScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: AppTopBar(title: _category.editTitle),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: preferencePagePadding,
-              children: [
-                PreferenceQuestion(category: _category),
-                const SizedBox(height: 28),
-                PreferenceTileGrid(
-                  category: _category,
-                  selected: _selected,
-                  onToggle: _toggle,
-                ),
-                const SizedBox(height: 17),
-                PreferenceSpecifyBox(controller: _other, enabled: othersOn),
-                const SizedBox(height: 30),
-                PreferenceEditActions(saving: _saving, onSave: _save),
-              ],
+      body: PreferenceEditBody(
+        saving: _saving,
+        onSave: _save,
+        content: ListView(
+          padding: preferencePagePadding,
+          children: [
+            PreferenceQuestion(category: _category),
+            const SizedBox(height: 28),
+            PreferenceTileGrid(
+              category: _category,
+              selected: _selected,
+              onToggle: _toggle,
             ),
-          ),
-        ],
+            const SizedBox(height: 17),
+            PreferenceSpecifyBox(controller: _other, enabled: othersOn),
+          ],
+        ),
       ),
     );
   }
