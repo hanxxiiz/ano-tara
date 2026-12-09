@@ -8,6 +8,9 @@ import '../../../../components/atoms/app_tap_bounce.dart';
 import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../../../models/subscription_usage.dart';
+import '../../../subscription/presentation/widgets/subscription_widgets.dart'
+    show formatLongDate;
 import '../../data/profile_repository.dart';
 
 const _ink = AppColors.secondaryDark;
@@ -279,62 +282,254 @@ class ProfileStatsCard extends StatelessWidget {
 }
 
 class ManageSubscriptionCard extends StatelessWidget {
-  const ManageSubscriptionCard({super.key, required this.onManageSubscription});
+  const ManageSubscriptionCard({
+    super.key,
+    required this.onManageSubscription,
+    this.usage,
+    this.loading = false,
+  });
 
   final VoidCallback onManageSubscription;
+  final SubscriptionUsage? usage;
+  final bool loading;
+
+  BoxDecoration get _decoration => BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(16),
+    border: Border.all(color: _ink, width: 2),
+    boxShadow: _hardShadow,
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.semanticYellow,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: _ink, width: 2),
-        boxShadow: _hardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    if (loading) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: _decoration,
+        child: AppSkeleton(
+          label: 'Loading current plan',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const AppIcon(
-                  Iconsax.crown_15,
-                  size: 23,
-                  color: AppColors.semanticYellow,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'View your current plan and usage.',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.black,
+              const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeletonBox(width: 75, height: 10),
+                        SizedBox(height: 6),
+                        AppSkeletonBox(width: 100, height: 24),
+                      ],
+                    ),
                   ),
-                ),
+                  AppSkeletonBox(width: 46, height: 46, radius: 13),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const AppSkeletonBox(width: 145, height: 13),
+              const SizedBox(height: 6),
+              const AppSkeletonBox(height: 8),
+              const SizedBox(height: 8),
+              const Divider(height: 1, color: Color(0xFFC8C2DA)),
+              const SizedBox(height: 8),
+              const Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppSkeletonBox(width: 75, height: 10),
+                        SizedBox(height: 5),
+                        AppSkeletonBox(width: 90, height: 16),
+                      ],
+                    ),
+                  ),
+                  AppSkeletonBox(width: 120, height: 44, radius: 12),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          AppButton(
-            key: const ValueKey('manage-subscription'),
-            text: 'Manage Subscription',
-            customHeight: 39,
-            borderRadius: 12,
-            iconTrailing: const Icon(
-              Iconsax.arrow_right_1,
-              size: 18,
-              color: AppColors.white,
+        ),
+      );
+    }
+    final planId = usage?.effectivePlanId();
+    final isFree = planId == 'free';
+    final end = !isFree ? usage?.periodEnd?.toLocal() : null;
+    final remaining = end?.difference(DateTime.now());
+    final days = remaining == null
+        ? null
+        : (remaining.inSeconds / 86400).ceil().clamp(0, 999999);
+    final duration = usage?.periodStart == null || end == null
+        ? 0
+        : end.difference(usage!.periodStart!).inSeconds;
+    final fraction = remaining == null
+        ? 0.0
+        : (remaining.inSeconds /
+                  (duration > 0
+                      ? duration
+                      : const Duration(days: 30).inSeconds))
+              .clamp(0.0, 1.0);
+    final badgeColor = switch (planId) {
+      'plus' => const Color(0xFFFBE0D7),
+      'trip_pass' => const Color(0xFFFFEFA8),
+      _ => const Color(0xFFDCE7F6),
+    };
+    final crownColor = switch (planId) {
+      'plus' => AppColors.primaryOrange,
+      'trip_pass' => AppColors.semanticYellow,
+      _ => AppColors.primaryNavy,
+    };
+    final name = usage == null
+        ? 'Unavailable'
+        : isFree
+        ? 'Free'
+        : usage!.planName;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: _decoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'YOUR PLAN',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.primaryNavy,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    Text(
+                      name,
+                      style: AppTypography.h2.copyWith(
+                        color: _ink,
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(Iconsax.crown_15, color: crownColor, size: 25),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (isFree) ...[
+            Text(
+              'Exploring for free',
+              style: AppTypography.titleMedium.copyWith(
+                color: _ink,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-            onPressed: onManageSubscription,
+            Text(
+              "Upgrade whenever you're ready",
+              style: AppTypography.caption.copyWith(
+                color: AppColors.primaryNavy,
+              ),
+            ),
+          ] else if (days != null) ...[
+            Text.rich(
+              TextSpan(
+                style: AppTypography.titleMedium.copyWith(
+                  color: _ink,
+                  fontWeight: FontWeight.w900,
+                ),
+                children: [
+                  TextSpan(
+                    text: '$days',
+                    style: AppTypography.h3.copyWith(
+                      color: _ink,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  TextSpan(text: days == 1 ? ' day left' : ' days left'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5),
+            Container(
+              height: 12,
+              decoration: BoxDecoration(
+                border: Border.all(color: _ink, width: 2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: fraction,
+                  minHeight: 8,
+                  backgroundColor: const Color(0xFFE0E0E7),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.semanticYellow,
+                  ),
+                ),
+              ),
+            ),
+          ] else
+            Text('Plan details unavailable', style: AppTypography.bodySmall),
+          const SizedBox(height: 8),
+          const Divider(height: 1, color: Color(0xFFC8C2DA)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'VALID UNTIL',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.primaryNavy,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    Text(
+                      isFree
+                          ? 'No expiry'
+                          : end != null
+                          ? formatLongDate(end)
+                          : '?',
+                      style: AppTypography.titleMedium.copyWith(
+                        color: _ink,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppButton(
+                key: const ValueKey('manage-subscription'),
+                text: 'Manage Plan',
+                isFullWidth: false,
+                customHeight: 44,
+                borderRadius: 12,
+                iconTrailing: const Icon(
+                  Icons.arrow_forward,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                onPressed: onManageSubscription,
+              ),
+            ],
           ),
         ],
       ),

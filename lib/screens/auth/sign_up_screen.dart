@@ -144,7 +144,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       children: [
         const SizedBox(height: 8),
         const LogoBadge(),
-        const SizedBox(height: 22),
+        const SizedBox(height: 6),
         const AuthHeader(title: 'Create Your Account'),
         const SizedBox(height: 32),
         Form(

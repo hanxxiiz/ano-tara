@@ -14,6 +14,8 @@ import '../../../schedule/data/schedule_repository.dart';
 import '../../../schedule/domain/schedule_models.dart';
 import '../../../schedule/presentation/screens/my_schedule_screen.dart';
 import '../../../../services/account_service.dart';
+import '../../../../services/subscription_service.dart';
+import '../../../../models/subscription_usage.dart';
 import '../../data/profile_repository.dart';
 import '../widgets/preference_category.dart';
 import '../widgets/profile_widgets.dart';
@@ -29,12 +31,14 @@ class ProfileScreen extends StatefulWidget {
     this.scheduleRepository,
     this.accountService,
     this.pickPhoto,
+    this.subscriptionService,
   });
 
   final ProfileRepository? repository;
   final ScheduleRepository? scheduleRepository;
   final AccountService? accountService;
   final Future<AvatarUpload?> Function()? pickPhoto;
+  final SubscriptionService? subscriptionService;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -50,8 +54,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _editingPhoto = false;
   bool _uploadingPhoto = false;
   String? _uploadedAvatarUrl;
+  late Future<SubscriptionUsage?> _subscription = _loadSubscription();
+
+  Future<SubscriptionUsage?> _loadSubscription() async {
+    try {
+      return await (widget.subscriptionService ?? SubscriptionService())
+          .fetchUsage();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> _refresh() async {
+    setState(() => _subscription = _loadSubscription());
     await Future.wait([
       _repo.load(force: true),
       _scheduleRepo.load(force: true),
@@ -231,9 +246,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           if (widget.scheduleRepository != null) {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => MyScheduleScreen(
-                                  repository: _scheduleRepo,
-                                ),
+                                builder: (_) =>
+                                    MyScheduleScreen(repository: _scheduleRepo),
                               ),
                             );
                           } else {
@@ -245,12 +259,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 28),
-                    const ProfileSectionTitle('Manage Subscription Plan'),
+                    const ProfileSectionTitle('Current Plan'),
                     const SizedBox(height: 10),
-                    ManageSubscriptionCard(
-                      onManageSubscription: () => Navigator.of(
-                        context,
-                      ).pushNamed(AppRoutes.subscription),
+                    FutureBuilder<SubscriptionUsage?>(
+                      future: _subscription,
+                      builder: (context, snapshot) => ManageSubscriptionCard(
+                        usage: snapshot.data,
+                        loading:
+                            snapshot.connectionState != ConnectionState.done,
+                        onManageSubscription: () async {
+                          await Navigator.of(
+                            context,
+                          ).pushNamed(AppRoutes.subscription);
+                          if (mounted) {
+                            setState(() => _subscription = _loadSubscription());
+                          }
+                        },
+                      ),
                     ),
                     const SizedBox(height: 24),
                     const ProfileSectionTitle('Preferences'),

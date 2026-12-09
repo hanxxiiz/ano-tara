@@ -427,7 +427,13 @@ class GroupRepository {
   Future<List<Map<String, dynamic>>> myPendingInvitations() async {
     try {
       final res = await _db.rpc('anotara_my_pending_invitations');
-      return List<Map<String, dynamic>>.from(res as List);
+      return [
+        for (final row in List<Map<String, dynamic>>.from(res as List))
+          {
+            ...row,
+            'inviter_avatar_url': _profileAvatarUrl(row['inviter_avatar_url']),
+          },
+      ];
     } catch (e) {
       throw mapGroupError(e);
     }

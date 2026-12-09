@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../services/subscription_service.dart';
 import '../../itinerary/data/manual_itinerary_repository.dart';
 
 import 'trip_mappers.dart';
@@ -381,8 +382,9 @@ class _DefaultDateTime implements DateTime {
 
 /// A failure with a message that is safe to show in a snackbar.
 class TripException implements Exception {
-  const TripException(this.message);
+  const TripException(this.message, {this.quota});
   final String message;
+  final String? quota;
 
   @override
   String toString() => message;
@@ -493,6 +495,7 @@ class TripRepository {
         readable.contains(e.code)
             ? e.message
             : 'Something went wrong. Please try again.',
+        quota: QuotaExceededException.from(e)?.quota,
       );
     } catch (e) {
       debugPrint('Trip request failed: $e');
@@ -844,8 +847,23 @@ class TripRepository {
 
   Future<List<Map<String, dynamic>>> myInvitations() => _run(() async {
     final rows = await _db.rpc('anotara_my_trip_invitations') as List<dynamic>;
-    return rows.cast<Map<String, dynamic>>();
+    return [
+      for (final row in rows.cast<Map<String, dynamic>>())
+        {
+          ...row,
+          'inviter_avatar_url': _inviterAvatarUrl(row['inviter_avatar_url']),
+        },
+    ];
   });
+
+  String? _inviterAvatarUrl(Object? value) {
+    final path = (value as String?)?.trim();
+    if (path == null || path.isEmpty) return null;
+    if (Uri.tryParse(path)?.hasScheme == true) return path;
+    return _db.storage
+        .from('profile-avatars')
+        .getPublicUrl(path.replaceFirst(RegExp(r'^/+'), ''));
+  }
 
   /// Returns accepted | declined | expired | cancelled.
   Future<String> respondToInvitation(

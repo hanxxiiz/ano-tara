@@ -133,6 +133,7 @@ class InvitationItem {
     required this.title,
     required this.inviterName,
     this.inviterHandle,
+    this.inviterAvatarUrl,
     this.organizerName,
     required this.timestamp,
     required this.type,
@@ -152,6 +153,7 @@ class InvitationItem {
   final String title;
   final String inviterName;
   final String? inviterHandle;
+  final String? inviterAvatarUrl;
   final String? organizerName;
   final String timestamp;
   final InvitationType type;

@@ -54,8 +54,7 @@ class AuthScaffold extends StatelessWidget {
   }
 }
 
-/// The orange circle used as the logo placeholder and as the icon badge on
-/// the password recovery screens.
+/// Brand logo, or an icon badge on password recovery screens.
 class LogoBadge extends StatelessWidget {
   const LogoBadge({super.key, this.size = 98, this.icon});
 
@@ -64,6 +63,11 @@ class LogoBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (icon == null) {
+      return Center(
+        child: Image.asset('assets/icons/logo.png', width: size, height: size),
+      );
+    }
     return Center(
       child: Container(
         width: size,
@@ -72,9 +76,7 @@ class LogoBadge extends StatelessWidget {
           color: AppColors.accent,
           shape: BoxShape.circle,
         ),
-        child: icon == null
-            ? null
-            : Icon(icon, color: Colors.white, size: size * 0.45),
+        child: Icon(icon, color: Colors.white, size: size * 0.45),
       ),
     );
   }

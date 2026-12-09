@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
+import '../../../../components/molecules/success_animation.dart';
 
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_icon.dart';
@@ -144,6 +145,9 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
                   'Please try again.';
         _stage = _FlowStage.failed;
       });
+      if (e is AiItineraryException && e.isQuotaExceeded) {
+        showAppToast(context, e.message, type: AppToastType.error);
+      }
     }
   }
 
@@ -432,11 +436,7 @@ class _AiItineraryFlowScreenState extends State<AiItineraryFlowScreen> {
 
   Widget _buildSuccess() {
     return _CenteredStatus(
-      illustration: const AppIcon(
-        Iconsax.verify5,
-        size: 150,
-        color: AppColors.primaryOrange,
-      ),
+      illustration: const SuccessAnimation(),
       title: 'AI Suggestions Added',
       message:
           'Your selected recommendations have been added to your trip '

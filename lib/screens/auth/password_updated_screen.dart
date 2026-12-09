@@ -3,6 +3,7 @@ import '../../core/theme/slide_page_route.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../components/atoms/app_button.dart';
+import '../../components/molecules/success_animation.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import 'login_screen.dart';
@@ -38,21 +39,7 @@ class PasswordUpdatedScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 120),
-              Center(
-                child: Container(
-                  width: 140,
-                  height: 140,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryOrange,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Iconsax.shield_tick5,
-                    color: AppColors.white,
-                    size: 72,
-                  ),
-                ),
-              ),
+              const Center(child: SuccessAnimation()),
               const SizedBox(height: 26),
               Text(
                 'Password Updated',

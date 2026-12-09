@@ -443,10 +443,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 3,
-        onCreateTrip: _group.isOrganizer ? _planTrip : null,
-      ),
+      bottomNavigationBar: AppBottomNavigation(currentIndex: 3),
     );
   }
 

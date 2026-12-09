@@ -133,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
       children: [
         const SizedBox(height: 8),
         const LogoBadge(),
-        const SizedBox(height: 24),
+        const SizedBox(height: 6),
         const AuthHeader(title: 'Welcome Back'),
         if (widget.confirmationMessage != null) ...[
           const SizedBox(height: 12),

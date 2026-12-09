@@ -1,10 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
-
 import '../../core/constants/app_colors.dart';
-import '../atoms/app_icon.dart';
 
 enum AppToastType { info, success, error }
 
@@ -28,7 +25,6 @@ void showAppToast(
     builder: (_) => _AppToastHost(
       controller: controller,
       message: message,
-      type: type,
       actionLabel: actionLabel,
       onAction: onAction,
       duration: duration,
@@ -62,7 +58,6 @@ class _AppToastHost extends StatefulWidget {
   const _AppToastHost({
     required this.controller,
     required this.message,
-    required this.type,
     required this.duration,
     this.actionLabel,
     this.onAction,
@@ -70,7 +65,6 @@ class _AppToastHost extends StatefulWidget {
 
   final _AppToastController controller;
   final String message;
-  final AppToastType type;
   final Duration duration;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -114,15 +108,8 @@ class _AppToastHostState extends State<_AppToastHost>
     super.dispose();
   }
 
-  (Color, IconData) get _badge => switch (widget.type) {
-    AppToastType.info => (AppColors.primaryNavy, Iconsax.info_circle5),
-    AppToastType.success => (AppColors.semanticGreen, Iconsax.tick_circle5),
-    AppToastType.error => (AppColors.primaryOrange, Iconsax.danger5),
-  };
-
   @override
   Widget build(BuildContext context) {
-    final (color, icon) = _badge;
     return Positioned(
       top: 0,
       left: 0,
@@ -143,7 +130,10 @@ class _AppToastHostState extends State<_AppToastHost>
                 child: Material(
                   type: MaterialType.transparency,
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.white,
                       borderRadius: BorderRadius.circular(16),
@@ -161,17 +151,6 @@ class _AppToastHostState extends State<_AppToastHost>
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: color,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: AppIcon(icon, size: 18, color: AppColors.white),
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             widget.message,

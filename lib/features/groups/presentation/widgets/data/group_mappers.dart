@@ -195,6 +195,7 @@ InvitationItem groupInvitationFromRow(Map<String, dynamic> r) {
     id: r['invitation_id'] as String,
     title: r['group_name'] as String,
     inviterName: inviter,
+    inviterAvatarUrl: r['inviter_avatar_url'] as String?,
     inviterHandle: username == null ? '' : '@$username',
     organizerName: inviter,
     timestamp: _ago(DateTime.parse(r['created_at'] as String)),

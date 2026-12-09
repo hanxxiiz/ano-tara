@@ -75,17 +75,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
               const SizedBox(height: 20),
 
-              // Solid Orange Brand Graphic Circle
-              Container(
-                width: 130,
-                height: 130,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                ),
-              ),
+              // Ano Tara logo
+              Image.asset('assets/icons/logo.png', width: 130, height: 130),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 6),
 
               // Title: "Create Your Account"
               Text(
@@ -122,10 +115,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 16),
 
               // Username
-              AppInputField(
-                label: 'Username',
-                controller: _usernameController,
-              ),
+              AppInputField(label: 'Username', controller: _usernameController),
 
               const SizedBox(height: 16),
 
@@ -171,7 +161,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
               // Continue with Google Button
               AppButton.google(
                 onPressed: () {
-                  Navigator.of(context).pushReplacementNamed(AppRoutes.onboarding);
+                  Navigator.of(
+                    context,
+                  ).pushReplacementNamed(AppRoutes.onboarding);
                 },
               ),
 
@@ -191,7 +183,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   GestureDetector(
                     onTap: () {
-                      Navigator.of(context).pushReplacementNamed(AppRoutes.login);
+                      Navigator.of(
+                        context,
+                      ).pushReplacementNamed(AppRoutes.login);
                     },
                     child: Text(
                       'Log In',
