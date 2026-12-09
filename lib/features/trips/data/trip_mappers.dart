@@ -191,6 +191,7 @@ InvitationItem tripInvitationFromRow(Map<String, dynamic> row) {
     id: row['trip_id'] as String,
     title: row['trip_name'] as String,
     inviterName: inviter,
+    inviterAvatarUrl: row['inviter_avatar_url'] as String?,
     inviterHandle: '@${row['inviter_username'] ?? ''}',
     organizerName: _fullName(
       row['organizer_first_name'],

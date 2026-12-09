@@ -4,7 +4,9 @@ import 'package:iconsax/iconsax.dart';
 import '../components/atoms/app_button.dart';
 import '../components/invitation_hero_avatar.dart';
 import '../components/invitation_tile.dart';
+import '../components/molecules/app_toast.dart';
 import '../components/organisms/app_top_bar.dart';
+import '../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../models/notification_models.dart';
 import '../theme/app_theme.dart';
 import '../core/theme/slide_page_route.dart';
@@ -55,6 +57,10 @@ class GroupInvitationScreen extends StatelessWidget {
       await submit?.call(decision);
     } catch (e) {
       if (!context.mounted) return;
+      if (e is GroupQuotaException) {
+        showAppToast(context, e.message, type: AppToastType.error);
+        return;
+      }
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(e.toString())));
@@ -97,9 +103,10 @@ class GroupInvitationScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Centered Hero Avatar + Mail Badge
-                    const Center(
+                    Center(
                       child: InvitationHeroAvatar(
                         badgeIcon: Icons.mark_email_unread_rounded,
+                        imageUrl: invitation.inviterAvatarUrl,
                         size: 98,
                       ),
                     ),

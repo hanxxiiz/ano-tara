@@ -107,9 +107,10 @@ class TripInvitationScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Centered Hero Avatar + Paper-Plane Badge
-                    const Center(
+                    Center(
                       child: InvitationHeroAvatar(
                         badgeIcon: Icons.near_me_rounded,
+                        imageUrl: invitation.inviterAvatarUrl,
                         size: 98,
                       ),
                     ),

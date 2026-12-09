@@ -4,7 +4,6 @@ import '../../app_routes.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../atoms/app_icon.dart';
-import '../../app_routes.dart';
 
 /// Reusable non-scrollable top navigation bar matching Ano Tara Figma designs.
 /// Pinned at the top of Scaffold so profile, notifications, and settings NEVER scroll with page content.
@@ -179,16 +178,10 @@ class _AppMainTopBarState extends State<AppMainTopBar> {
                 scale: _isProfilePressed ? 0.90 : 1.0,
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                child: Image.asset(
+                  'assets/icons/logo.png',
                   width: 42,
                   height: 42,
-                  decoration: BoxDecoration(
-                    color: _isProfilePressed
-                        ? AppColors.primaryNavy
-                        : AppColors.secondaryDark,
-                    shape: BoxShape.circle,
-                  ),
                 ),
               ),
             ),

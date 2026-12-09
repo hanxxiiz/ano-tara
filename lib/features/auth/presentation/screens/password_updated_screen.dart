@@ -1,10 +1,10 @@
-﻿import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
+import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../core/utils/app_responsive.dart';
 import '../../../../components/atoms/app_button.dart';
+import '../../../../components/molecules/success_animation.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/routes/app_routes.dart';
 
@@ -25,27 +25,7 @@ class PasswordUpdatedScreen extends StatelessWidget {
             children: [
               const Spacer(flex: 2),
 
-              // Orange Checkmark Shield Graphic
-              Container(
-                width: 90,
-                height: 90,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Color(0x33E24B27),
-                      blurRadius: 20,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Iconsax.tick_circle,
-                  color: AppColors.white,
-                  size: 46,
-                ),
-              ),
+              const SuccessAnimation(),
               const SizedBox(height: 28),
 
               Text(
@@ -68,10 +48,9 @@ class PasswordUpdatedScreen extends StatelessWidget {
                 text: 'Back to Login',
                 variant: AppButtonVariant.primaryNavy,
                 onPressed: () {
-                  Navigator.of(context).pushNamedAndRemoveUntil(
-                    AppRoutes.login,
-                    (route) => false,
-                  );
+                  Navigator.of(
+                    context,
+                  ).pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
                 },
               ),
               const SizedBox(height: 16),

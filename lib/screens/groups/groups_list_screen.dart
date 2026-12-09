@@ -291,7 +291,10 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = _filter.apply(_groups, query: _query);
+    final eligibleGroups = widget.selectGroupForTrip
+        ? _groups.where((group) => group.role == GroupRole.organizer).toList()
+        : _groups;
+    final groups = _filter.apply(eligibleGroups, query: _query);
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -327,6 +330,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
               hintText: 'Search groups...',
               onChanged: (value) => setState(() => _query = value),
               onFilterTap: _openFilter,
+              showFilterButton: !widget.selectGroupForTrip,
             ),
             const SizedBox(height: 16),
             if (!widget.selectGroupForTrip)
@@ -362,7 +366,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
                   ),
                 ],
               ),
-            const SizedBox(height: 22),
+            SizedBox(height: widget.selectGroupForTrip ? 6 : 22),
             if (_loading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
@@ -404,11 +408,30 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
               )
             else if (groups.isEmpty)
               AppEmptyState(
-                icon: Iconsax.people,
-                title: _groups.isEmpty ? 'No groups yet' : 'No groups found',
-                message: _groups.isEmpty
-                    ? 'Create a group or join one with a code.'
+                icon: widget.selectGroupForTrip
+                    ? Iconsax.profile_2user5
+                    : Iconsax.people,
+                title: eligibleGroups.isEmpty
+                    ? widget.selectGroupForTrip
+                          ? 'No groups to plan with yet'
+                          : 'No groups yet'
+                    : 'No groups found',
+                message: eligibleGroups.isEmpty
+                    ? widget.selectGroupForTrip
+                          ? 'Create a group to start planning a trip together.'
+                          : 'Create a group or join one with a code.'
+                    : widget.selectGroupForTrip
+                    ? 'Try a different search.'
                     : 'Try a different search or filter.',
+                action: widget.selectGroupForTrip && eligibleGroups.isEmpty
+                    ? AppButton(
+                        text: 'Create Group',
+                        isFullWidth: false,
+                        customHeight: 44,
+                        borderRadius: 14,
+                        onPressed: _createGroup,
+                      )
+                    : null,
               )
             else
               for (final group in groups)

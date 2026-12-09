@@ -36,6 +36,9 @@ export function createGenerationHandler({ createClient, env }) {
       const { error } = await user.rpc('anotara_request_itinerary_generation', { p_trip_id: input.trip_id, p_input_data: {} });
       if (error) {
         console.error('Itinerary generation: quota or authorization check failed', { code: error.code });
+        if (error.hint === 'quota_exceeded:ai_generations') {
+          return reply({ error: 'You have reached your AI generation limit for this plan period.', code: 'quota_exceeded:ai_generations' }, 403);
+        }
         return reply({ error: 'Unable to start generation; check permissions and your AI quota.' }, 403);
       }
       return reply(await generateDraft(context, input, config, { startedAt }));

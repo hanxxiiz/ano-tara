@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 
 import '../../../../app_routes.dart';
 import '../../../../components/atoms/app_button.dart';
-import '../../../../components/atoms/app_icon.dart';
+import '../../../../components/molecules/success_animation.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../models/subscription_plan.dart';
@@ -44,11 +43,7 @@ class PaymentSuccessScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     child: Column(
                       children: [
-                        const AppIcon(
-                          Iconsax.verify5,
-                          size: 136,
-                          color: AppColors.primaryOrange,
-                        ),
+                        const SuccessAnimation(),
                         const SizedBox(height: 28),
                         Text(
                           'Payment Successful!',

@@ -11,6 +11,7 @@ import '../../components/atoms/app_input_field.dart';
 import '../../components/molecules/app_bottom_sheet.dart';
 import '../../components/molecules/app_filter_sort_sheet.dart';
 import '../../components/molecules/app_radio_option.dart';
+import '../../components/molecules/success_animation.dart';
 import '../../components/organisms/availability_calendar.dart';
 import '../../components/organisms/availability_member_filter.dart';
 import '../../core/constants/app_colors.dart';
@@ -1252,6 +1253,7 @@ Future<bool> showJoinSuccessSheet(
     context,
     icon: Icons.verified,
     iconColor: AppColors.primaryNavy,
+    showSuccessAnimation: true,
     title: 'Successfully Joined!',
     message:
         "You've joined $groupName! You can now view the group's trips, "
@@ -1548,6 +1550,7 @@ Future<bool> _showStatusSheet(
   BuildContext context, {
   required IconData icon,
   required Color iconColor,
+  bool showSuccessAnimation = false,
   required String title,
   required String message,
   required String confirmLabel,
@@ -1563,7 +1566,11 @@ Future<bool> _showStatusSheet(
           children: [
             // AppIcon paints solid Iconsax glyphs as vector paths, so they
             // stay centered on Android (text shaping offsets them).
-            Center(child: AppIcon(icon, size: 78, color: iconColor)),
+            Center(
+              child: showSuccessAnimation
+                  ? const SuccessAnimation(width: 190)
+                  : AppIcon(icon, size: 78, color: iconColor),
+            ),
             const SizedBox(height: 18),
             Text(
               title,

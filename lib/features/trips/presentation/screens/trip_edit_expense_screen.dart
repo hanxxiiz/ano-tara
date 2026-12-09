@@ -82,7 +82,6 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
   late Map<String, TextEditingController> _customAmountControllers;
   late List<String> _payerDropdownItems;
   late Map<String, TripExpenseSettlement> _payerOptions;
-  late int _dayNumber;
   late String _category;
   bool _saving = false;
   String? _saveError;
@@ -139,9 +138,6 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
             ?.key ??
         '';
     _isCustomSplit = widget.expense.isCustomSplit;
-    _dayNumber = widget.expense.dayNumber <= widget.totalDays
-        ? widget.expense.dayNumber
-        : 0;
     _category = widget.expense.category;
   }
 
@@ -286,7 +282,6 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       title: _titleController.text.trim(),
       totalAmount: _parsedTotalAmount,
       category: _category,
-      dayNumber: _dayNumber,
       paidById: payer.id,
       paidByName: payer.memberName,
       isPaidByYou: payer.isCurrentUser,
@@ -498,44 +493,49 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               decoration: BoxDecoration(
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
                 boxShadow: kTripHardShadow,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  // Solid Yellow Top Header Strip matching Figma 10.05 & 10.06
-                  Container(
-                    height: 44,
-                    width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: AppColors.semanticYellow,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: AppColors.secondaryDark,
-                          width: 1.8,
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Column(
+                  children: [
+                    // Solid Yellow Top Header Strip matching Figma 10.05 & 10.06
+                    Container(
+                      height: 44,
+                      width: double.infinity,
+                      decoration: const BoxDecoration(
+                        color: AppColors.semanticYellow,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: AppColors.secondaryDark,
+                            width: 1.8,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  for (int i = 0; i < included.length; i++) ...[
-                    _MemberSplitTableRow(
-                      member: included[i],
-                      isCustomSplit: _isCustomSplit,
-                      equalShareAmount: equalShares[included[i].id] ?? 0,
-                      controller: _customAmountControllers[included[i].id]!,
-                      onAmountChanged: (_) {
-                        setState(() => _splitError = null);
-                      },
-                    ),
-                    if (i < included.length - 1)
-                      const Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: AppColors.borderLight,
+                    for (int i = 0; i < included.length; i++) ...[
+                      _MemberSplitTableRow(
+                        member: included[i],
+                        isCustomSplit: _isCustomSplit,
+                        equalShareAmount: equalShares[included[i].id] ?? 0,
+                        controller: _customAmountControllers[included[i].id]!,
+                        onAmountChanged: (_) {
+                          setState(() => _splitError = null);
+                        },
                       ),
+                      if (i < included.length - 1)
+                        const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppColors.borderLight,
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
 
@@ -579,26 +579,6 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               ),
               const SizedBox(height: 16),
             ],
-            AppDropdownField(
-              label: 'Trip day',
-              hintText: 'Select a trip day',
-              selectedValue: _dayNumber == 0
-                  ? 'No day assigned'
-                  : 'Day $_dayNumber',
-              items: [
-                'No day assigned',
-                for (var day = 1; day <= widget.totalDays; day++) 'Day $day',
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(
-                    () => _dayNumber = int.tryParse(value.split(' ').last) ?? 0,
-                  );
-                }
-              },
-            ),
-            const SizedBox(height: 16),
-
             if (message != null) ...[
               const SizedBox(height: 12),
               Text(

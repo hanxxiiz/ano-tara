@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../../../components/atoms/app_button.dart';
-import '../../../../components/atoms/app_icon.dart';
+import '../../../../components/molecules/success_animation.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
@@ -344,11 +344,7 @@ class _TripReadyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppIcon(
-              Iconsax.verify5,
-              size: 155,
-              color: AppColors.primaryOrange,
-            ),
+            const SuccessAnimation(),
             const SizedBox(height: 22),
             Text(
               'Your trip is ready!',

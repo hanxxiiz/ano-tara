@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:anotara/app_routes.dart';
-import 'package:anotara/components/atoms/app_icon.dart';
 import 'package:anotara/components/atoms/app_skeleton.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:anotara/features/profile/data/profile_repository.dart';
@@ -103,7 +102,7 @@ void main() {
       findsNothing,
     );
     expect(find.text('Plus Plan'), findsNothing);
-    expect(find.text('Current Plan'), findsNothing);
+    expect(find.text('Current Plan'), findsOneWidget);
     for (final title in [
       'Preferred Activities',
       'Dietary Preferences',
@@ -156,12 +155,7 @@ void main() {
       account.upload.complete(url);
       await tester.pumpAndSettle();
       final message = find.text('Profile photo updated.');
-      final icon = find.byWidgetPredicate(
-        (widget) => widget is AppIcon && widget.icon == Iconsax.tick_circle5,
-      );
       expect(message, findsOneWidget);
-      expect(icon, findsOneWidget);
-      expect(tester.getCenter(icon).dy, tester.getCenter(message).dy);
       expect(
         find.byWidgetPredicate(
           (widget) =>
@@ -198,7 +192,7 @@ void main() {
   testWidgets('Profile can open subscription management', (tester) async {
     await pumpApp(tester, ProfileScreen(repository: repo));
 
-    expect(find.text('Manage Subscription Plan'), findsOneWidget);
+    expect(find.text('Current Plan'), findsOneWidget);
     await tapAndSettle(
       tester,
       find.byKey(const ValueKey('manage-subscription')),

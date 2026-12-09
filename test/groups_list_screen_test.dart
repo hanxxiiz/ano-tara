@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:anotara/app_routes.dart';
 import 'package:anotara/components/organisms/app_bottom_navigation.dart';
 import 'package:anotara/components/organisms/group_list_card.dart';
+import 'package:anotara/components/molecules/app_empty_state.dart';
 import 'package:anotara/features/profile/presentation/screens/profile_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/create_trip_screen.dart';
 import 'package:anotara/models/group_models.dart';
@@ -94,23 +95,90 @@ void main() {
 
       await tester.tap(navItem(find.byIcon(Iconsax.add)));
       await tester.pumpAndSettle();
-      if (entry.key != 'Group details') {
-        expect(find.text('Choose a group'), findsOneWidget);
-        await tester.tap(find.byType(GroupListCard).first);
-        await tester.pumpAndSettle();
-      }
-      expect(find.byType(CreateTripScreen), findsOneWidget);
-
-      navigator.currentState!.pop();
+      await tester.tap(find.byKey(const ValueKey('create-action-Plan a Trip')));
       await tester.pumpAndSettle();
-      if (entry.key != 'Group details') {
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-      }
+      expect(find.text('Choose a group'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(navItem(find.text('Home')));
       await tester.pumpAndSettle();
       expect(find.text('Home destination'), findsOneWidget);
     });
+  }
+
+  testWidgets('create menu opens the group creation flow', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: const Scaffold(
+          bottomNavigationBar: AppBottomNavigation(currentIndex: 0),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Iconsax.add));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create Group'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateGroupScreen), findsOneWidget);
+  });
+
+  testWidgets('group picker shows only organized groups and keeps search', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupsListScreen(
+          selectGroupForTrip: true,
+          initialGroups: GroupSummary.sampleList(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Filter'), findsNothing);
+    expect(find.text('Group 4'), findsOneWidget);
+    expect(find.text('The Group'), findsOneWidget);
+    expect(find.text('Twice'), findsNothing);
+    expect(find.text('Blackpink'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'twice');
+    await tester.pumpAndSettle();
+    expect(find.text('No groups found'), findsOneWidget);
+    expect(find.text('Try a different search.'), findsOneWidget);
+    expect(find.text('Create Group'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'Group 4');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(GroupListCard));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTripScreen), findsOneWidget);
+  });
+
+  for (final groups in [
+    <GroupSummary>[],
+    GroupSummary.sampleList().where((g) => g.role == GroupRole.member).toList(),
+  ]) {
+    testWidgets(
+      'group picker empty state offers group creation (${groups.length} member groups)',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: GroupsListScreen(
+              selectGroupForTrip: true,
+              initialGroups: groups,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AppEmptyState), findsOneWidget);
+        expect(find.text('No groups to plan with yet'), findsOneWidget);
+        expect(find.bySemanticsLabel('Filter'), findsNothing);
+        await tester.tap(find.text('Create Group'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateGroupScreen), findsOneWidget);
+      },
+    );
   }
 
   Future<void> pumpList(WidgetTester tester) async {

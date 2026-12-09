@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:iconsax/iconsax.dart';
 import '../../components/atoms/app_button.dart';
-import '../../components/atoms/app_icon.dart';
+import '../../components/molecules/success_animation.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import 'add_expense_category_screen.dart';
@@ -35,20 +34,7 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(flex: 3),
-              Container(
-                width: 176,
-                height: 176,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                ),
-                child: const AppIcon(
-                  Iconsax.wallet_add_15,
-                  color: AppColors.white,
-                  size: 98,
-                ),
-              ),
+              const SuccessAnimation(),
               const SizedBox(height: 26),
               Text(
                 'Expense Added!',
