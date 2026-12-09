@@ -18,6 +18,7 @@ import '../../components/organisms/group_member_card.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/theme/slide_page_route.dart';
+import '../../core/theme/container_transform_route.dart';
 import '../../core/theme/smooth_page_route.dart';
 import '../../features/profile/presentation/screens/member_profile_screen.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
@@ -475,15 +476,20 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           for (final member in members)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: GroupMemberCard(
-                member: member,
-                // Organizer-only; organizers cannot remove themselves.
-                onRemove: _group.isOrganizer && !member.isCurrentUser
-                    ? () => _confirmRemoveMember(member)
-                    : null,
-                onTap: () => Navigator.of(context).push(
-                  SlidePageRoute<void>(
-                    page: MemberProfileScreen(member: member),
+              child: Builder(
+                builder: (itemContext) => GroupMemberCard(
+                  member: member,
+                  // Organizer-only; organizers cannot remove themselves.
+                  onRemove: _group.isOrganizer && !member.isCurrentUser
+                      ? () => _confirmRemoveMember(member)
+                      : null,
+                  // Grows out of the tapped card (container transform).
+                  onTap: () => Navigator.of(context).push(
+                    containerTransformRoute<void>(
+                      itemContext,
+                      page: MemberProfileScreen(member: member),
+                      radius: 15,
+                    ),
                   ),
                 ),
               ),
