@@ -362,6 +362,7 @@ class GroupDetails {
 
   GroupDetails copyWith({
     String? name,
+    GroupRole? currentUserRole,
     String? description,
     String? inviteCode,
     List<GroupMember>? members,
@@ -373,7 +374,7 @@ class GroupDetails {
     name: name ?? this.name,
     description: description ?? this.description,
     inviteCode: inviteCode ?? this.inviteCode,
-    currentUserRole: currentUserRole,
+    currentUserRole: currentUserRole ?? this.currentUserRole,
     members: members ?? this.members,
     trips: trips ?? this.trips,
     availability: availability ?? this.availability,
@@ -614,9 +615,9 @@ class GroupSummary {
     required this.organizerName,
     required this.role,
     required this.memberNames,
+    this.memberAvatarUrls = const [],
     required this.activity,
     required this.createdAt,
-    this.memberAvatarUrls = const [],
     this.latestTripTitle,
     this.nextTripTitle,
     this.avatarUrl,
@@ -634,8 +635,12 @@ class GroupSummary {
       name: group.name,
       organizerName: organizerName ?? organizer?.name ?? '',
       role: group.currentUserRole,
-      memberNames: group.availabilityMembers.map((member) => member.name).toList(),
-      memberAvatarUrls: group.availabilityMembers.map((member) => member.avatarUrl).toList(),
+      memberNames: group.availabilityMembers
+          .map((member) => member.name)
+          .toList(),
+      memberAvatarUrls: group.availabilityMembers
+          .map((member) => member.avatarUrl)
+          .toList(),
       latestTripTitle: group.trips.lastOrNull?.title,
       activity: GroupActivity.noActiveTrip,
       createdAt: createdAt ?? DateTime.now(),

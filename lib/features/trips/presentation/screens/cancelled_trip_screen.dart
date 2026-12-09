@@ -6,6 +6,7 @@ import '../../../../components/atoms/app_icon.dart';
 import '../../../../components/atoms/app_input_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
+import '../../data/trip_expense_repository.dart';
 import '../../domain/trip_view_models.dart';
 import '../widgets/trip_card_widgets.dart';
 import '../widgets/historical_trip_layout.dart';
@@ -16,6 +17,7 @@ class CancelledTripScreen extends StatefulWidget {
     required this.trip,
     this.canManage = true,
     this.showBackButton = false,
+    this.expenseRepository,
     this.onDelete,
     this.onReasonChanged,
   });
@@ -23,9 +25,9 @@ class CancelledTripScreen extends StatefulWidget {
   final TripDetailData trip;
   final bool canManage;
   final bool showBackButton;
+  final TripExpenseRepository? expenseRepository;
   final Future<bool> Function()? onDelete;
   final Future<bool> Function(String reason)? onReasonChanged;
-
 
   @override
   State<CancelledTripScreen> createState() => _CancelledTripScreenState();
@@ -40,8 +42,11 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
     trip: widget.trip,
     canManage: widget.canManage,
     showBackButton: widget.showBackButton,
+    expenseRepository: widget.expenseRepository,
     onDelete: widget.onDelete,
-    statusCard: _buildStatusCard(),
+    statusCard: const SizedBox.shrink(),
+    statusCardBuilder: (hasExpenses, onViewExpenses) =>
+        _buildStatusCard(hasExpenses, onViewExpenses),
   );
 
   void _showEditCancellationReasonModal() {
@@ -55,17 +60,11 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
           initialReason: _cancellationReason,
           onSave: (updated) async {
             final next = updated.isEmpty ? 'No reason provided.' : updated;
-            final ok = await (widget.onReasonChanged?.call(next) ??
-                Future.value(true));
+            final ok =
+                await (widget.onReasonChanged?.call(next) ??
+                    Future.value(true));
             if (!ok || !mounted) return;
             setState(() => _cancellationReason = next);
-
-
-
-
-
-
-
           },
         );
       },
@@ -73,7 +72,7 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
   }
 
   /// Cancelled Trip Banner & Reason Card matching Figma 11.10 (strictly non-editable).
-  Widget _buildStatusCard() {
+  Widget _buildStatusCard(bool hasExpenses, VoidCallback onViewExpenses) {
     final trip = widget.trip;
     return Container(
       decoration: BoxDecoration(
@@ -236,49 +235,64 @@ class _CancelledTripScreenState extends State<CancelledTripScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                if (hasExpenses) ...[
+                  const SizedBox(height: 14),
 
-                // Soft Peach "Existing Expenses" Callout
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFBE1DA),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const AppIcon(
-                            Iconsax.warning_25,
-                            color: AppColors.primaryOrange,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Existing Expenses',
-                            style: AppTypography.titleMedium.copyWith(
+                  // Soft Peach "Existing Expenses" Callout
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFBE1DA),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const AppIcon(
+                              Iconsax.warning_25,
                               color: AppColors.primaryOrange,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13.5,
+                              size: 18,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'This trip has been cancelled, but any recorded expenses will remain accessible. Please review and settle any outstanding balances.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 12,
-                          height: 1.4,
+                            const SizedBox(width: 6),
+                            Text(
+                              'Existing Expenses',
+                              style: AppTypography.titleMedium.copyWith(
+                                color: AppColors.primaryOrange,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          'This trip has been cancelled, but any recorded expenses will remain accessible. Please review and settle any outstanding balances.',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.secondaryDark,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  AppButton(
+                    text: 'View Expenses',
+                    variant: AppButtonVariant.primaryOrange,
+                    customHeight: 48,
+                    borderRadius: 14,
+                    iconLeading: const Icon(
+                      Iconsax.wallet_2,
+                      color: AppColors.white,
+                      size: 20,
+                    ),
+                    onPressed: onViewExpenses,
+                  ),
+                ],
               ],
             ),
           ),

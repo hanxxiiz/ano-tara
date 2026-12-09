@@ -212,7 +212,15 @@ void main() {
 
     expect(find.text('Member'), findsOneWidget);
     expect(find.bySemanticsLabel('Group actions'), findsNothing);
-    expect(find.text('Plan a Trip'), findsOneWidget);
+    expect(find.text('Plan a Trip'), findsNothing);
+    expect(find.byTooltip('Leave group'), findsOneWidget);
+    await tester.tap(find.byTooltip('Leave group'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave Group'), findsWidgets);
+    expect(find.textContaining('outstanding debts'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Leave group'), findsOneWidget);
   });
 
   testWidgets('tabs swap content in place without pushing routes', (

@@ -1,4 +1,6 @@
 import 'package:iconsax/iconsax.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../../models/notification_models.dart';
 import 'trip_repository.dart';
@@ -6,6 +8,23 @@ import 'trip_repository.dart';
 // Trips are whole calendar days in Asia/Manila (the database default).
 // Manila is UTC+8 all year, so a fixed offset is enough.
 const _manila = Duration(hours: 8);
+
+bool _timeZonesReady = false;
+
+DateTime? tripStartOfDayInstant(Object? value, String? zoneName) {
+  if (value == null) return null;
+  if (!_timeZonesReady) {
+    tzdata.initializeTimeZones();
+    _timeZonesReady = true;
+  }
+  try {
+    final zone = tz.getLocation(zoneName ?? 'Asia/Manila');
+    final wall = tz.TZDateTime.from(DateTime.parse(value as String), zone);
+    return tz.TZDateTime(zone, wall.year, wall.month, wall.day).toUtc();
+  } catch (_) {
+    return null;
+  }
+}
 
 const _months = [
   'January', 'February', 'March', 'April', 'May', 'June', 'July', //
@@ -94,6 +113,10 @@ TripModel tripFromRow(Map<String, dynamic> row) {
         : '${longDay(start)} - ${longDay(end)}',
     sortDate: start,
     startsAt: start,
+    countdownStartAt: tripStartOfDayInstant(
+      row['starts_at'],
+      row['timezone_name'] as String?,
+    ),
     endsAt: end,
     meetingPlace: (row['meeting_location_name'] as String?) ?? '',
     meetingAddress: (row['meeting_location_address'] as String?) ?? '',

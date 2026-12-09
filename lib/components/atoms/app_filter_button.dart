@@ -51,15 +51,17 @@ class AppFilterButton extends StatelessWidget {
                   color: AppColors.secondaryDark,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Urbanist',
-                    color: AppColors.secondaryDark,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Urbanist',
+                      color: AppColors.secondaryDark,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (hasActiveFilters) ...[

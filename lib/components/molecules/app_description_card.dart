@@ -8,16 +8,18 @@ class AppDescriptionCard extends StatelessWidget {
     super.key,
     required this.label,
     required this.description,
+    this.minHeight = 84,
   });
 
   final String label;
   final String description;
+  final double minHeight;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 84),
+      constraints: BoxConstraints(minHeight: minHeight),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.white,

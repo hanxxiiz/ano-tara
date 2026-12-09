@@ -7,6 +7,81 @@ import '../../../../core/constants/app_typography.dart';
 
 enum TripActionChoice { edit, cancel, delete }
 
+class LeaveTripDialog extends StatelessWidget {
+  final String tripName;
+  const LeaveTripDialog({super.key, required this.tripName});
+
+  static Future<bool> show(
+    BuildContext context, {
+    required String tripName,
+  }) async {
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => LeaveTripDialog(tripName: tripName),
+    );
+    return result == true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppBottomSheetSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppModalCloseButton(
+                onTap: () => Navigator.of(context).pop(false),
+              ),
+            ),
+            const AppWarningHexagonBadge(),
+            const SizedBox(height: 16),
+            Text(
+              'Leave Trip',
+              style: AppTypography.h2.copyWith(
+                color: AppColors.secondaryDark,
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Are you sure you want to leave "$tripName"? You will lose access to this trip. Settle any outstanding trip debts or receivables first.',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.carla,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 24),
+            AppButton(
+              text: 'Leave Trip',
+              variant: AppButtonVariant.destructive,
+              customHeight: 50,
+              borderRadius: 16,
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              text: 'Cancel',
+              variant: AppButtonVariant.secondary,
+              customHeight: 50,
+              borderRadius: 16,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Trip Actions modal bottom sheet matching Figma 07.04.
 /// Only shown to the Trip Organizer.
 class TripActionsSheet extends StatelessWidget {

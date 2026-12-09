@@ -77,6 +77,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       setState(() {
         _group = _group.copyWith(
           name: fresh.name,
+          currentUserRole: fresh.currentUserRole,
           description: fresh.description,
           members: fresh.members,
           trips: fresh.trips,
@@ -243,9 +244,46 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     if (mounted) _showMessage('${member.name} was removed from the group');
   }
 
+  bool _leaving = false;
+
+  Future<void> _leaveGroup() async {
+    if (_group.isOrganizer || _leaving) return;
+    final confirmed = await showLeaveGroupSheet(
+      context,
+      groupName: _group.name,
+    );
+    if (!mounted || !confirmed || _leaving) return;
+    setState(() => _leaving = true);
+    try {
+      await _repo.leaveGroup(_group.id);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'You left ${_group.name}',
+        type: AppToastType.success,
+      );
+      Navigator.of(context).pop();
+    } on GroupLeaveBlockedException {
+      try {
+        final obligations = await _repo.leaveObligations(_group.id);
+        if (mounted) {
+          await showGroupLeaveBlockedSheet(context, obligations: obligations);
+        }
+      } on GroupException catch (e) {
+        if (mounted) _showMessage(e.message);
+      }
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => _leaving = false);
+    }
+  }
+
   Future<void> _openGroupActions() async {
-    if (!_group.isOrganizer) return;
-    final action = await showGroupActionsSheet(context);
+    final action = await showGroupActionsSheet(
+      context,
+      isOrganizer: _group.isOrganizer,
+    );
     if (!mounted || action == null) return;
 
     switch (action) {
@@ -306,6 +344,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         }
         if (!mounted) return;
         Navigator.of(context).pop(); // the list reloads when it regains focus
+      case GroupAction.leaveGroup:
+        await _leaveGroup();
     }
   }
 
@@ -316,6 +356,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         builder: (_) => ItineraryScreen(
           tripId: trip.id,
           destination: trip.location,
+          canManage: _group.isOrganizer,
           tripDays: trip.days,
         ),
       ),
@@ -324,6 +365,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
 
   /// 08.01 Create Trip → ready screen; shows the new trip afterwards.
   Future<void> _planTrip() async {
+    if (!_group.isOrganizer) return;
     final result = await Navigator.of(context).push<CreateTripResult>(
       SlideUpPageRoute(page: CreateTripScreen(group: _group)),
     );
@@ -371,6 +413,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
               isOrganizer: _group.isOrganizer,
               memberNames: _group.memberNames,
               onPlanTripTap: _planTrip,
+              onLeaveTap: _leaving ? null : _leaveGroup,
               onMenuTap: _openGroupActions,
             ),
             const SizedBox(height: 18),
@@ -401,7 +444,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       ),
       bottomNavigationBar: AppBottomNavigation(
         currentIndex: 3,
-        onCreateTrip: _planTrip,
+        onCreateTrip: _group.isOrganizer ? _planTrip : null,
       ),
     );
   }

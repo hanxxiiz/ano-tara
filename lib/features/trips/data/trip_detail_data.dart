@@ -25,6 +25,7 @@ history.TripDetailData tripDetailData(TripModel trip) {
 
   return history.TripDetailData(
     id: trip.id,
+    groupName: trip.groupName,
     title: trip.name,
     location: trip.destination,
     about: trip.description,
@@ -43,8 +44,9 @@ history.TripDetailData tripDetailData(TripModel trip) {
     shortDayDates: [for (final d in dates) shortDay(d)],
     fullDayDates: [for (final d in dates) weekdayDay(d)],
     fullDateRange: trip.fullDateRange,
-    cancelledByText:
-        cancelledAt == null ? null : 'Cancelled on ${longDay(cancelledAt)}',
+    cancelledByText: cancelledAt == null
+        ? null
+        : 'Cancelled on ${longDay(cancelledAt)}',
     cancellationReason: trip.cancellationReason,
     meetingPointName: trip.meetingPlace,
     meetingPointAddress: trip.meetingAddress,

@@ -150,7 +150,9 @@ GroupSummary groupSummaryFromRow(Map<String, dynamic> row) {
   final memberRows = [
     for (final m in (row['member_rows'] as List? ?? const [])) _map(m)!,
   ];
-  final trips = row['trip_rows'] as List? ?? const [];
+  final trips =
+      row['trip_rows'] as List? ??
+      (row['latest_trip'] == null ? const [] : [row['latest_trip']]);
   final statuses = trips.map((trip) => _tripStatus(trip['status'])).toSet();
   final organizerRow = memberRows
       .where((m) => m['role'] == 'organizer')

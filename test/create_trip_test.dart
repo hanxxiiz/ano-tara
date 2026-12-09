@@ -89,6 +89,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  test('new trips reject past start dates and allow today', () {
+    final today = DateTime.now();
+    final c = TripEssentialsController(preventPastStartDate: true)
+      ..startDate = DateTime(today.year, today.month, today.day - 1);
+    c.validate();
+    expect(c.errorFor(TripField.startDate), 'Start date cannot be in the past');
+    c.startDate = today;
+    c.validate();
+    expect(c.errorFor(TripField.startDate), isNull);
+    c.dispose();
+  });
+
   test('end date before the start date is rejected', () {
     final c = TripEssentialsController()
       ..name.text = 'Beach trip'

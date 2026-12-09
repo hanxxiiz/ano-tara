@@ -165,34 +165,12 @@ class _TripsListScreenState extends State<TripsListScreen> {
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
                         sliver: SliverToBoxAdapter(
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              AppSearchFilterBar(
-                                hintText: 'Search trips...',
-                                controller: _searchController,
-                                onChanged: (value) =>
-                                    setState(() => _searchQuery = value),
-                                onFilterTap: _openFilterSheet,
-                              ),
-                              if (_filterState.hasActiveFilters)
-                                Positioned(
-                                  right: -2,
-                                  top: -2,
-                                  child: Container(
-                                    width: 12,
-                                    height: 12,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryOrange,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: AppColors.secondaryDark,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                          child: AppSearchFilterBar(
+                            hintText: 'Search trips...',
+                            controller: _searchController,
+                            onChanged: (value) =>
+                                setState(() => _searchQuery = value),
+                            onFilterTap: _openFilterSheet,
                           ),
                         ),
                       ),
