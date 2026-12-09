@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/member_preferences.dart';
@@ -7,6 +8,7 @@ import '../../services/preferences_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/auth_widgets.dart';
 import '../../widgets/onboarding_widgets.dart';
+import '../../app_routes.dart';
 import 'onboarding_steps.dart';
 
 /// The 6-step onboarding questionnaire.
@@ -14,10 +16,16 @@ import 'onboarding_steps.dart';
 /// After sign up it ends at Home. With [editing] set, it loads the saved
 /// answers first and pops back with `true` once they are saved.
 class OnboardingFlow extends StatefulWidget {
-  const OnboardingFlow({super.key, this.editing = false, this.service});
+  const OnboardingFlow({
+    super.key,
+    this.editing = false,
+    this.service,
+    this.onCompleted,
+  });
 
   final bool editing;
   final PreferencesService? service;
+  final VoidCallback? onCompleted;
 
   @override
   State<OnboardingFlow> createState() => _OnboardingFlowState();
@@ -40,10 +48,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final _dietary = <String>{};
   final _allergies = <String>{};
 
-  /// No longer asked during onboarding; kept so editing preserves any days
-  /// saved earlier.
-  final _days = <String>{};
-  int _budget = 2000;
+  num _budgetMin = 2000;
+  num _budgetMax = 10000;
   TravelPace? _pace;
 
   final _activitiesOther = TextEditingController();
@@ -97,11 +103,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _allergies,
       _allergiesOther,
     );
-    _budget = budgetStops.contains(p.budget) ? p.budget : 2000;
+    final (minimum, maximum) = onboardingBudgetRange(p.budgetMin, p.budgetMax);
+    _budgetMin = minimum;
+    _budgetMax = maximum;
     _pace = TravelPace.values.where((v) => v.name == p.travelPace).firstOrNull;
-    _days
-      ..clear()
-      ..addAll(p.availableDays.where(weekDays.contains));
     _notes.text = p.notes;
   }
 
@@ -134,9 +139,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     activities: _collect(_activities, _activitiesOther),
     dietaryPreferences: _collect(_dietary, _dietaryOther),
     allergies: _collect(_allergies, _allergiesOther),
-    budget: _budget,
+    budgetMin: _budgetMin,
+    budgetMax: _budgetMax,
     travelPace: _pace?.name,
-    availableDays: weekDays.where(_days.contains).toList(),
     notes: _notes.text.trim(),
   );
 
@@ -198,7 +203,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       return;
     } catch (e) {
       debugPrint('SAVE FAILED: $e');
-      _showMessage("Couldn't save your answers. Please try again.");
+      _showMessage(
+        kDebugMode
+            ? 'Save failed: $e'
+            : "Couldn't save your answers. Please try again.",
+      );
       if (mounted) setState(() => _saving = false);
       return;
     }
@@ -213,8 +222,16 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _showMessage('Preferences updated.');
       Navigator.of(context).pop(true);
     } else {
-      // Rebuilds AuthGate, which now finds saved preferences and shows Home.
-      Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+      // When embedded in AuthGate, refresh its database check. When opened as
+      // a standalone route, take the user directly to Home after saving.
+      final onCompleted = widget.onCompleted;
+      if (onCompleted != null) {
+        onCompleted();
+      } else {
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
+      }
     }
   }
 
@@ -241,8 +258,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         otherController: _allergiesOther,
       ),
       3 => BudgetStep(
-        budget: _budget,
-        onChanged: (v) => setState(() => _budget = v),
+        minimum: _budgetMin,
+        maximum: _budgetMax,
+        onChanged: (min, max) => setState(() {
+          _budgetMin = min;
+          _budgetMax = max;
+        }),
       ),
       4 => PaceStep(pace: _pace, onChanged: (v) => setState(() => _pace = v)),
       _ => NotesStep(controller: _notes),

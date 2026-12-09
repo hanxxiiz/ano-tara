@@ -521,7 +521,7 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
                 ),
               ),
             ),
-            _SmallToolbarChip(
+            ExpenseToolbarChip(
               icon: kFilterIcon,
               label: _categoryFilter == null
                   ? 'Filter'
@@ -531,7 +531,7 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
               onTap: _isSelectMode ? null : _openFilterSheet,
             ),
             const SizedBox(width: 8),
-            _SmallToolbarChip(
+            ExpenseToolbarChip(
               icon: Icons.check_box_outlined,
               label: 'Select',
               muted: _isSelectMode,
@@ -577,61 +577,6 @@ class _ViewExpensesScreenState extends State<ViewExpensesScreen> {
           DashedAddExpenseButton(onTap: _openAddExpense),
         ],
       ],
-    );
-  }
-}
-
-class _SmallToolbarChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool muted;
-  final bool highlighted;
-
-  const _SmallToolbarChip({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.muted = false,
-    this.highlighted = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = muted
-        ? AppColors.shayne
-        : (highlighted ? AppColors.white : AppColors.secondaryDark);
-    final bg = highlighted ? AppColors.primaryNavy : const Color(0xFFE0DDE8);
-    final border = muted ? AppColors.shayne : AppColors.secondaryDark;
-
-    return GestureDetector(
-      onTap: muted ? null : onTap,
-      child: Opacity(
-        opacity: muted ? 0.65 : 1.0,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(color: border, width: 1.2),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: AppTypography.caption.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

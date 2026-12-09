@@ -1,5 +1,4 @@
 BEGIN;
-
 SET LOCAL lock_timeout = '5s';
 
 CREATE FUNCTION public.anotara_get_member_destination_context(p_trip_id uuid,p_member_id uuid)
@@ -45,13 +44,10 @@ BEGIN
   RETURN v_context;
 END;
 $fn$;
-
 REVOKE ALL ON FUNCTION public.anotara_get_member_destination_context(uuid,uuid),
  public.anotara_claim_member_destination_route(uuid,uuid,double precision,double precision)
  FROM PUBLIC,anon,authenticated;
-
 GRANT EXECUTE ON FUNCTION public.anotara_get_member_destination_context(uuid,uuid),
  public.anotara_claim_member_destination_route(uuid,uuid,double precision,double precision)
  TO authenticated;
-
 COMMIT;

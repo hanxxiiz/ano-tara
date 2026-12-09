@@ -54,7 +54,7 @@ class GroupMemberCard extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.white, width: 2),
             ),
-            child: AppAvatar.singleUser(size: 52),
+            child: AppAvatar.singleUser(size: 52, imageUrl: member.avatarUrl),
           ),
           const SizedBox(width: 10),
           Expanded(

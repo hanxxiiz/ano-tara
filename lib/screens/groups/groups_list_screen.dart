@@ -17,11 +17,12 @@ import '../../core/theme/slide_page_route.dart';
 import '../../core/theme/container_transform_route.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
+import '../../features/trips/presentation/screens/trip_overview_screen.dart';
+import '../../features/trips/data/trip_repository.dart' show TripRepository;
 import '../../models/group_models.dart';
 import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
-import '../../screens/notifications_screen.dart';
 import 'create_group_screen.dart';
 import 'group_details_screen.dart';
 import 'group_sheets.dart';
@@ -67,11 +68,13 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       _load();
     }
     GroupRepository.changes.addListener(_onGroupsChanged);
+    TripRepository.instance.tripsNotifier.addListener(_onGroupsChanged);
   }
 
   @override
   void dispose() {
     GroupRepository.changes.removeListener(_onGroupsChanged);
+    TripRepository.instance.tripsNotifier.removeListener(_onGroupsChanged);
     super.dispose();
   }
 
@@ -79,15 +82,18 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     if (mounted) _load();
   }
 
+  int _loadGeneration = 0;
+
   Future<void> _load() async {
     if (widget.initialGroups != null) return;
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final rows = await _repo.myGroupsDetailed();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _groups = [for (final row in rows) groupSummaryFromRow(row)];
         _loading = false;
@@ -95,7 +101,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     } catch (e) {
       // Any failure (including a mapping error) must end the spinner.
       debugPrint('Loading groups failed: $e');
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = e is GroupException
             ? e.message
@@ -106,10 +112,9 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
   }
 
   Future<GroupDetails> _detailsFor(GroupSummary group) async {
-    final cached = _created[group.id];
-    if (cached != null) return cached;
     if (widget.initialGroups != null) {
-      return GroupDetails.sample(group.name, role: group.role);
+      return _created[group.id] ??
+          GroupDetails.sample(group.name, role: group.role);
     }
     return groupDetailsFrom(await _repo.loadGroup(group.id));
   }
@@ -134,6 +139,10 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
     }
     if (!mounted) return;
     if (widget.selectGroupForTrip) {
+      if (!details.isOrganizer) {
+        _showMessage('Only the group organizer can plan a trip.');
+        return;
+      }
       _planTrip(details);
       return;
     }
@@ -158,9 +167,11 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       return;
     }
     if (!mounted) return;
-    await Navigator.of(
-      context,
-    ).push(SmoothPageRoute(page: GroupDetailsScreen(group: details)));
+    await Navigator.of(context).push(
+      SmoothPageRoute(
+        page: GroupDetailsScreen(group: details, repository: _repo),
+      ),
+    );
     if (mounted) _load();
   }
 
@@ -197,7 +208,7 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       SmoothPageRoute(
         page: GroupDetailsScreen(
           group: group.withTrip(result.trip),
-          focusedTripId: result.trip.id,
+          repository: _repo,
         ),
       ),
     );
@@ -210,6 +221,13 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
             destination: trip.location,
             tripDays: trip.days,
           ),
+        ),
+      );
+    } else {
+      navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              TripOverviewScreen(tripId: result.trip.id, groupId: group.id),
         ),
       );
     }
@@ -240,32 +258,35 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
       if (!mounted) return;
 
       if (!result.success) {
-        final tryAgain = await showInvalidCodeSheet(
-          context,
-          message: result.message,
-        );
+        final message = result.message.trim();
+        final isInvalidCode =
+            message.isEmpty ||
+            message == 'That code is not valid.' ||
+            message == 'Invalid or expired invitation code.';
+        final tryAgain = isInvalidCode
+            ? await showInvalidCodeSheet(
+                context,
+                message: message.isEmpty ? null : message,
+              )
+            : await showJoinCodeErrorSheet(context, message: message);
         if (!mounted || !tryAgain) return;
         continue;
       }
 
-      final viewGroup = await showJoinSuccessSheet(
-        context,
-        groupName: result.groupName ?? 'the group',
-      );
+      final viewGroup = result.alreadyMember
+          ? await showAlreadyMemberSheet(
+              context,
+              groupName: result.groupName ?? 'the group',
+            )
+          : await showJoinSuccessSheet(
+              context,
+              groupName: result.groupName ?? 'the group',
+            );
       if (!mounted || !viewGroup) return;
       final joinedId = result.groupId;
       if (joinedId != null) _openGroupById(joinedId);
       return;
     }
-  }
-
-  Future<void> _openInvitations() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const NotificationsScreen(initialTabIndex: 1),
-      ),
-    );
-    if (mounted) _load();
   }
 
   @override
@@ -404,42 +425,6 @@ class _GroupsListScreenState extends State<GroupsListScreen> {
         ),
       ),
 
-      floatingActionButton: widget.selectGroupForTrip
-          ? null
-          : Semantics(
-              button: true,
-              container: true,
-              label: 'Group invitations',
-              excludeSemantics: true,
-              onTap: () => _openInvitations(),
-              child: GestureDetector(
-                onTap: () => _openInvitations(),
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryNavy,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 2,
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: AppColors.secondaryDark,
-                        offset: Offset(0, 4),
-                        blurRadius: 0,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Iconsax.sms,
-                    color: AppColors.white,
-                    size: 24,
-                  ),
-                ),
-              ),
-            ),
       bottomNavigationBar: widget.selectGroupForTrip
           ? null
           : AppBottomNavigation(currentIndex: 3, onCreateTrip: _pickTripGroup),

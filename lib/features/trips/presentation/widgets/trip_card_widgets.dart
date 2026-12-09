@@ -28,12 +28,16 @@ class TripSubTopBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final List<Widget>? actions;
   final VoidCallback? onBack;
+  final IconData leadingIcon;
+  final Color? titleColor;
 
   const TripSubTopBar({
     super.key,
     required this.title,
     this.actions,
     this.onBack,
+    this.leadingIcon = Iconsax.arrow_left,
+    this.titleColor,
   });
 
   @override
@@ -59,9 +63,9 @@ class TripSubTopBar extends StatelessWidget implements PreferredSizeWidget {
             children: [
               const SizedBox(width: 6),
               IconButton(
-                icon: const Icon(
-                  Iconsax.arrow_left,
-                  color: AppColors.secondaryDark,
+                icon: Icon(
+                  leadingIcon,
+                  color: titleColor ?? AppColors.secondaryDark,
                   size: 22,
                 ),
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
@@ -69,7 +73,7 @@ class TripSubTopBar extends StatelessWidget implements PreferredSizeWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: AppTypography.topBarTitle,
+                  style: AppTypography.topBarTitle.copyWith(color: titleColor),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -91,6 +95,8 @@ class TripDayStepperHeader extends StatelessWidget {
   final int totalDays;
   final String dateSubtitle;
   final ValueChanged<int> onDayChanged;
+  final IconData previousIcon;
+  final IconData nextIcon;
 
   const TripDayStepperHeader({
     super.key,
@@ -98,6 +104,8 @@ class TripDayStepperHeader extends StatelessWidget {
     required this.totalDays,
     required this.dateSubtitle,
     required this.onDayChanged,
+    this.previousIcon = Icons.chevron_left_rounded,
+    this.nextIcon = Icons.chevron_right_rounded,
   });
 
   @override
@@ -110,7 +118,7 @@ class TripDayStepperHeader extends StatelessWidget {
         Row(
           children: [
             _StepArrowButton(
-              icon: Icons.chevron_left_rounded,
+              icon: previousIcon,
               enabled: canGoBack,
               onTap: canGoBack ? () => onDayChanged(currentDay - 1) : null,
             ),
@@ -137,7 +145,7 @@ class TripDayStepperHeader extends StatelessWidget {
               ),
             ),
             _StepArrowButton(
-              icon: Icons.chevron_right_rounded,
+              icon: nextIcon,
               enabled: canGoForward,
               onTap: canGoForward ? () => onDayChanged(currentDay + 1) : null,
             ),

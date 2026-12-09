@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../components/atoms/app_tap_bounce.dart';
+import '../../../../core/theme/smooth_page_route.dart';
+import '../../../../models/group_models.dart' show GroupMember;
+import '../../../profile/presentation/screens/member_profile_screen.dart';
 import '../../../../components/molecules/app_empty_state.dart';
 import '../../../../components/atoms/app_filter_button.dart';
 import 'package:anotara/components/molecules/app_bottom_sheet.dart';
@@ -357,62 +361,86 @@ class _MemberResponseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
-        boxShadow: kTripHardShadow,
-      ),
-      child: Row(
-        children: [
-          AppAvatar.singleUser(size: 52),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  member.fullName,
-                  style: AppTypography.titleMedium.copyWith(
-                    color: AppColors.secondaryDark,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
-                ),
-                Text(
-                  member.username,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.carla,
-                    fontSize: 12.5,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  constraints: const BoxConstraints(minWidth: 92),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _pillColor(member.status),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    member.status.label,
-                    textAlign: TextAlign.center,
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11,
+    return AppTapBounce(
+      onTap: member.id.isEmpty
+          ? null
+          : () {
+              Navigator.of(context).push(
+                SmoothPageRoute(
+                  page: MemberProfileScreen(
+                    member: GroupMember(
+                      id: member.id,
+                      name: member.fullName,
+                      handle: member.username,
+                      addedAt: DateTime.now(),
                     ),
                   ),
                 ),
-              ],
+              );
+            },
+      builder: (context, pressed) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.secondaryDark,
+              offset: Offset(0, pressed ? 2 : 4),
+              blurRadius: 0,
             ),
-          ),
-        ],
+          ],
+        ),
+        child: Row(
+          children: [
+            AppAvatar.singleUser(size: 52),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    member.fullName,
+                    style: AppTypography.titleMedium.copyWith(
+                      color: AppColors.secondaryDark,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Text(
+                    member.username,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.carla,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 92),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _pillColor(member.status),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      member.status.label,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

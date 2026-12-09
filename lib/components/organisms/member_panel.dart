@@ -8,7 +8,6 @@ class MemberData {
   final String id;
   final String name;
   final String role;
-  final List<String> availableDays;
   final String? avatarUrl;
   final bool isCurrentUser;
 
@@ -16,7 +15,6 @@ class MemberData {
     required this.id,
     required this.name,
     this.role = 'Member',
-    this.availableDays = const [],
     this.avatarUrl,
     this.isCurrentUser = false,
   });

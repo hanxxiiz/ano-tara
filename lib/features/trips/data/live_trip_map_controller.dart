@@ -8,20 +8,67 @@ class LiveTripMapController extends ChangeNotifier {
     required this.tripId,
     required this.repository,
     Future<Position> Function()? locate,
+    Stream<Position> Function()? watchPosition,
     DateTime Function()? clock,
   }) : locate = locate ?? currentTripPosition,
+       watchPosition = watchPosition ?? watchTripPosition,
+       _watchPositionOnResume =
+           watchPosition ?? (() => watchTripPosition(requestAccess: false)),
        clock = clock ?? DateTime.now,
        accountId = repository.userId;
   final String tripId;
   final LiveTripMapRepository repository;
   final String? accountId;
   final Future<Position> Function() locate;
+  final Stream<Position> Function() watchPosition;
+  final Stream<Position> Function() _watchPositionOnResume;
   final DateTime Function() clock;
   Map<String, dynamic>? data, route;
   List<Map<String, dynamic>> traffic = [];
   String? loadError, locationError, routeError;
   bool loading = true, sharingBusy = false, routingBusy = false;
   bool publishing = false, navigating = false;
+  bool? _sharingIntent;
+  bool _sharingSessionEnabled = false;
+  int _sharingGeneration = 0;
+  Future<void> _sharingWrites = Future<void>.value();
+  Future<Position>? _positionTask;
+  String? _lastClockState;
+  String? destinationMemberId, _targetCapturedAt;
+  int? _activeRouteRequest;
+  DateTime? _routeRetryAt;
+  Position? routeOrigin;
+  Position? _viewerPosition;
+  StreamSubscription<Position>? _locationSubscription;
+  bool _started = false, _localLocationAttempted = false;
+  bool _localLocationFailed = false;
+  bool _locationAccessRequested = false;
+  int _locationGeneration = 0;
+  // This position stays on the device. Only the explicit sharing path publishes.
+  Position? get viewerPosition =>
+      _valid && _active && open ? _viewerPosition : null;
+  bool get _localLocationAllowed =>
+      _valid &&
+      _active &&
+      (open || (loading && data == null && loadError == null));
+  Map<String, dynamic>? get destinationMember =>
+      members.where((m) => m['user_id'] == destinationMemberId).firstOrNull;
+  bool get directionsAllowed => destinationMemberId == null
+      ? placeRoutingAllowed
+      : open && destinationMember != null;
+  bool get placeRoutingAllowed =>
+      routingAllowed ||
+      (open &&
+          data?['phase'] == 'itinerary' &&
+          activity?['latitude'] is num &&
+          activity?['longitude'] is num);
+  String get _placeSignature {
+    final place = data?['phase'] == 'meetup'
+        ? (data?['meeting_point'] as Map?)
+        : activity;
+    return '${data?['phase']}|${place?['id']}|${place?['key']}|${place?['latitude']}|${place?['longitude']}|${place?['ends_at']}';
+  }
+
   bool _disposed = false, _active = true, _reading = false;
   int _routeGeneration = 0, _publishGeneration = 0;
   Timer? _timer;
@@ -50,7 +97,8 @@ class LiveTripMapController extends ChangeNotifier {
       data?['routing_enabled'] == true &&
       _date((data?['meeting_point'] as Map?)?['ends_at'])?.isAfter(serverNow) ==
           true;
-  bool get sharingEnabled => data?['sharing_enabled'] == true;
+  bool get sharingEnabled =>
+      _valid && (_sharingIntent ?? _sharingSessionEnabled);
   bool get memberRoutingAllowed =>
       open &&
       data?['phase'] == 'meetup' &&
@@ -66,6 +114,7 @@ class LiveTripMapController extends ChangeNotifier {
               m,
         ];
   Map<String, Map<String, dynamic>> get memberRoutes {
+    if (!_valid || !_active) return {};
     final ids = _eligibleRouteMembers.map((m) => m['user_id']).toSet();
     return {
       for (final entry in _memberRoutes.entries)
@@ -101,19 +150,40 @@ class LiveTripMapController extends ChangeNotifier {
   static DateTime? _date(dynamic v) =>
       v is String ? DateTime.tryParse(v)?.toUtc() : null;
   void _emit() {
-    if (!_disposed) notifyListeners();
+    if (!_disposed) {
+      _lastClockState = _clockState;
+      notifyListeners();
+    }
   }
+
+  String get _clockState =>
+      '$open|$routingAllowed|$memberRoutingAllowed|${activity?['id']}|'
+      '${members.map((member) => member['user_id']).join(',')}|'
+      '${memberRoutes.keys.join(',')}|${route != null}|$navigating';
 
   void _clearRoute() {
     _routeGeneration++;
     route = null;
+    routeOrigin = null;
     traffic = [];
     _routeUntil = null;
+    _activeRouteRequest = null;
+    _routeRetryAt = null;
+    routingBusy = false;
   }
 
   Future<void> start() async {
+    _started = true;
+    _syncLocalLocation();
     await refresh();
     if (_disposed) return;
+    if (data?['sharing_enabled'] == true &&
+        !_sharingSessionEnabled &&
+        _sharingIntent == null) {
+      await setSharing(false);
+    }
+    if (_disposed) return;
+    _syncLocalLocation();
     unawaited(refreshMemberRoutes());
     _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => tick());
   }
@@ -125,13 +195,22 @@ class LiveTripMapController extends ChangeNotifier {
       return false; // Do not resurrect positions/routes from a slower old read.
     }
     final previousKey = (data?['meeting_point'] as Map?)?['key'];
+    final previousPlace = _placeSignature;
     final names = {
       for (final m in data?['members'] as List? ?? []) m['user_id']: m['name'],
+    };
+    final avatars = {
+      for (final m in data?['members'] as List? ?? [])
+        m['user_id']: m['avatar_url'],
     };
     for (final m in value['members'] as List? ?? []) {
       if (m['name'] == null && names[m['user_id']] != null) {
         m['name'] = names[m['user_id']];
       }
+      if (!m.containsKey('avatar_url')) m['avatar_url'] = avatars[m['user_id']];
+    }
+    if (!value.containsKey('viewer_avatar_url')) {
+      value['viewer_avatar_url'] = data?['viewer_avatar_url'];
     }
     data = value;
     _received = clock();
@@ -140,16 +219,86 @@ class LiveTripMapController extends ChangeNotifier {
         !memberRoutingAllowed) {
       _clearMemberRoutes();
     }
-    if (previousKey != (data?['meeting_point'] as Map?)?['key'] ||
-        !routingAllowed) {
+    if ((destinationMemberId == null && previousPlace != _placeSignature) ||
+        !directionsAllowed) {
       navigating = false;
       _clearRoute();
     }
-    if ((!open || !sharingEnabled) && !sharingBusy) {
+    if (destinationMemberId != null &&
+        _targetCapturedAt != null &&
+        destinationMember?['captured_at'] != _targetCapturedAt) {
+      route = null;
+      traffic = [];
+    }
+    if (!open || (data?['sharing_enabled'] != true && _sharingIntent == null)) {
+      _sharingSessionEnabled = false;
       publishing = false;
       _publishGeneration++;
     }
+    _syncLocalLocation();
     return true;
+  }
+
+  void _syncLocalLocation() {
+    if (!_localLocationAllowed) {
+      _stopLocalLocation();
+      return;
+    }
+    if (!_started || _localLocationAttempted) return;
+    _localLocationAttempted = true;
+    final generation = ++_locationGeneration;
+    try {
+      // Returning from Settings must not send a declining user straight back.
+      final stream = _locationAccessRequested
+          ? _watchPositionOnResume()
+          : watchPosition();
+      _locationAccessRequested = true;
+      _locationSubscription = stream.listen(
+        (position) {
+          if (generation == _locationGeneration) {
+            _acceptViewerPosition(position);
+          }
+        },
+        // Permission denial must not opt in, block the map, or retry prompts.
+        onError: (Object _) {
+          if (generation == _locationGeneration) _localLocationFailed = true;
+        },
+        onDone: () {
+          if (generation == _locationGeneration) _localLocationFailed = true;
+        },
+      );
+    } catch (_) {
+      _localLocationFailed = true;
+      // Explicit sharing/directions can retry and show their own permission error.
+    }
+  }
+
+  void _stopLocalLocation() {
+    _locationGeneration++;
+    final subscription = _locationSubscription;
+    _locationSubscription = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    _localLocationAttempted = false;
+    _localLocationFailed = false;
+    _viewerPosition = null;
+  }
+
+  void _acceptViewerPosition(Position position) {
+    if (!_localLocationAllowed ||
+        !position.latitude.isFinite ||
+        !position.longitude.isFinite ||
+        position.latitude.abs() > 90 ||
+        position.longitude.abs() > 180 ||
+        clock().toUtc().difference(position.timestamp.toUtc()).abs() >
+            const Duration(seconds: 30)) {
+      return;
+    }
+    final previous = _viewerPosition;
+    _viewerPosition = position;
+    if (previous?.latitude != position.latitude ||
+        previous?.longitude != position.longitude) {
+      _emit();
+    }
   }
 
   Future<void> refresh({bool afterWrite = false}) async {
@@ -168,6 +317,7 @@ class LiveTripMapController extends ChangeNotifier {
   Future<void> _read() async {
     if (_disposed || !_active || _reading) return;
     if (!_valid) {
+      _stopLocalLocation();
       data = null;
       publishing = false;
       navigating = false;
@@ -183,6 +333,7 @@ class LiveTripMapController extends ChangeNotifier {
     try {
       final value = await repository.snapshot(tripId);
       if (!_valid) {
+        _stopLocalLocation();
         data = null;
         _received = null;
         publishing = false;
@@ -198,6 +349,7 @@ class LiveTripMapController extends ChangeNotifier {
       if (!_valid) data = null;
       loadError =
           'Unable to load the live map. Check your connection and active Going membership.';
+      _stopLocalLocation();
       navigating = false;
       _clearRoute();
       _clearMemberRoutes();
@@ -212,15 +364,21 @@ class LiveTripMapController extends ChangeNotifier {
   void tick() {
     if (_disposed || !_active) return;
     if (!_valid) {
+      _stopLocalLocation();
       unawaited(refresh());
       return;
     }
+    _syncLocalLocation();
     if (!memberRoutingAllowed) _clearMemberRoutes();
     unawaited(refreshMemberRoutes());
-    if (!routingAllowed ||
-        (_routeUntil != null && !_routeUntil!.isAfter(serverNow))) {
+    if (!directionsAllowed) {
       navigating = false;
       _clearRoute();
+    } else if (_routeUntil != null && !_routeUntil!.isAfter(serverNow)) {
+      route = null;
+      routeOrigin = null;
+      traffic = [];
+      _routeUntil = null;
     }
     final boundary = _date(data?['next_change_at']);
     if (_lastRead == null ||
@@ -237,13 +395,19 @@ class LiveTripMapController extends ChangeNotifier {
       _publishTask = _publish().whenComplete(() => _publishTask = null);
     }
     if (navigating &&
-        routingAllowed &&
-        !routingBusy &&
-        (_lastRoute == null ||
-            clock().difference(_lastRoute!) >= const Duration(seconds: 15))) {
-      unawaited(directions());
+        directionsAllowed &&
+        _activeRouteRequest == null &&
+        (_routeRetryAt != null
+            ? !clock().isBefore(_routeRetryAt!)
+            : _lastRoute == null ||
+                  clock().difference(_lastRoute!) >=
+                      const Duration(seconds: 15))) {
+      unawaited(
+        directions(targetMemberId: destinationMemberId, background: true),
+      );
     }
-    _emit(); // Expire pins locally even when the next request is slow/offline.
+    // Notify for local expiry, without rebuilding the map on every timer tick.
+    if (_lastClockState != _clockState) _emit();
   }
 
   /// Viewer GPS is never requested for other members' routes. The server derives
@@ -268,7 +432,7 @@ class LiveTripMapController extends ChangeNotifier {
           existing['origin_captured_at'] == member['captured_at'] &&
           _date(
                 existing['valid_until'],
-              )?.isAfter(serverNow.add(const Duration(seconds: 5))) ==
+              )?.isAfter(serverNow.add(const Duration(seconds: 15))) ==
               true) {
         continue;
       }
@@ -281,14 +445,15 @@ class LiveTripMapController extends ChangeNotifier {
 
   Future<void> _loadMemberRoute(String id, int generation) async {
     final meetingKey = (data?['meeting_point'] as Map?)?['key'];
+    final previousRoute = _memberRoutes[id];
+    final previousError = memberRouteError;
+    var acceptedSnapshot = false;
     try {
       final response = await repository.memberDirections(tripId, id);
       if (!_valid || !_active || generation != _memberGeneration) return;
       final latest = Map<String, dynamic>.from(response['map'] as Map);
-      _accept(latest);
-      final target = (latest['members'] as List? ?? [])
-          .where((m) => m['user_id'] == id)
-          .firstOrNull;
+      acceptedSnapshot = _accept(latest);
+      if (generation != _memberGeneration) return;
       final local = _eligibleRouteMembers
           .where((m) => m['user_id'] == id)
           .firstOrNull;
@@ -297,60 +462,130 @@ class LiveTripMapController extends ChangeNotifier {
           currentKey != meetingKey ||
           (latest['meeting_point'] as Map?)?['key'] != meetingKey ||
           latest['phase'] != 'meetup' ||
-          target == null ||
-          target['arrived_at_meeting'] == true ||
-          local == null ||
-          local['captured_at'] != response['origin_captured_at'] ||
-          response['route'] == null) {
+          local == null) {
         _memberRoutes.remove(id);
+        return;
+      }
+      // A member can move while the provider calculates. Keep the last valid
+      // route until a matching replacement arrives; the getter enforces its TTL.
+      if (local['captured_at'] != response['origin_captured_at'] ||
+          response['route'] == null) {
         return;
       }
       _memberRoutes[id] = response;
       memberRouteError = null;
-    } catch (_) {
+    } catch (error) {
       if (generation == _memberGeneration) {
-        _memberRoutes.remove(id);
+        // Never retain geometry after an explicit authorization rejection.
+        if (error is TripDirectionsException &&
+            [401, 403].contains(error.status)) {
+          _memberRoutes.remove(id);
+        }
         memberRouteError =
             'Some member routes could not refresh. Retrying shortly.';
       }
     } finally {
       _memberBusy.remove(id);
-      _emit();
+      if (acceptedSnapshot ||
+          !identical(previousRoute, _memberRoutes[id]) ||
+          previousError != memberRouteError) {
+        _emit();
+      }
     }
   }
 
   Future<void> setSharing(bool enabled) async {
-    if (!_valid || sharingBusy || (enabled && !open)) return;
+    if (!_valid || (enabled && !open)) return;
+    if (sharingBusy && _sharingIntent == enabled) return;
+    final generation = ++_sharingGeneration;
+    final publishGeneration = ++_publishGeneration;
+    _sharingIntent = enabled;
     sharingBusy = true;
     locationError = null;
     publishing = false;
-    final generation = ++_publishGeneration;
     _emit();
+    var committed = false;
+    bool current() => _valid && generation == _sharingGeneration;
+    bool canPublish() =>
+        current() && _active && publishGeneration == _publishGeneration;
     try {
       if (!enabled) {
         await _publishTask; // Make consent withdrawal the final write.
-        if (!_valid) return;
-        await repository.consent(tripId, false);
+        await _queueSharingWrite(() async {
+          if (!current()) return;
+          await repository.consent(tripId, false);
+          committed = current();
+        });
       } else {
-        final p = await locate(); // Ask OS permission only on explicit opt-in.
-        if (!_valid || !_active || generation != _publishGeneration) return;
-        await repository.consent(tripId, true);
-        if (!_valid || !_active || generation != _publishGeneration) return;
-        await repository.publish(tripId, p);
-        if (!_valid || !_active || generation != _publishGeneration) return;
-        publishing = true;
-        _lastPublish = clock();
+        final p = await _position();
+        if (!canPublish()) return;
+        await _queueSharingWrite(() async {
+          if (!canPublish()) return;
+          await repository.consent(tripId, true);
+          if (!canPublish()) return;
+          await repository.publish(tripId, p);
+          if (!canPublish()) return;
+          committed = true;
+          publishing = true;
+          _lastPublish = clock();
+        });
       }
-      await refresh(afterWrite: true);
+      if (current() && committed) {
+        _sharingSessionEnabled = enabled;
+        data?['sharing_enabled'] = enabled;
+        unawaited(_reconcileSharing(generation));
+      }
     } catch (e) {
+      if (!current()) return;
+      _sharingIntent = null;
       locationError = e is StateError
           ? e.message.toString()
           : 'Unable to update sharing. Check location permission and trip membership.';
       publishing = false;
-      await refresh();
+      unawaited(refresh(afterWrite: true));
     } finally {
-      sharingBusy = false;
+      if (current()) {
+        if (!committed) _sharingIntent = null;
+        sharingBusy = false;
+        _emit();
+      }
+    }
+  }
+
+  Future<void> _queueSharingWrite(Future<void> Function() write) {
+    final task = _sharingWrites.then((_) => write());
+    _sharingWrites = task.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return task;
+  }
+
+  Future<void> _reconcileSharing(int generation) async {
+    await refresh(afterWrite: true);
+    if (_valid && generation == _sharingGeneration) {
+      _sharingSessionEnabled = data?['sharing_enabled'] == true && publishing;
+      _sharingIntent = null;
       _emit();
+    }
+  }
+
+  Future<Position> _position() async {
+    final pending = _positionTask;
+    if (pending != null) return pending;
+    final task = locate();
+    _positionTask = task;
+    try {
+      final position = await task;
+      _acceptViewerPosition(position);
+      if (_localLocationFailed) {
+        _stopLocalLocation();
+        _acceptViewerPosition(position);
+        _syncLocalLocation();
+      }
+      return position;
+    } finally {
+      if (identical(_positionTask, task)) _positionTask = null;
     }
   }
 
@@ -358,7 +593,7 @@ class LiveTripMapController extends ChangeNotifier {
     final generation = _publishGeneration;
     _lastPublish = clock();
     try {
-      final p = await locate();
+      final p = await _position();
       if (!_valid ||
           !_active ||
           !publishing ||
@@ -375,36 +610,84 @@ class LiveTripMapController extends ChangeNotifier {
     }
   }
 
-  Future<void> directions() async {
-    if (!_valid || !routingAllowed || routingBusy) return;
+  Future<void> directions({
+    String? targetMemberId,
+    bool background = false,
+  }) async {
+    if (!_valid || !_active || _activeRouteRequest != null) return;
+    if (targetMemberId == accountId) return;
+    if (targetMemberId == null
+        ? !placeRoutingAllowed
+        : !open || !members.any((m) => m['user_id'] == targetMemberId)) {
+      return;
+    }
+    if (destinationMemberId != targetMemberId) {
+      _clearRoute();
+      _targetCapturedAt = null;
+    }
+    destinationMemberId = targetMemberId;
     navigating = true;
-    routingBusy = true;
     routeError = null;
+    if (_routeRetryAt != null && clock().isBefore(_routeRetryAt!)) {
+      _emit();
+      return;
+    }
+    routingBusy = !background;
     final generation = ++_routeGeneration;
-    final meetingKey = (data?['meeting_point'] as Map?)?['key'];
+    _activeRouteRequest = generation;
+    _routeRetryAt = null;
+    final placeKey = _placeSignature;
     _lastRoute = clock();
     _emit();
     try {
-      final p = await locate();
+      final p = await _position();
       if (!_valid || !_active || generation != _routeGeneration) return;
-      final value = await repository.directions(tripId, p);
+      final value = targetMemberId == null
+          ? await repository.directions(tripId, p)
+          : await repository.directionsToMember(tripId, targetMemberId, p);
       if (!_valid || !_active || generation != _routeGeneration) return;
       final latest = Map<String, dynamic>.from(value['map'] as Map);
       _accept(latest);
-      if (!routingAllowed ||
-          (data?['meeting_point'] as Map?)?['key'] != meetingKey ||
+      if (!directionsAllowed ||
+          generation != _routeGeneration ||
+          (targetMemberId == null && _placeSignature != placeKey) ||
           !navigating) {
         return;
       }
+      if (targetMemberId != null &&
+          (value['target_member_id'] != targetMemberId ||
+              value['target_captured_at'] !=
+                  destinationMember?['captured_at'])) {
+        routeError = 'This member\u2019s location changed. Try routing again.';
+        navigating = false;
+        _clearRoute();
+        return;
+      }
+      _targetCapturedAt = value['target_captured_at'] as String?;
       route = value['route'] == null
           ? null
           : Map<String, dynamic>.from(value['route'] as Map);
+      routeOrigin = route == null ? null : p;
       traffic = [
         for (final p in value['traffic_points'] as List? ?? [])
           Map<String, dynamic>.from(p as Map),
       ];
       _routeUntil = _date(value['valid_until']);
     } catch (error) {
+      if (!_valid || !_active || generation != _routeGeneration) return;
+      if (error is TripDirectionsException && error.isRateLimited) {
+        _routeRetryAt = clock().add(error.retryAfter);
+        routeError = null;
+        return;
+      }
+      if (background &&
+          route != null &&
+          _routeUntil?.isAfter(serverNow) == true &&
+          !(error is TripDirectionsException &&
+              [401, 403].contains(error.status))) {
+        _routeRetryAt = clock().add(const Duration(seconds: 15));
+        return;
+      }
       _clearRoute();
       navigating = false;
       routeError = error is TripDirectionsException
@@ -413,13 +696,18 @@ class LiveTripMapController extends ChangeNotifier {
           ? error.message.toString()
           : 'Unable to load meeting directions. Check GPS, connection, or try again shortly.';
     } finally {
-      routingBusy = false;
+      if (_activeRouteRequest == generation) {
+        _activeRouteRequest = null;
+        routingBusy = false;
+      }
       _emit();
     }
   }
 
   void stopDirections() {
     navigating = false;
+    destinationMemberId = null;
+    _targetCapturedAt = null;
     _clearRoute();
     _emit();
   }
@@ -427,10 +715,12 @@ class LiveTripMapController extends ChangeNotifier {
   void setActive(bool value) {
     _active = value;
     if (!value) {
+      _stopLocalLocation();
       _publishGeneration++;
       _clearRoute();
       _clearMemberRoutes();
     } else {
+      _syncLocalLocation();
       unawaited(refresh());
     }
   }
@@ -438,6 +728,7 @@ class LiveTripMapController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopLocalLocation();
     _timer?.cancel();
     publishing = false;
     navigating = false;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/organisms/app_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/theme/slide_page_route.dart';
 import '../../../../models/subscription_plan.dart';
 import '../../../../services/payment_service.dart';
 import '../widgets/subscription_widgets.dart';
@@ -48,9 +49,9 @@ class ReviewPaymentScreen extends StatelessWidget {
           text: 'Continue to payment',
           borderRadius: 12,
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) =>
-                  PaymentMethodScreen(plan: plan, service: payments),
+            SlidePageRoute<void>(
+              slideRight: true,
+              page: PaymentMethodScreen(plan: plan, service: payments),
             ),
           ),
         ),

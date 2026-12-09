@@ -43,6 +43,16 @@ function budgetAmount(value) {
   return Number.isFinite(amount) && amount >= 0 ? (amount === 0 ? 0 : amount) : null;
 }
 
+function budgetRange(row) {
+  if ('budget_min' in row || 'budget_max' in row) {
+    const min = budgetAmount(row.budget_min);
+    const max = budgetAmount(row.budget_max);
+    return min !== null && max !== null && min <= max ? { min, max } : null;
+  }
+  const amount = budgetAmount(row.budget_preference);
+  return amount === null ? null : { min: amount, max: amount };
+}
+
 /**
  * Build an order-independent profile from one database row per eligible member.
  * Missing rows are represented by participantCount minus preferenceRows.length;
@@ -58,7 +68,7 @@ export function buildGroupProfile({ participantCount, preferenceRows, tripBudget
     dietary_preferences: normalizeSelections(row.dietary_preferences, 'dietary_preferences'),
     allergies: normalizeSelections(row.allergies, 'allergies'),
     pace: PACES.includes(row.travel_pace) ? row.travel_pace : null,
-    budget: budgetAmount(row.budget_preference),
+    budget: budgetRange(row),
   }));
   const dietaryCounts = countSelections(rows, 'dietary_preferences');
   const allergyCounts = countSelections(rows, 'allergies');
@@ -80,7 +90,16 @@ export function buildGroupProfile({ participantCount, preferenceRows, tripBudget
   const validPaces = PACES.flatMap((pace) => Array(paceCounts[pace]).fill(pace));
   const defaulted = validPaces.length === 0;
   const distribution = new Map();
-  for (const { budget } of rows) if (budget !== null) distribution.set(budget, (distribution.get(budget) ?? 0) + 1);
+  const ranges = new Map();
+  for (const { budget } of rows) {
+    if (budget === null) continue;
+    // Affordability is capped by the upper bound, not the preferred minimum.
+    distribution.set(budget.max, (distribution.get(budget.max) ?? 0) + 1);
+    const signature = JSON.stringify([budget.min, budget.max]);
+    const existing = ranges.get(signature);
+    ranges.set(signature, { ...budget, count: (existing?.count ?? 0) + 1 });
+  }
+  const participantRanges = [...ranges.values()].sort((a, b) => a.min - b.min || a.max - b.max);
   const participantDistribution = [...distribution].sort(([a], [b]) => a - b).map(([amount, count]) => ({ amount, count }));
   const participantMinimum = participantDistribution[0]?.amount ?? null;
   const tripPerPerson = budgetAmount(tripBudgetPerPerson);
@@ -112,6 +131,7 @@ export function buildGroupProfile({ participantCount, preferenceRows, tripBudget
       tripPerPerson,
       participantMinimum,
       participantDistribution,
+      participantRanges,
       planningTarget: tripPerPerson ?? participantMinimum,
       source: tripPerPerson !== null ? 'trip' : participantMinimum !== null ? 'participant_fallback' : 'unknown',
       scope: 'whole_trip_per_person',

@@ -131,3 +131,42 @@ class ItineraryEmptyDayBody extends StatelessWidget {
     );
   }
 }
+
+/// Empty itinerary message for members who cannot add plans.
+class MemberItineraryEmptyDayBody extends StatelessWidget {
+  final int dayNumber;
+
+  const MemberItineraryEmptyDayBody({super.key, required this.dayNumber});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ItineraryHeroCircle(icon: Iconsax.routing5),
+            const SizedBox(height: 20),
+            Text(
+              'No itinerary yet',
+              style: AppTypography.h3.copyWith(
+                color: AppColors.black,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'There are no plans for Day $dayNumber yet. Your organizer can add them here.',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.secondaryDark,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

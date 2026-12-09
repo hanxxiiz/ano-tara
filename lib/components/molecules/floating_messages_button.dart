@@ -3,20 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/group_chat/presentation/state/group_messages_store.dart';
-import '../organisms/messages_shortcut_sheet.dart';
 
-/// Floating Messages button matching Figma "05.01 · Groups — group list.png".
-/// Circular dark ink (#0F0331) FAB with a centered white mail icon and optional
-/// yellow unread dot. Tapping opens the Group Messages shortcut overlay (05.20)
-/// unless a custom [onPressed] callback is provided.
 class FloatingMessagesButton extends StatefulWidget {
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
+  final bool isExpanded;
   final bool showUnreadIndicator;
   final double size;
 
   const FloatingMessagesButton({
     super.key,
-    this.onPressed,
+    required this.onPressed,
+    this.isExpanded = false,
     this.showUnreadIndicator = true,
     this.size = 62.0,
   });
@@ -33,8 +30,11 @@ class _FloatingMessagesButtonState extends State<FloatingMessagesButton> {
   void initState() {
     super.initState();
     _store.addListener(_onStoreChanged);
-    _store.watchThreads();
-    unawaited(_store.loadThreads(silent: true).catchError((_) {}));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _store.watchThreads();
+      unawaited(_store.loadThreads(silent: true).catchError((_) {}));
+    });
   }
 
   void _onStoreChanged() {
@@ -49,28 +49,21 @@ class _FloatingMessagesButtonState extends State<FloatingMessagesButton> {
     super.dispose();
   }
 
-  void _handleTap() {
-    if (widget.onPressed != null) {
-      widget.onPressed!();
-    } else {
-      showMessagesShortcutSheet(context);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final hasUnread = widget.showUnreadIndicator && _store.hasAnyUnread;
 
     return Semantics(
       button: true,
-      label: 'Open group messages',
+      label: widget.isExpanded ? 'Close group messages' : 'Open group messages',
+      expanded: widget.isExpanded,
+      onTap: widget.onPressed,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) {
-          setState(() => _isPressed = false);
-          _handleTap();
-        },
+        excludeFromSemantics: true,
+        onTapUp: (_) => setState(() => _isPressed = false),
+        onTap: widget.onPressed,
         onTapCancel: () => setState(() => _isPressed = false),
         child: AnimatedScale(
           scale: _isPressed ? 0.92 : 1.0,

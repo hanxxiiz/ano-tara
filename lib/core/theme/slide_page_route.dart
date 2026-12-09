@@ -2,31 +2,37 @@ import 'package:flutter/material.dart';
 
 const _slideCurve = Curves.easeInOutCubic;
 
-/// Horizontal push transition: the new page slides in from the right while
-/// the current page slides off to the left. Popping plays it in reverse, so
-/// going back slides right.
+/// Horizontal push transition. Set [slideRight] to move both pages right on
+/// push and left on pop.
 class SlidePageRoute<T> extends PageRouteBuilder<T> {
-  SlidePageRoute({required Widget page, super.settings})
-    : super(
-        transitionDuration: const Duration(milliseconds: 320),
-        reverseTransitionDuration: const Duration(milliseconds: 280),
-        pageBuilder: (_, _, _) => page,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-            SlideTransition(
-              position: animation.drive(
-                Tween(
-                  begin: const Offset(1, 0),
-                  end: Offset.zero,
-                ).chain(CurveTween(curve: _slideCurve)),
-              ),
-              child: child,
-            ),
-      );
+  SlidePageRoute({
+    required Widget page,
+    this.slideRight = false,
+    super.settings,
+  }) : super(
+         transitionDuration: const Duration(milliseconds: 320),
+         reverseTransitionDuration: const Duration(milliseconds: 280),
+         pageBuilder: (_, _, _) => page,
+         transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+             SlideTransition(
+               position: animation.drive(
+                 Tween(
+                   begin: Offset(slideRight ? -1 : 1, 0),
+                   end: Offset.zero,
+                 ).chain(CurveTween(curve: _slideCurve)),
+               ),
+               child: child,
+             ),
+       );
 
-  /// Moves the page underneath in step with this one, so both pages travel
-  /// in the same direction.
+  final bool slideRight;
+
+  /// Moves the page underneath in the same direction.
   @override
-  DelegatedTransitionBuilder? get delegatedTransition => slideOutgoingPage;
+  DelegatedTransitionBuilder? get delegatedTransition => slideRight
+      ? (context, animation, secondaryAnimation, allowSnapshotting, child) =>
+            _slideOutgoingPage(secondaryAnimation, child, 0.3)
+      : slideOutgoingPage;
 }
 
 /// Vertical transition for flows that open on top of a screen, like Create
@@ -92,12 +98,18 @@ Widget? slideOutgoingPage(
   Animation<double> secondaryAnimation,
   bool allowSnapshotting,
   Widget? child,
+) => _slideOutgoingPage(secondaryAnimation, child, -0.3);
+
+Widget _slideOutgoingPage(
+  Animation<double> secondaryAnimation,
+  Widget? child,
+  double offset,
 ) {
   return SlideTransition(
     position: secondaryAnimation.drive(
       Tween(
         begin: Offset.zero,
-        end: const Offset(-0.3, 0),
+        end: Offset(offset, 0),
       ).chain(CurveTween(curve: _slideCurve)),
     ),
     child: child,

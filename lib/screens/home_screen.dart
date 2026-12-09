@@ -9,6 +9,7 @@ import '../widgets/home_section.dart';
 import '../components/atoms/app_button.dart';
 import '../components/organisms/app_main_top_bar.dart';
 import '../components/organisms/app_bottom_navigation.dart';
+import '../components/organisms/floating_messaging_layout.dart';
 import '../components/organisms/trip_summary_card.dart';
 import '../components/molecules/group_tile.dart';
 import '../components/molecules/action_needed_tile.dart';
@@ -21,7 +22,6 @@ import 'groups/group_details_screen.dart';
 import '../models/group_models.dart' show GroupSummary;
 import 'groups/groups_list_screen.dart';
 import 'notifications_screen.dart';
-import '../components/molecules/floating_messages_button.dart';
 
 /// Dashboard for group travel planning.
 class HomeScreen extends StatefulWidget {
@@ -283,17 +283,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   buildContent: _buildActions,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(
+                  height: FloatingMessagingLayout.contentClearance,
+                ),
               ],
             ),
           ),
         ),
       ),
-
-      // =======================================================================
-      // FLOATING MESSAGES BUTTON
-      // =======================================================================
-      floatingActionButton: const FloatingMessagesButton(),
 
       // =======================================================================
       // G. BOTTOM NAVBAR

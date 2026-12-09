@@ -16,7 +16,8 @@ class GroupListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final extra = group.memberNames.length - 4;
+    final latest = group.latestTripTitle;
+    final next = group.nextTripTitle;
 
     return AppTapBounce(
       semanticLabel: group.name,
@@ -52,33 +53,37 @@ class GroupListCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    AppMemberTokenCluster(
-                      size: 20,
-                      extraCount: extra > 0 ? extra : 0,
+                    AppAvatarGroup(
+                      names: group.memberNames,
+                      imageUrls: group.memberAvatarUrls,
+                      maxVisible: 4,
+                      avatarSize: 20,
                     ),
-                    if (group.nextTripTitle != null) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.nextTripPill,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Next: ${group.nextTripTitle}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.primaryNavy,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 11,
-                          ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.nextTripPill,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        latest != null
+                            ? 'Latest: $latest'
+                            : next != null
+                            ? 'Next: $next'
+                            : 'No trips yet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.primaryNavy,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
                         ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),

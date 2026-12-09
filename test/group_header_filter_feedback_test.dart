@@ -1,14 +1,63 @@
 import 'package:anotara/components/atoms/app_filter_button.dart';
+import 'package:anotara/components/atoms/app_avatar.dart';
 import 'package:anotara/components/molecules/app_group_name_pill.dart';
 import 'package:anotara/components/organisms/group_header_organism.dart';
-import 'package:anotara/components/organisms/group_trip_card.dart';
 import 'package:anotara/core/constants/app_colors.dart';
 import 'package:anotara/features/trips/presentation/widgets/trip_actions_sheet.dart';
-import 'package:anotara/models/group_models.dart' show GroupTrip, TripStatus;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('group header actions follow the current role', (tester) async {
+    var left = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GroupHeaderOrganism(
+            groupName: 'Weekend Crew',
+            onLeaveTap: () => left = true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Plan a Trip'), findsNothing);
+    await tester.tap(find.byTooltip('Leave group'));
+    expect(left, isTrue);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: GroupHeaderOrganism(
+            groupName: 'Weekend Crew',
+            isOrganizer: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Plan a Trip'), findsOneWidget);
+    expect(find.byTooltip('Leave group'), findsNothing);
+  });
+
+  testWidgets('member initials stay aligned with the organizer layout', (
+    tester,
+  ) async {
+    Future<double> initialsTop(bool isOrganizer) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: GroupHeaderOrganism(
+          groupName: 'Weekend Crew',
+          memberNames: const ['Alex'],
+          isOrganizer: isOrganizer,
+          onLeaveTap: () {},
+        )),
+      ));
+      return tester.getTopLeft(find.byType(AppInitialsTokenRow)).dy;
+    }
+
+    final organizerTop = await initialsTop(true);
+    final memberTop = await initialsTop(false);
+    expect(memberTop, organizerTop);
+  });
+
   testWidgets('Group header includes the group description', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
@@ -44,34 +93,6 @@ void main() {
     expect(container.constraints?.minHeight, 84);
     expect(container.constraints?.maxHeight, double.infinity);
     expect(tester.getSize(descriptionCard).height, 84);
-  });
-
-  testWidgets('group name pill appears above the group trip title', (
-    tester,
-  ) async {
-    final trip = GroupTrip(
-      id: 'group-trip-pill',
-      title: 'Island Escape',
-      location: 'Siargao',
-      startDate: DateTime(2026, 12, 10),
-      endDate: DateTime(2026, 12, 12),
-      status: TripStatus.upcoming,
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GroupTripCard(trip: trip, groupName: 'Weekend Crew'),
-        ),
-      ),
-    );
-
-    final pill = find.byType(AppGroupNamePill);
-    expect(find.text('Weekend Crew'), findsOneWidget);
-    expect(find.text('Island Escape'), findsOneWidget);
-    expect(
-      tester.getTopLeft(pill).dy,
-      lessThan(tester.getTopLeft(find.text('Island Escape')).dy),
-    );
   });
 
   testWidgets('group header can place its group pill above the selected trip', (

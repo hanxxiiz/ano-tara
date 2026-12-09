@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../components/organisms/app_top_bar.dart';
+import '../../../../core/theme/slide_page_route.dart';
 import '../../../../models/subscription_plan.dart';
 import '../../../../models/subscription_usage.dart';
 import '../../../../services/payment_service.dart';
@@ -165,9 +166,9 @@ class _ChoosePlanScreenState extends State<ChoosePlanScreen>
         if (confirmed != true || !mounted || !_canBuy(plan)) return;
       }
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              PaymentMethodScreen(plan: plan, service: widget.payments),
+        SlidePageRoute<void>(
+          slideRight: true,
+          page: PaymentMethodScreen(plan: plan, service: widget.payments),
         ),
       );
       if (mounted) await _refresh();

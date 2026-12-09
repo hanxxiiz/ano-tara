@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:iconsax/iconsax.dart';
 import '../components/atoms/app_button.dart';
 import '../components/atoms/app_icon.dart';
 import '../components/organisms/app_bottom_navigation.dart';
@@ -57,7 +58,7 @@ class ExpenseTopBar extends StatelessWidget implements PreferredSizeWidget {
                     leading ??
                         IconButton(
                           icon: const Icon(
-                            Icons.arrow_back_rounded,
+                            Iconsax.arrow_left,
                             color: AppColors.secondaryDark,
                             size: 22,
                           ),
@@ -147,6 +148,62 @@ class HardShadowSquareButton extends StatelessWidget {
   }
 }
 
+class ExpenseToolbarChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool muted;
+  final bool highlighted;
+
+  const ExpenseToolbarChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.muted = false,
+    this.highlighted = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = muted
+        ? AppColors.shayne
+        : (highlighted ? AppColors.white : AppColors.secondaryDark);
+    final bg = highlighted ? AppColors.primaryNavy : const Color(0xFFE0DDE8);
+    final border = muted ? AppColors.shayne : AppColors.secondaryDark;
+
+    return GestureDetector(
+      onTap: muted ? null : onTap,
+      child: Opacity(
+        opacity: muted ? 0.65 : 1.0,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: border, width: 1.2),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: fg),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppTypography.caption.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Dashed-border "+ Add Expense" button matching Figma 10.02.
 class DashedAddExpenseButton extends StatelessWidget {
   final VoidCallback onTap;
@@ -180,7 +237,7 @@ class DashedAddExpenseButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.add_rounded, color: AppColors.carla, size: 20),
+              const Icon(Iconsax.add, color: AppColors.carla, size: 20),
               const SizedBox(width: 8),
               Text(
                 label,
@@ -665,7 +722,7 @@ Future<bool> showDeleteExpenseSheet(
                       top: 0,
                       right: 0,
                       child: HardShadowSquareButton(
-                        icon: Icons.close_rounded,
+                        icon: Iconsax.close_circle,
                         backgroundColor: AppColors.white,
                         size: 36,
                         iconSize: 20,
@@ -756,7 +813,7 @@ Future<bool> showMarkAsSettledDialog(
               Align(
                 alignment: Alignment.centerRight,
                 child: HardShadowSquareButton(
-                  icon: Icons.close_rounded,
+                  icon: Iconsax.close_circle,
                   backgroundColor: AppColors.white,
                   size: 36,
                   iconSize: 20,
@@ -765,7 +822,7 @@ Future<bool> showMarkAsSettledDialog(
               ),
               const HexagonAlertBadge(
                 color: AppColors.primaryNavy,
-                icon: Icons.check_rounded,
+                icon: Iconsax.tick_circle,
               ),
               const SizedBox(height: 14),
               Text(

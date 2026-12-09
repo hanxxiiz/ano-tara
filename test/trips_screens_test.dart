@@ -6,6 +6,9 @@ import 'package:anotara/features/trips/presentation/screens/trip_map_screen.dart
 import 'package:anotara/screens/view_trip_members_screen.dart';
 import 'package:anotara/features/itinerary/presentation/widgets/itinerary_map.dart';
 import 'package:anotara/features/trips/data/trip_repository.dart';
+import 'package:anotara/features/trips/data/trip_mappers.dart';
+import 'package:anotara/core/constants/app_colors.dart';
+import 'package:anotara/components/molecules/app_description_card.dart';
 import 'package:anotara/features/trips/presentation/screens/edit_trip_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trips_list_screen.dart';
 import 'package:anotara/features/trips/presentation/screens/trip_overview_screen.dart';
@@ -13,6 +16,296 @@ import 'package:anotara/features/trips/presentation/widgets/filter_trips_sheet.d
 import 'package:anotara/features/trips/presentation/widgets/trip_actions_sheet.dart';
 
 void main() {
+  testWidgets('members can cancel or confirm leaving a trip', (tester) async {
+    tester.view.physicalSize = const Size(400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = TripRepository.instance;
+    final previous = repository.tripsNotifier.value;
+    addTearDown(() => repository.tripsNotifier.value = previous);
+    repository.tripsNotifier.value = [
+      const TripModel(
+        id: 'leave-test',
+        groupName: 'Crew',
+        name: 'Island Trip',
+        destination: 'Bantayan',
+        startDate: 'Jul 1',
+        endDate: 'Jul 3',
+        meetingPlace: '',
+        description: '',
+        isAiGenerated: false,
+        isOrganizer: false,
+        myResponse: 'going',
+        members: [],
+        itineraryItems: [],
+      ),
+    ];
+    var leaveCalls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => TripOverviewScreen(
+                    tripId: 'leave-test',
+                    leaveTrip: (_) async {
+                      leaveCalls++;
+                    },
+                  ),
+                ),
+              ),
+              child: const Text('Open trip'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open trip'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopRight(find.byIcon(Icons.logout)).dx,
+      closeTo(tester.getTopRight(find.byType(AppDescriptionCard)).dx, 0.1),
+    );
+    await tester.tap(find.byTooltip('Leave trip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave Trip'), findsWidgets);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(leaveCalls, 0);
+    await tester.tap(find.byTooltip('Leave trip'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave Trip').last);
+    await tester.pumpAndSettle();
+    expect(leaveCalls, 1);
+    expect(find.text('Open trip'), findsOneWidget);
+    expect(find.text('You left Island Trip'), findsOneWidget);
+  });
+
+  testWidgets('two-day progress tiles fill the width of their bars', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = TripRepository.instance;
+    final previous = repository.tripsNotifier.value;
+    addTearDown(() => repository.tripsNotifier.value = previous);
+    repository.tripsNotifier.value = [
+      const TripModel(
+        id: 'two-day-progress',
+        groupName: 'Crew',
+        name: 'Weekend',
+        destination: 'Bantayan',
+        startDate: 'Dec 9',
+        endDate: 'Dec 10',
+        meetingPlace: '',
+        description: '',
+        isAiGenerated: false,
+        currentDay: 1,
+        days: [
+          TripDaySchedule(dayNumber: 1, dateLabel: 'Dec 9'),
+          TripDaySchedule(dayNumber: 2, dateLabel: 'Dec 10'),
+        ],
+        members: [],
+        itineraryItems: [],
+      ),
+    ];
+    await tester.pumpWidget(
+      const MaterialApp(home: TripOverviewScreen(tripId: 'two-day-progress')),
+    );
+    await tester.pumpAndSettle();
+    for (final day in [1, 2]) {
+      expect(
+        tester.getSize(find.byKey(ValueKey('trip-progress-day-$day'))).width,
+        tester.getSize(find.byKey(ValueKey('trip-progress-bar-$day'))).width,
+      );
+    }
+  });
+
+  testWidgets(
+    'trip day indicator pages in groups of five and cannot change the current day',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = TripRepository.instance;
+      final previous = repository.tripsNotifier.value;
+      addTearDown(() => repository.tripsNotifier.value = previous);
+      repository.tripsNotifier.value = [
+        TripModel(
+          id: 'long-trip',
+          groupName: 'Crew',
+          name: 'Long Trip',
+          destination: 'Bantayan',
+          startDate: 'Nov 1',
+          endDate: 'Nov 12',
+          meetingPlace: '',
+          description: '',
+          isAiGenerated: false,
+          currentDay: 6,
+          days: [
+            for (var i = 1; i <= 12; i++)
+              TripDaySchedule(dayNumber: i, dateLabel: 'Nov $i'),
+          ],
+          members: const [],
+          itineraryItems: const [],
+        ),
+      ];
+      await tester.pumpWidget(
+        const MaterialApp(home: TripOverviewScreen(tripId: 'long-trip')),
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('trip-progress-pages')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Day 6'), findsOneWidget);
+      expect(find.text('Day 10'), findsOneWidget);
+      expect(find.text('Day 1'), findsNothing);
+      Color? background(int day) =>
+          (tester
+                      .widget<Container>(
+                        find.byKey(ValueKey('trip-progress-day-$day')),
+                      )
+                      .decoration
+                  as BoxDecoration)
+              .color;
+      expect(background(6), AppColors.semanticYellow);
+      await tester.tap(find.text('Day 7'));
+      await tester.pump();
+      expect(background(6), AppColors.semanticYellow);
+      expect(background(7), Colors.transparent);
+      await tester.ensureVisible(find.text('Day 6'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('trip-progress-pages')),
+        const Offset(-200, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Day 11'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('trip-progress-bar-11')),
+        findsOneWidget,
+      );
+      expect(background(11), Colors.transparent);
+      await tester.drag(
+        find.byKey(const ValueKey('trip-progress-pages')),
+        const Offset(200, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(background(6), AppColors.semanticYellow);
+    },
+  );
+
+  test('countdown starts at midnight in the trip time zone', () {
+    expect(
+      tripStartOfDayInstant('2026-12-13T12:00:00Z', 'Asia/Manila'),
+      DateTime.utc(2026, 12, 12, 16),
+    );
+    expect(
+      tripStartOfDayInstant('2026-07-13T12:00:00Z', 'America/New_York'),
+      DateTime.utc(2026, 7, 13, 4),
+    );
+  });
+
+  testWidgets('upcoming trips show a countdown instead of day progress', (
+    tester,
+  ) async {
+    final repository = TripRepository.instance;
+    final previous = repository.tripsNotifier.value;
+    addTearDown(() => repository.tripsNotifier.value = previous);
+    var now = DateTime.utc(2026, 12, 9);
+    final trip = TripModel(
+      id: 'upcoming-countdown',
+      groupName: 'Crew',
+      name: 'Island Trip',
+      destination: 'Bantayan',
+      startDate: 'Dec 13',
+      endDate: 'Dec 15',
+      fullDateRange: 'December 13 - December 15',
+      meetingPlace: '',
+      description: '',
+      isAiGenerated: false,
+      status: TripStatus.upcoming,
+      countdownStartAt: now.add(const Duration(days: 4, hours: 7, minutes: 32)),
+      days: const [
+        TripDaySchedule(dayNumber: 1, dateLabel: 'Dec 13'),
+        TripDaySchedule(dayNumber: 2, dateLabel: 'Dec 14'),
+        TripDaySchedule(dayNumber: 3, dateLabel: 'Dec 15'),
+      ],
+      members: const [],
+      itineraryItems: const [],
+    );
+    repository.tripsNotifier.value = [trip];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TripOverviewScreen(tripId: 'upcoming-countdown', now: () => now),
+      ),
+    );
+    await tester.ensureVisible(find.text('TRIP STARTS IN'));
+    await tester.pump();
+    expect(find.text('TRIP STARTS IN'), findsOneWidget);
+    expect(find.text('Happening Now'), findsNothing);
+    expect(find.text('3 days'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('countdown-DAYS'))).data,
+      '04',
+    );
+    now = now.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('countdown-MINS'))).data,
+      '31',
+    );
+    expect(find.byIcon(Icons.cloud_rounded), findsOneWidget);
+    repository.tripsNotifier.value = [
+      trip.copyWith(status: TripStatus.ongoing),
+    ];
+    await tester.pump();
+    expect(find.text('TRIP STARTS IN'), findsNothing);
+  });
+
+  testWidgets('RSVP is shown to trip members, not organizers', (tester) async {
+    final repository = TripRepository.instance;
+    final previous = repository.tripsNotifier.value;
+    addTearDown(() => repository.tripsNotifier.value = previous);
+    const member = TripModel(
+      id: 'member-rsvp',
+      groupName: 'Crew',
+      name: 'Island Trip',
+      destination: 'Bantayan',
+      startDate: 'Jul 1',
+      endDate: 'Jul 3',
+      meetingPlace: '',
+      description: '',
+      isAiGenerated: false,
+      isOrganizer: false,
+      myResponse: 'going',
+      members: [],
+      itineraryItems: [],
+    );
+    repository.tripsNotifier.value = [member];
+    await tester.pumpWidget(
+      const MaterialApp(home: TripOverviewScreen(tripId: 'member-rsvp')),
+    );
+    expect(find.text('Your RSVP'), findsOneWidget);
+    expect(find.text('Crew'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Crew')).dy,
+      lessThan(tester.getTopLeft(find.text('Island Trip')).dy),
+    );
+    expect(find.text('Going'), findsOneWidget);
+    expect(find.text('Not Going'), findsOneWidget);
+    repository.tripsNotifier.value = [member.copyWith(isOrganizer: true)];
+    await tester.pump();
+    expect(find.text('Your RSVP'), findsNothing);
+    expect(find.text('Crew'), findsOneWidget);
+  });
+
   testWidgets('TripOverviewScreen uses the bundled cover image', (
     tester,
   ) async {

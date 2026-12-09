@@ -29,7 +29,9 @@
 -- reference string is stored.
 
 BEGIN;
+
 SET LOCAL lock_timeout = '5s';
+
 SET LOCAL statement_timeout = '60s';
 
 DO $guard$
@@ -73,6 +75,7 @@ COMMENT ON TABLE public.payments IS
 
 CREATE INDEX anotara_payments_user_created_idx
   ON public.payments (user_id, created_at DESC);
+
 CREATE INDEX anotara_payments_pending_idx
   ON public.payments (user_id) WHERE status = 'pending';
 
@@ -83,15 +86,18 @@ CREATE TABLE public.anotara_payment_settings (
   qr_valid_minutes integer NOT NULL DEFAULT 15 CHECK (qr_valid_minutes BETWEEN 1 AND 1440),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
 INSERT INTO public.anotara_payment_settings DEFAULT VALUES;
 
 -- Users may READ their own payments. Nobody writes directly: only the
 -- functions below can create or change a payment.
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE public.anotara_payment_settings ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.payments, public.anotara_payment_settings
   FROM PUBLIC, anon, authenticated;
+
 GRANT SELECT ON public.payments TO authenticated;
 
 CREATE POLICY payments_select_own ON public.payments

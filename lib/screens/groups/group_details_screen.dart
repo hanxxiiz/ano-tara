@@ -12,7 +12,7 @@ import '../../components/atoms/app_filter_button.dart';
 import '../../components/organisms/app_main_top_bar.dart';
 import '../../components/organisms/availability_calendar.dart';
 import '../../components/organisms/group_header_organism.dart';
-import '../../components/organisms/group_trip_card.dart';
+import '../../features/trips/presentation/widgets/trip_list_card.dart';
 import '../../components/molecules/app_search_filter_bar.dart';
 import '../../components/organisms/group_member_card.dart';
 import '../../core/constants/app_colors.dart';
@@ -23,7 +23,9 @@ import '../../core/theme/smooth_page_route.dart';
 import '../../features/profile/presentation/screens/member_profile_screen.dart';
 import '../../features/itinerary/presentation/screens/itinerary_screen.dart';
 import '../../features/trips/presentation/screens/create_trip_screen.dart';
-import '../../features/trips/presentation/screens/edit_trip_screen.dart';
+import '../../features/trips/presentation/screens/trip_overview_screen.dart';
+import '../../features/trips/presentation/widgets/trip_attempt.dart'
+    show isSupabaseInitialized;
 import '../../features/groups/presentation/widgets/data/group_exceptions.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
@@ -40,16 +42,12 @@ class GroupDetailsScreen extends StatefulWidget {
   final GroupDetails group;
   final GroupTab initialTab;
 
-  /// Trip shown in the header, e.g. the trip tapped on Home.
-  final String? focusedTripId;
-
   final GroupRepository? repository;
 
   const GroupDetailsScreen({
     super.key,
     required this.group,
     this.initialTab = GroupTab.trips,
-    this.focusedTripId,
     this.repository,
   });
 
@@ -60,10 +58,13 @@ class GroupDetailsScreen extends StatefulWidget {
 class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   late GroupDetails _group = widget.group;
   late GroupTab _tab = widget.initialTab;
-  late String? _focusedTripId = widget.focusedTripId;
   late final GroupRepository _repo = widget.repository ?? GroupRepository();
   late final AvailabilityRepository _availabilityRepo =
       AvailabilityRepository();
+
+  bool get _hasSession =>
+      isSupabaseInitialized() &&
+      Supabase.instance.client.auth.currentUser != null;
 
   RealtimeChannel? _availabilityChannel;
   bool _availabilityLoading = false;
@@ -77,8 +78,10 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       setState(() {
         _group = _group.copyWith(
           name: fresh.name,
+          currentUserRole: fresh.currentUserRole,
           description: fresh.description,
           members: fresh.members,
+          trips: fresh.trips,
           avatarUrl: fresh.avatarUrl,
         );
       });
@@ -110,6 +113,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   }
 
   Future<void> _reloadAvailabilityMonth() async {
+    if (!_hasSession) return;
     setState(() => _availabilityLoading = true);
 
     try {
@@ -143,14 +147,6 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     }
   }
 
-  /// Trip shown in the header, chosen on Home or by tapping a trip card.
-  GroupTrip? get _focusedTrip {
-    for (final trip in _group.trips) {
-      if (trip.id == _focusedTripId) return trip;
-    }
-    return null;
-  }
-
   TripFilter _tripFilter = const TripFilter();
   MemberFilter _memberFilter = const MemberFilter();
   final _memberSearchController = TextEditingController();
@@ -181,11 +177,12 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
   void initState() {
     super.initState();
     _reloadAvailabilityMonth();
-    _subscribeToAvailability();
+    if (_hasSession) _subscribeToAvailability();
   }
 
   @override
   void dispose() {
+    _availabilityChannel?.unsubscribe();
     _memberSearchController.dispose();
     super.dispose();
   }
@@ -248,9 +245,46 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
     if (mounted) _showMessage('${member.name} was removed from the group');
   }
 
+  bool _leaving = false;
+
+  Future<void> _leaveGroup() async {
+    if (_group.isOrganizer || _leaving) return;
+    final confirmed = await showLeaveGroupSheet(
+      context,
+      groupName: _group.name,
+    );
+    if (!mounted || !confirmed || _leaving) return;
+    setState(() => _leaving = true);
+    try {
+      await _repo.leaveGroup(_group.id);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'You left ${_group.name}',
+        type: AppToastType.success,
+      );
+      Navigator.of(context).pop();
+    } on GroupLeaveBlockedException {
+      try {
+        final obligations = await _repo.leaveObligations(_group.id);
+        if (mounted) {
+          await showGroupLeaveBlockedSheet(context, obligations: obligations);
+        }
+      } on GroupException catch (e) {
+        if (mounted) _showMessage(e.message);
+      }
+    } on GroupException catch (e) {
+      if (mounted) _showMessage(e.message);
+    } finally {
+      if (mounted) setState(() => _leaving = false);
+    }
+  }
+
   Future<void> _openGroupActions() async {
-    if (!_group.isOrganizer) return;
-    final action = await showGroupActionsSheet(context);
+    final action = await showGroupActionsSheet(
+      context,
+      isOrganizer: _group.isOrganizer,
+    );
     if (!mounted || action == null) return;
 
     switch (action) {
@@ -311,6 +345,8 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         }
         if (!mounted) return;
         Navigator.of(context).pop(); // the list reloads when it regains focus
+      case GroupAction.leaveGroup:
+        await _leaveGroup();
     }
   }
 
@@ -321,6 +357,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         builder: (_) => ItineraryScreen(
           tripId: trip.id,
           destination: trip.location,
+          canManage: _group.isOrganizer,
           tripDays: trip.days,
         ),
       ),
@@ -329,29 +366,32 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
 
   /// 08.01 Create Trip → ready screen; shows the new trip afterwards.
   Future<void> _planTrip() async {
+    if (!_group.isOrganizer) return;
     final result = await Navigator.of(context).push<CreateTripResult>(
       SlideUpPageRoute(page: CreateTripScreen(group: _group)),
     );
     if (result == null || !mounted) return;
     setState(() {
       _group = _group.withTrip(result.trip);
-      _focusedTripId = result.trip.id;
       _tab = GroupTab.trips;
     });
     if (result.action == TripReadyAction.planItinerary) {
       _openItinerary(result.trip);
+      await _reloadGroup();
+    } else {
+      await _openTrip(result.trip);
     }
   }
 
-  Future<void> _editTrip(GroupTrip trip) async {
-    final updated = await Navigator.of(context).push<GroupTrip>(
-      SmoothPageRoute(
-        page: EditTripScreen.forGroup(group: _group, trip: trip),
+  Future<void> _openTrip(GroupTrip trip) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => TripOverviewScreen(tripId: trip.id, groupId: _group.id),
       ),
     );
-    if (updated == null || !mounted) return;
-    setState(() => _group = _group.withTrip(updated));
-    _showMessage('Trip details updated');
+    if (mounted && _hasSession) {
+      await _reloadGroup();
+    }
   }
 
   @override
@@ -368,58 +408,15 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 13, 16, 24),
           children: [
             GroupHeaderOrganism(
-              // Keep the owning group visible when the selected trip is the title.
-              groupName: _focusedTrip?.title ?? _group.name,
-              groupPillName: _focusedTrip == null ? null : _group.name,
-              description: _focusedTrip?.description ?? _group.description,
-              aboutLabel: _focusedTrip == null
-                  ? 'ABOUT THIS GROUP'
-                  : 'ABOUT THIS TRIP',
+              groupName: _group.name,
+              description: _group.description,
               avatarUrl: _group.avatarUrl,
               isOrganizer: _group.isOrganizer,
-              memberNames: _focusedTrip?.memberNames ?? _group.memberNames,
+              memberNames: _group.memberNames,
               onPlanTripTap: _planTrip,
+              onLeaveTap: _leaving ? null : _leaveGroup,
               onMenuTap: _openGroupActions,
-              avatarName: _group.name,
             ),
-            if (_focusedTrip != null) ...[
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      text: 'View Itinerary',
-                      variant: AppButtonVariant.secondary,
-                      size: AppButtonSize.small,
-                      borderRadius: 16,
-                      iconLeading: const Icon(
-                        Iconsax.routing,
-                        size: 18,
-                        color: AppColors.secondaryDark,
-                      ),
-                      onPressed: () => _openItinerary(_focusedTrip!),
-                    ),
-                  ),
-                  if (_group.isOrganizer) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: AppButton(
-                        text: 'Edit Trip',
-                        variant: AppButtonVariant.secondary,
-                        size: AppButtonSize.small,
-                        borderRadius: 16,
-                        iconLeading: const Icon(
-                          Iconsax.edit_2,
-                          size: 18,
-                          color: AppColors.secondaryDark,
-                        ),
-                        onPressed: () => _editTrip(_focusedTrip!),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
             const SizedBox(height: 18),
             AppSegmentedTabs<GroupTab>(
               tabs: GroupTab.values,
@@ -448,7 +445,7 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
       ),
       bottomNavigationBar: AppBottomNavigation(
         currentIndex: 3,
-        onCreateTrip: _planTrip,
+        onCreateTrip: _group.isOrganizer ? _planTrip : null,
       ),
     );
   }
@@ -645,12 +642,10 @@ class _GroupDetailsScreenState extends State<GroupDetailsScreen> {
         else
           for (final trip in trips)
             Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: GroupTripCard(
-                trip: trip,
-                groupName: _group.name,
-                onTap: () => setState(() => _focusedTripId = trip.id),
-                onArrowTap: _group.isOrganizer ? _openGroupActions : null,
+              padding: const EdgeInsets.only(bottom: 18),
+              child: TripListCard(
+                trip: tripListItemFromGroup(trip, _group),
+                onTap: () => _openTrip(trip),
               ),
             ),
       ],
