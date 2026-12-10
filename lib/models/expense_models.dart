@@ -19,6 +19,10 @@ enum ExpenseCategory {
 }
 
 extension ExpenseCategoryX on ExpenseCategory {
+  static ExpenseCategory? fromLabel(String label) => ExpenseCategory.values
+      .where((category) => category.label.toLowerCase() == label.trim().toLowerCase())
+      .firstOrNull;
+
   String get label {
     switch (this) {
       case ExpenseCategory.accommodation:
@@ -41,15 +45,15 @@ extension ExpenseCategoryX on ExpenseCategory {
       case ExpenseCategory.accommodation:
         return Iconsax.home_15;
       case ExpenseCategory.food:
-        return Icons.restaurant_rounded;
+        return Iconsax.cake5;
       case ExpenseCategory.transport:
-        return Icons.directions_boat_filled_rounded;
+        return Iconsax.ship5;
       case ExpenseCategory.activity:
         return Iconsax.sun_fog5;
       case ExpenseCategory.shopping:
-        return Icons.shopping_basket_rounded;
+        return Iconsax.bag_25;
       case ExpenseCategory.other:
-        return Icons.grid_view_rounded;
+        return Iconsax.category5;
     }
   }
 }

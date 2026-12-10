@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:iconsax/iconsax.dart';
@@ -12,13 +14,13 @@ import '../../../../models/trip_participant.dart';
 import '../../../../screens/view_trip_members_screen.dart';
 import '../../../itinerary/presentation/screens/itinerary_screen.dart';
 import '../../data/trip_detail_data.dart';
-import '../../data/trip_expense_preview.dart';
 import '../../data/trip_repository.dart';
 import '../widgets/trip_actions_sheet.dart';
 import '../widgets/trip_attempt.dart';
 import '../widgets/trip_form_widgets.dart' show parseTripDate;
 import '../widgets/trip_map_banner.dart';
 import '../widgets/trip_member_avatars.dart';
+import '../widgets/trip_group_pill.dart';
 import 'edit_trip_screen.dart';
 import 'cancelled_trip_screen.dart';
 import 'completed_trip_screen.dart';
@@ -33,25 +35,52 @@ import 'trip_map_screen.dart';
 /// - Happening Now and Up Next activity cards
 class TripOverviewScreen extends StatefulWidget {
   final String tripId;
+  final DateTime Function()? now;
+  final Future<void> Function(String tripId)? leaveTrip;
+  final String? groupId;
 
-  const TripOverviewScreen({super.key, required this.tripId});
+  const TripOverviewScreen({
+    super.key,
+    required this.tripId,
+    this.now,
+    this.leaveTrip,
+    this.groupId,
+  });
 
   @override
   State<TripOverviewScreen> createState() => _TripOverviewScreenState();
 }
 
 class _TripOverviewScreenState extends State<TripOverviewScreen> {
-  int? _selectedDay;
-
+  bool _leaving = false;
+  TripModel? _groupOnlyTrip;
+  bool _loading = false;
+  final _repo = TripRepository.instance;
   @override
   void initState() {
     super.initState();
     if (isSupabaseInitialized()) {
-      attemptTripAction(
-        context,
-        () => TripRepository.instance.loadTrip(widget.tripId),
-      );
+      _loadTrip();
     }
+  }
+
+  Future<void> _loadTrip() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    await _attempt(() async {
+      final groupId = widget.groupId;
+      if (groupId == null) {
+        await _repo.loadTrip(widget.tripId);
+      } else {
+        final result = await _repo.loadTripFromGroup(widget.tripId, groupId);
+        if (mounted) {
+          setState(
+            () => _groupOnlyTrip = result.groupOnly ? result.trip : null,
+          );
+        }
+      }
+    });
+    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _openTripActions(TripModel trip) async {
@@ -101,6 +130,35 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
   Future<bool> _attempt(Future<void> Function() action) =>
       attemptTripAction(context, action);
 
+  Future<void> _leaveTrip(TripModel trip) async {
+    if (trip.isOrganizer || trip.myResponse == null || _leaving) return;
+    final confirmed = await LeaveTripDialog.show(context, tripName: trip.name);
+    if (!mounted || !confirmed || _leaving) return;
+    setState(() => _leaving = true);
+    try {
+      final leave = widget.leaveTrip ?? TripRepository.instance.leaveTrip;
+      await leave(trip.id);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'You left ${trip.name}',
+        type: AppToastType.success,
+      );
+      Navigator.of(context).maybePop();
+    } on TripException catch (e) {
+      if (mounted) showAppToast(context, e.message, type: AppToastType.error);
+    } catch (_) {
+      if (mounted)
+        showAppToast(
+          context,
+          'Could not leave the trip. Please try again.',
+          type: AppToastType.error,
+        );
+    } finally {
+      if (mounted) setState(() => _leaving = false);
+    }
+  }
+
   void _openItinerary(TripModel trip, int day) {
     final start =
         trip.startsAt ??
@@ -132,6 +190,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         builder: (_) => ItineraryScreen(
           tripId: trip.id,
           destination: trip.destination,
+          canManage: trip.isOrganizer,
           initialDay: day,
           tripDays: [
             for (var i = 0; i < dayCount; i++)
@@ -145,12 +204,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
   void _openExpenses(TripModel trip, int day) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TripExpensesScreen(
-          trip: tripDetailData(trip),
-          initialDay: day,
-          onExpensesChanged: (expenses) =>
-              savePreviewExpenses(trip.id, expenses),
-        ),
+        builder: (_) =>
+            TripExpensesScreen(trip: tripDetailData(trip), initialDay: day),
       ),
     );
   }
@@ -209,9 +264,10 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<List<TripModel>>(
-      valueListenable: TripRepository.instance.tripsNotifier,
+      valueListenable: _repo.tripsNotifier,
       builder: (context, trips, _) {
-        final trip = TripRepository.instance.getTripById(widget.tripId);
+        final trip = _groupOnlyTrip ?? _repo.getTripById(widget.tripId);
+        final groupOnly = _groupOnlyTrip != null;
         if (trip == null) {
           return Scaffold(
             backgroundColor: AppColors.white,
@@ -219,22 +275,28 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
               showBackButton: true,
               onBackPressed: () => Navigator.of(context).pop(),
             ),
-            body: const Center(child: Text('Trip not found.')),
+            body: Center(
+              child: _loading
+                  ? const CircularProgressIndicator()
+                  : const Text('Trip not found.'),
+            ),
           );
         }
 
-        final repository = TripRepository.instance;
-        if (trip.status == TripStatus.completed) {
+        final repository = _repo;
+        if (!groupOnly && trip.status == TripStatus.completed) {
           return CompletedTripScreen(
             trip: tripDetailData(trip),
             canManage: trip.isOrganizer,
+            showBackButton: widget.groupId != null,
             onDelete: () => _attempt(() => repository.deleteTrip(trip.id)),
           );
         }
-        if (trip.status == TripStatus.cancelled) {
+        if (!groupOnly && trip.status == TripStatus.cancelled) {
           return CancelledTripScreen(
             trip: tripDetailData(trip),
             canManage: trip.isOrganizer,
+            showBackButton: widget.groupId != null,
             onDelete: () => _attempt(() => repository.deleteTrip(trip.id)),
             onReasonChanged: (reason) =>
                 _attempt(() => repository.cancelTrip(trip.id, reason: reason)),
@@ -248,10 +310,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                 TripDaySchedule(dayNumber: 2, dateLabel: trip.endDate),
               ];
 
-        final activeDay = (_selectedDay ?? trip.currentDay).clamp(
-          1,
-          days.length,
-        );
+        final activeDay = trip.currentDay.clamp(1, days.length);
 
         final dayItems = trip.itineraryItems
             .where((item) => item.dayNumber == activeDay)
@@ -270,6 +329,8 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
         return Scaffold(
           backgroundColor: AppColors.white,
           appBar: AppMainTopBar(
+            showBackButton: widget.groupId != null,
+            onBackPressed: () => Navigator.of(context).pop(),
             onNotificationTap: () =>
                 Navigator.of(context).pushNamed(AppRoutes.notifications),
           ),
@@ -278,9 +339,7 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
               Expanded(
                 child: RefreshIndicator(
                   color: AppColors.primaryNavy,
-                  onRefresh: () async {
-                    await _attempt(() => repository.loadTrip(trip.id));
-                  },
+                  onRefresh: _loadTrip,
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -290,11 +349,20 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                         // 1. HERO TRIP CARD
                         _HeroTripCard(
                           trip: trip,
-                          onActionsTap: trip.isOrganizer
+                          onActionsTap: !groupOnly && trip.isOrganizer
                               ? () => _openTripActions(trip)
                               : null,
+                          onLeaveTap:
+                              !groupOnly &&
+                                  !trip.isOrganizer &&
+                                  trip.myResponse != null &&
+                                  !_leaving
+                              ? () => _leaveTrip(trip)
+                              : null,
                         ),
-                        if (!trip.isOrganizer && trip.myResponse != null) ...[
+                        if (!groupOnly &&
+                            !trip.isOrganizer &&
+                            trip.myResponse != null) ...[
                           const SizedBox(height: 14),
                           _RsvpCard(
                             response: trip.myResponse!,
@@ -304,129 +372,154 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
                           ),
                         ],
                         const SizedBox(height: 18),
+                        if (groupOnly) ...[
+                          AppDescriptionCard(
+                            label: 'TRIP DATES',
+                            description: trip.fullDateRange,
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Itinerary, expenses, members, and map are available to trip participants.',
+                          ),
+                        ] else ...[
+                          // 2. 2x2 QUICK FEATURE CARDS (Itinerary, Expenses, Members, Map)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _QuickFeatureCard(
+                                  title: 'Itinerary',
+                                  subtitle: trip.isOrganizer
+                                      ? 'View and\nmanage plans.'
+                                      : 'View trip\nplans.',
+                                  icon: Iconsax.calendar_add5,
+                                  iconBg: AppColors.primaryNavy,
+                                  cardBg: AppColors.white,
+                                  onTap: () => _openItinerary(trip, activeDay),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _QuickFeatureCard(
+                                  title: 'Expenses',
+                                  subtitle: 'Track and split\ncosts.',
+                                  icon: Iconsax.empty_wallet5,
+                                  iconBg: AppColors.primaryOrange,
+                                  cardBg: AppColors.white,
+                                  onTap: () => _openExpenses(trip, activeDay),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _QuickFeatureCard(
+                                  title: 'Members',
+                                  subtitle: 'See your\ntravel buddies.',
+                                  icon: Iconsax.profile_2user5,
+                                  iconBg: AppColors.semanticYellow,
+                                  cardBg: AppColors.white,
+                                  onTap: () => _openMembers(trip),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _QuickFeatureCard(
+                                  title: 'Map',
+                                  subtitle: 'Keep everyone\nin sight.',
+                                  icon: Iconsax.map_15,
+                                  iconBg: AppColors.primaryNavy,
+                                  cardBg: AppColors.white,
+                                  onTap: () => _openMap(trip),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
 
-                        // 2. 2x2 QUICK FEATURE CARDS (Itinerary, Expenses, Members, Map)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _QuickFeatureCard(
-                                title: 'Itinerary',
-                                subtitle: 'View and\nmanage plans.',
-                                icon: Iconsax.calendar_add5,
-                                iconBg: AppColors.primaryNavy,
-                                cardBg: AppColors.white,
-                                onTap: () => _openItinerary(trip, activeDay),
+                          // 3. DAY X OF Y PROGRESS CARD
+                          if (trip.status == TripStatus.upcoming)
+                            _UpcomingTripCard(
+                              key: ValueKey(trip.id),
+                              startsAt: trip.countdownStartAt,
+                              fullDateRange: trip.fullDateRange,
+                              totalDays: trip.days.isNotEmpty
+                                  ? trip.days.length
+                                  : null,
+                              now: widget.now ?? DateTime.now,
+                              onReachedStart: _loadTrip,
+                            )
+                          else
+                            _DayProgressCard(
+                              key: ValueKey('trip-progress-${trip.id}'),
+                              currentDay: activeDay,
+                              days: days,
+                              fullDateRange: trip.fullDateRange,
+                            ),
+                          if (trip.status != TripStatus.upcoming) ...[
+                            const SizedBox(height: 22),
+
+                            // 4. HAPPENING NOW
+                            Text(
+                              'Happening Now',
+                              style: AppTypography.h3.copyWith(
+                                color: AppColors.secondaryDark,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _QuickFeatureCard(
-                                title: 'Expenses',
-                                subtitle: 'Track and split\ncosts.',
-                                icon: Iconsax.empty_wallet5,
-                                iconBg: AppColors.primaryOrange,
-                                cardBg: AppColors.white,
-                                onTap: () => _openExpenses(trip, activeDay),
+                            const SizedBox(height: 10),
+                            _ScheduleHighlightCard(
+                              item:
+                                  happeningNow ??
+                                  const ItineraryItemModel(
+                                    id: 'default-now',
+                                    category: 'Activity',
+                                    placeName: 'Santa Fe, Bantayan',
+                                    location: 'Santa Fe, Bantayan',
+                                    title: 'Island Hopping',
+                                    startTime: '9:00 AM',
+                                    endTime: '10:00 AM',
+                                  ),
+                              icon: Icons.landscape_rounded,
+                              onTap: () => _openItinerary(
+                                trip,
+                                happeningNow?.dayNumber ?? activeDay,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+
+                            // 5. UP NEXT
+                            Text(
+                              'Up Next',
+                              style: AppTypography.h3.copyWith(
+                                color: AppColors.secondaryDark,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _ScheduleHighlightCard(
+                              item:
+                                  upNext ??
+                                  const ItineraryItemModel(
+                                    id: 'default-next',
+                                    category: 'Check-in',
+                                    placeName: 'Kota Beach Resort',
+                                    location: 'Kota Beach Resort',
+                                    title: 'Check in at Kota Resort',
+                                    startTime: '10:00 AM',
+                                    endTime: '12:00 PM',
+                                  ),
+                              icon: Iconsax.home_25,
+                              onTap: () => _openItinerary(
+                                trip,
+                                upNext?.dayNumber ?? activeDay,
                               ),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _QuickFeatureCard(
-                                title: 'Members',
-                                subtitle: 'See your\ntravel buddies.',
-                                icon: Iconsax.profile_2user5,
-                                iconBg: AppColors.semanticYellow,
-                                cardBg: AppColors.white,
-                                onTap: () => _openMembers(trip),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _QuickFeatureCard(
-                                title: 'Map',
-                                subtitle: 'Keep everyone\nin sight.',
-                                icon: Iconsax.map_15,
-                                iconBg: AppColors.primaryNavy,
-                                cardBg: AppColors.white,
-                                onTap: () => _openMap(trip),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-
-                        // 3. DAY X OF Y PROGRESS CARD
-                        _DayProgressCard(
-                          currentDay: activeDay,
-                          days: days,
-                          fullDateRange: trip.fullDateRange,
-                          onDaySelected: (dayNum) =>
-                              setState(() => _selectedDay = dayNum),
-                        ),
-                        const SizedBox(height: 22),
-
-                        // 4. HAPPENING NOW
-                        Text(
-                          'Happening Now',
-                          style: AppTypography.h3.copyWith(
-                            color: AppColors.secondaryDark,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        _ScheduleHighlightCard(
-                          item:
-                              happeningNow ??
-                              const ItineraryItemModel(
-                                id: 'default-now',
-                                category: 'Activity',
-                                placeName: 'Santa Fe, Bantayan',
-                                location: 'Santa Fe, Bantayan',
-                                title: 'Island Hopping',
-                                startTime: '9:00 AM',
-                                endTime: '10:00 AM',
-                              ),
-                          icon: Icons.landscape_rounded,
-                          onTap: () => _openItinerary(
-                            trip,
-                            happeningNow?.dayNumber ?? activeDay,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        // 5. UP NEXT
-                        Text(
-                          'Up Next',
-                          style: AppTypography.h3.copyWith(
-                            color: AppColors.secondaryDark,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        _ScheduleHighlightCard(
-                          item:
-                              upNext ??
-                              const ItineraryItemModel(
-                                id: 'default-next',
-                                category: 'Check-in',
-                                placeName: 'Kota Beach Resort',
-                                location: 'Kota Beach Resort',
-                                title: 'Check in at Kota Resort',
-                                startTime: '10:00 AM',
-                                endTime: '12:00 PM',
-                              ),
-                          icon: Iconsax.home_25,
-                          onTap: () => _openItinerary(
-                            trip,
-                            upNext?.dayNumber ?? activeDay,
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -434,7 +527,9 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
               ),
             ],
           ),
-          bottomNavigationBar: AppBottomNavigation(currentIndex: 1),
+          bottomNavigationBar: AppBottomNavigation(
+            currentIndex: widget.groupId != null ? 3 : 1,
+          ),
         );
       },
     );
@@ -444,8 +539,9 @@ class _TripOverviewScreenState extends State<TripOverviewScreen> {
 class _HeroTripCard extends StatelessWidget {
   final TripModel trip;
   final VoidCallback? onActionsTap;
+  final VoidCallback? onLeaveTap;
 
-  const _HeroTripCard({required this.trip, this.onActionsTap});
+  const _HeroTripCard({required this.trip, this.onActionsTap, this.onLeaveTap});
 
   @override
   Widget build(BuildContext context) {
@@ -481,7 +577,7 @@ class _HeroTripCard extends StatelessWidget {
             color: AppColors.secondaryDark,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -490,14 +586,23 @@ class _HeroTripCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Text(
-                        trip.name,
-                        style: AppTypography.h2.copyWith(
-                          color: AppColors.secondaryDark,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w800,
-                          height: 1.15,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (trip.groupName.trim().isNotEmpty) ...[
+                            TripGroupPill(groupName: trip.groupName),
+                            const SizedBox(height: 3),
+                          ],
+                          Text(
+                            trip.name,
+                            style: AppTypography.h2.copyWith(
+                              color: AppColors.secondaryDark,
+                              fontSize: 25,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (onActionsTap != null)
@@ -512,9 +617,27 @@ class _HeroTripCard extends StatelessWidget {
                           child: Center(child: _OutlinedMoreVertIcon()),
                         ),
                       ),
+                    if (onLeaveTap != null)
+                      Tooltip(
+                        message: 'Leave trip',
+                        child: InkWell(
+                          onTap: onLeaveTap,
+                          child: const SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Icon(
+                                Icons.logout,
+                                color: AppColors.secondaryDark,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 // Location + Overlapping Member Avatars
                 Row(
                   children: [
@@ -544,8 +667,9 @@ class _HeroTripCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 AppDescriptionCard(
+                  minHeight: 68,
                   label: 'ABOUT THIS TRIP',
                   description: trip.description.isNotEmpty
                       ? trip.description
@@ -674,21 +798,291 @@ class _QuickFeatureCard extends StatelessWidget {
   }
 }
 
-class _DayProgressCard extends StatelessWidget {
-  final int currentDay;
-  final List<TripDaySchedule> days;
+class _UpcomingTripCard extends StatefulWidget {
+  final DateTime? startsAt;
   final String fullDateRange;
-  final ValueChanged<int> onDaySelected;
+  final int? totalDays;
+  final VoidCallback onReachedStart;
+  final DateTime Function() now;
 
-  const _DayProgressCard({
-    required this.currentDay,
-    required this.days,
+  const _UpcomingTripCard({
+    super.key,
+    required this.startsAt,
     required this.fullDateRange,
-    required this.onDaySelected,
+    required this.totalDays,
+    required this.onReachedStart,
+    required this.now,
+  });
+
+  @override
+  State<_UpcomingTripCard> createState() => _UpcomingTripCardState();
+}
+
+class _UpcomingTripCardState extends State<_UpcomingTripCard> {
+  Timer? _timer;
+  bool _refreshRequested = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      final start = widget.startsAt;
+      if (start != null &&
+          !widget.now().isBefore(start) &&
+          !_refreshRequested) {
+        _refreshRequested = true;
+        widget.onReachedStart();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _UpcomingTripCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.startsAt != widget.startsAt) _refreshRequested = false;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final start = widget.startsAt;
+    final remaining = start?.difference(widget.now());
+    final seconds = remaining == null || remaining.isNegative
+        ? 0
+        : remaining.inSeconds;
+    final day = seconds ~/ 86400;
+    final hour = (seconds ~/ 3600) % 24;
+    final minute = (seconds ~/ 60) % 60;
+    final starting = remaining != null && remaining.inSeconds <= 0;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.primaryNavy,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+        boxShadow: const [
+          BoxShadow(color: AppColors.secondaryDark, offset: Offset(0, 5)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'TRIP STARTS IN',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.white,
+                        letterSpacing: 1,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (start == null)
+                      Text(
+                        'Date unavailable',
+                        style: AppTypography.h3.copyWith(
+                          color: AppColors.white,
+                        ),
+                      )
+                    else if (starting)
+                      Text(
+                        'Starting now',
+                        style: AppTypography.h2.copyWith(
+                          color: AppColors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else
+                      RichText(
+                        text: TextSpan(
+                          style: AppTypography.h1.copyWith(
+                            color: AppColors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '$day',
+                              style: const TextStyle(
+                                color: AppColors.semanticYellow,
+                              ),
+                            ),
+                            TextSpan(text: day == 1 ? ' day' : ' days'),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const _DashedWeatherBadge(),
+            ],
+          ),
+          if (start != null) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _CountdownCell(
+                    value: day,
+                    label: 'DAYS',
+                    highlighted: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _CountdownCell(value: hour, label: 'HOURS'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _CountdownCell(value: minute, label: 'MINS'),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          const _DashedDivider(),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(
+                Iconsax.calendar_1,
+                color: AppColors.semanticYellow,
+                size: 16,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.fullDateRange,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (widget.totalDays != null)
+                Text(
+                  '${widget.totalDays} ${widget.totalDays == 1 ? 'day' : 'days'}',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountdownCell extends StatelessWidget {
+  final int value;
+  final String label;
+  final bool highlighted;
+  const _CountdownCell({
+    required this.value,
+    required this.label,
+    this.highlighted = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = highlighted ? AppColors.secondaryDark : AppColors.white;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+      decoration: BoxDecoration(
+        color: highlighted ? AppColors.semanticYellow : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlighted ? AppColors.secondaryDark : AppColors.white,
+          width: 2,
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value.toString().padLeft(2, '0'),
+            key: ValueKey('countdown-$label'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.h2.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+            ),
+          ),
+          Text(
+            label,
+            style: AppTypography.caption.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayProgressCard extends StatefulWidget {
+  final int currentDay;
+  final List<TripDaySchedule> days;
+  final String fullDateRange;
+  const _DayProgressCard({
+    super.key,
+    required this.currentDay,
+    required this.days,
+    required this.fullDateRange,
+  });
+
+  @override
+  State<_DayProgressCard> createState() => _DayProgressCardState();
+}
+
+class _DayProgressCardState extends State<_DayProgressCard> {
+  late final PageController _pages = PageController(
+    initialPage: (widget.currentDay - 1) ~/ 5,
+  );
+
+  @override
+  void didUpdateWidget(covariant _DayProgressCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentDay != widget.currentDay ||
+        oldWidget.days.length != widget.days.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pages.hasClients) {
+          _pages.jumpToPage((widget.currentDay - 1) ~/ 5);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final days = widget.days;
+    final currentDay = widget.currentDay;
+    final fullDateRange = widget.fullDateRange;
     final totalDays = days.length;
 
     return Container(
@@ -754,96 +1148,39 @@ class _DayProgressCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Segmented progress bars
-          Row(
-            children: List.generate(totalDays, (index) {
-              final isFilled = (index + 1) <= currentDay;
-              return Expanded(
-                child: Container(
-                  height: 9,
-                  margin: EdgeInsets.only(
-                    right: index < totalDays - 1 ? 10 : 0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isFilled
-                        ? AppColors.semanticYellow
-                        : AppColors.white.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.4,
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 12),
-
-          // Day selector pills
-          Row(
-            children: List.generate(days.length, (index) {
-              final day = days[index];
-              final isSelected = day.dayNumber == currentDay;
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => onDaySelected(day.dayNumber),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    margin: EdgeInsets.only(
-                      right: index < days.length - 1 ? 10 : 0,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.semanticYellow
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.secondaryDark
-                            : AppColors.white.withValues(alpha: 0.75),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'Day ${day.dayNumber}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption.copyWith(
-                            color: isSelected
-                                ? AppColors.secondaryDark
-                                : AppColors.white.withValues(alpha: 0.85),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              day.dateLabel,
-                              maxLines: 1,
-                              style: AppTypography.titleMedium.copyWith(
-                                color: isSelected
-                                    ? AppColors.secondaryDark
-                                    : AppColors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
+          // Keep the progress segments and their days on the same page.
+          SizedBox(
+            height: 84,
+            child: PageView.builder(
+              key: const ValueKey('trip-progress-pages'),
+              controller: _pages,
+              itemCount: (totalDays + 4) ~/ 5,
+              itemBuilder: (context, page) {
+                final start = page * 5;
+                final end = (start + 5).clamp(0, totalDays);
+                final pageDays = days.sublist(start, end);
+                final slots = totalDays < 5 ? totalDays : 5;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < slots; i++)
+                      Expanded(
+                        child: i >= pageDays.length
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: EdgeInsets.only(
+                                  right: i == slots - 1 ? 0 : 8,
+                                ),
+                                child: _DayProgressIndicator(
+                                  day: pageDays[i],
+                                  currentDay: currentDay,
+                                ),
                               ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
           const SizedBox(height: 14),
 
@@ -876,6 +1213,82 @@ class _DayProgressCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DayProgressIndicator extends StatelessWidget {
+  final TripDaySchedule day;
+  final int currentDay;
+  const _DayProgressIndicator({required this.day, required this.currentDay});
+
+  @override
+  Widget build(BuildContext context) {
+    final isCurrent = day.dayNumber == currentDay;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: ValueKey('trip-progress-bar-${day.dayNumber}'),
+          height: 9,
+          decoration: BoxDecoration(
+            color: day.dayNumber <= currentDay
+                ? AppColors.semanticYellow
+                : AppColors.white.withValues(alpha: 0.25),
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(color: AppColors.secondaryDark, width: 1.4),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          key: ValueKey('trip-progress-day-${day.dayNumber}'),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: isCurrent ? AppColors.semanticYellow : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isCurrent
+                  ? AppColors.secondaryDark
+                  : AppColors.white.withValues(alpha: 0.75),
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            children: [
+              Text(
+                'Day ${day.dayNumber}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.caption.copyWith(
+                  color: isCurrent
+                      ? AppColors.secondaryDark
+                      : AppColors.white.withValues(alpha: 0.85),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    day.dateLabel,
+                    maxLines: 1,
+                    style: AppTypography.titleMedium.copyWith(
+                      color: isCurrent
+                          ? AppColors.secondaryDark
+                          : AppColors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1116,11 +1529,7 @@ class _RsvpCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            isGoing
-                ? 'You are Going to this trip'
-                : isNotGoing
-                ? 'You marked Not Going'
-                : 'Are you going on this trip?',
+            'Your RSVP',
             style: AppTypography.titleMedium.copyWith(
               color: AppColors.secondaryDark,
               fontWeight: FontWeight.w800,
@@ -1138,7 +1547,14 @@ class _RsvpCard extends StatelessWidget {
                   size: AppButtonSize.small,
                   customHeight: 40,
                   borderRadius: 12,
-                  onPressed: isGoing ? null : () => onSelect(true),
+                  iconLeading: Icon(
+                    Icons.check_circle_outline,
+                    size: 18,
+                    color: isGoing ? AppColors.white : AppColors.secondaryDark,
+                  ),
+                  onPressed: () {
+                    if (!isGoing) onSelect(true);
+                  },
                 ),
               ),
               const SizedBox(width: 10),
@@ -1151,7 +1567,16 @@ class _RsvpCard extends StatelessWidget {
                   size: AppButtonSize.small,
                   customHeight: 40,
                   borderRadius: 12,
-                  onPressed: isNotGoing ? null : () => onSelect(false),
+                  iconLeading: Icon(
+                    Icons.highlight_off,
+                    size: 18,
+                    color: isNotGoing
+                        ? AppColors.white
+                        : AppColors.secondaryDark,
+                  ),
+                  onPressed: () {
+                    if (!isNotGoing) onSelect(false);
+                  },
                 ),
               ),
             ],

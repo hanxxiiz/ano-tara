@@ -9,6 +9,8 @@ class AppSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
   final Color activeColor;
+  final Color inactiveColor;
+  final Color inactiveThumbColor;
   final bool isDisabled;
 
   const AppSwitch({
@@ -16,6 +18,8 @@ class AppSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.activeColor = AppColors.primaryOrange,
+    this.inactiveColor = AppColors.ann,
+    this.inactiveThumbColor = AppColors.white,
     this.isDisabled = false,
   });
 
@@ -36,11 +40,8 @@ class AppSwitch extends StatelessWidget {
               borderRadius: AppRadii.radiusPill,
               color: value
                   ? (isDisabled ? AppColors.ann : activeColor)
-                  : (isDisabled ? AppColors.surfaceLight : AppColors.ann),
-              border: Border.all(
-                color: AppColors.secondaryDark,
-                width: 1.5,
-              ),
+                  : (isDisabled ? AppColors.surfaceLight : inactiveColor),
+              border: Border.all(color: AppColors.secondaryDark, width: 1.5),
               boxShadow: const [
                 BoxShadow(
                   color: AppColors.secondaryDark,
@@ -58,7 +59,7 @@ class AppSwitch extends StatelessWidget {
                 height: 21.0,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.white,
+                  color: value ? AppColors.white : inactiveThumbColor,
                   border: Border.all(
                     color: AppColors.secondaryDark,
                     width: 1.5,

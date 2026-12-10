@@ -164,6 +164,7 @@ class GroupMember {
   final String id;
   final String name;
   final String handle;
+  final String? avatarUrl;
   final MemberStatus status;
 
   /// When the member joined, or was invited if still pending.
@@ -175,6 +176,7 @@ class GroupMember {
     required this.name,
     required this.handle,
     required this.addedAt,
+    this.avatarUrl,
     this.status = MemberStatus.joined,
     this.isCurrentUser = false,
   });
@@ -360,6 +362,7 @@ class GroupDetails {
 
   GroupDetails copyWith({
     String? name,
+    GroupRole? currentUserRole,
     String? description,
     String? inviteCode,
     List<GroupMember>? members,
@@ -371,7 +374,7 @@ class GroupDetails {
     name: name ?? this.name,
     description: description ?? this.description,
     inviteCode: inviteCode ?? this.inviteCode,
-    currentUserRole: currentUserRole,
+    currentUserRole: currentUserRole ?? this.currentUserRole,
     members: members ?? this.members,
     trips: trips ?? this.trips,
     availability: availability ?? this.availability,
@@ -596,6 +599,8 @@ class GroupSummary {
   final String organizerName;
   final GroupRole role;
   final List<String> memberNames;
+  final List<String?> memberAvatarUrls;
+  final String? latestTripTitle;
   final String? nextTripTitle;
   final GroupActivity activity;
   final DateTime createdAt;
@@ -610,8 +615,10 @@ class GroupSummary {
     required this.organizerName,
     required this.role,
     required this.memberNames,
+    this.memberAvatarUrls = const [],
     required this.activity,
     required this.createdAt,
+    this.latestTripTitle,
     this.nextTripTitle,
     this.avatarUrl,
     this.photoUrl,
@@ -628,7 +635,13 @@ class GroupSummary {
       name: group.name,
       organizerName: organizerName ?? organizer?.name ?? '',
       role: group.currentUserRole,
-      memberNames: group.memberNames,
+      memberNames: group.availabilityMembers
+          .map((member) => member.name)
+          .toList(),
+      memberAvatarUrls: group.availabilityMembers
+          .map((member) => member.avatarUrl)
+          .toList(),
+      latestTripTitle: group.trips.lastOrNull?.title,
       activity: GroupActivity.noActiveTrip,
       createdAt: createdAt ?? DateTime.now(),
       avatarUrl: group.avatarUrl,

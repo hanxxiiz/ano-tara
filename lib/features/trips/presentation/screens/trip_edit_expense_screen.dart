@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../models/expense_models.dart';
+import '../../data/trip_expense_repository.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../../../components/atoms/app_avatar.dart';
@@ -18,10 +20,7 @@ class TripEditExpenseResult {
   final TripExpenseItem? updatedExpense;
   final bool isDeleted;
 
-  const TripEditExpenseResult._({
-    this.updatedExpense,
-    this.isDeleted = false,
-  });
+  const TripEditExpenseResult._({this.updatedExpense, this.isDeleted = false});
 
   factory TripEditExpenseResult.updated(TripExpenseItem expense) =>
       TripEditExpenseResult._(updatedExpense: expense);
@@ -58,6 +57,7 @@ class TripEditExpenseScreen extends StatefulWidget {
   final int totalDays;
   final List<TripExpenseSettlement>? availableTripMembers;
   final bool isNew;
+  final Future<void> Function(TripExpenseItem)? onSave;
 
   const TripEditExpenseScreen({
     super.key,
@@ -65,38 +65,8 @@ class TripEditExpenseScreen extends StatefulWidget {
     this.totalDays = 3,
     this.availableTripMembers,
     this.isNew = false,
+    this.onSave,
   });
-
-  static const List<TripExpenseSettlement> _defaultExtraTripMembers = [
-    TripExpenseSettlement(
-      id: 'trip-mem-marco',
-      memberName: 'Marco Reyes',
-      username: '@marco.r',
-      amount: 0.0,
-      isSettled: false,
-    ),
-    TripExpenseSettlement(
-      id: 'trip-mem-jessa',
-      memberName: 'Jessa Cruz',
-      username: '@jessa.c',
-      amount: 0.0,
-      isSettled: false,
-    ),
-    TripExpenseSettlement(
-      id: 'trip-mem-nico',
-      memberName: 'Nico Tan',
-      username: '@nico.t',
-      amount: 0.0,
-      isSettled: false,
-    ),
-    TripExpenseSettlement(
-      id: 'trip-mem-louielyn',
-      memberName: 'Louielyn Abella',
-      username: '@blackxswann',
-      amount: 0.0,
-      isSettled: false,
-    ),
-  ];
 
   @override
   State<TripEditExpenseScreen> createState() => _TripEditExpenseScreenState();
@@ -111,11 +81,12 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
   late Map<String, bool> _includedMap;
   late Map<String, TextEditingController> _customAmountControllers;
   late List<String> _payerDropdownItems;
-  late Map<String, String> _labelToMemberName;
+  late Map<String, TripExpenseSettlement> _payerOptions;
+  late String _category;
+  bool _saving = false;
+  String? _saveError;
   bool _isCustomSplit = false;
 
-  String? _titleError;
-  String? _amountError;
   String? _splitError;
 
   @override
@@ -126,65 +97,48 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       text: widget.isNew ? '' : widget.expense.totalAmount.toStringAsFixed(2),
     );
 
-    final initialMembers =
-        List<TripExpenseSettlement>.from(widget.expense.settlements);
-    final existingNames =
-        initialMembers.map((m) => m.memberName.toLowerCase()).toSet();
-    final extraPool =
-        widget.availableTripMembers ?? TripEditExpenseScreen._defaultExtraTripMembers;
-    final additionalMembers = extraPool
-        .where((m) => !existingNames.contains(m.memberName.toLowerCase()))
-        .toList();
-
-    _allMembers = [...initialMembers, ...additionalMembers];
-    _splitBarMemberIds = {
-      for (final m in initialMembers.take(4)) m.id,
+    final pool = widget.availableTripMembers ?? widget.expense.settlements;
+    final initial = {
+      for (final member in widget.expense.settlements) member.id: member,
     };
+    _allMembers = [for (final member in pool) initial[member.id] ?? member];
+    _splitBarMemberIds = _allMembers
+        .where((member) => initial.containsKey(member.id))
+        .map((member) => member.id)
+        .toSet();
     _includedMap = {
-      for (final m in initialMembers) m.id: true,
-      for (final m in additionalMembers) m.id: false,
+      for (final member in _allMembers)
+        member.id: initial.containsKey(member.id),
     };
     _customAmountControllers = {
-      for (final m in _allMembers)
-        m.id: TextEditingController(
-          text: m.amount > 0 ? m.amount.toStringAsFixed(2) : '',
+      for (final member in _allMembers)
+        member.id: TextEditingController(
+          text: widget.isNew || !initial.containsKey(member.id)
+              ? ''
+              : member.amount.toStringAsFixed(2),
         ),
     };
-
-    _labelToMemberName = {};
-    _payerDropdownItems = [];
-    for (final m in _allMembers) {
-      final label = m.isCurrentUser ? 'You (${m.memberName})' : m.memberName;
-      if (!_payerDropdownItems.contains(label)) {
-        _payerDropdownItems.add(label);
-        _labelToMemberName[label] = m.memberName;
-      }
+    _payerOptions = {};
+    for (final member in _allMembers) {
+      final name = member.displayName;
+      final label = _allMembers.where((m) => m.displayName == name).length == 1
+          ? name
+          : '$name (${member.username?.isNotEmpty == true ? member.handle : member.id})';
+      _payerOptions[label] = member;
     }
-
-    final currentPayerName = widget.expense.paidByName;
-    final matchingLabel = _labelToMemberName.entries
-        .where((e) => e.value == currentPayerName)
-        .map((e) => e.key)
-        .firstOrNull;
-
-    if (matchingLabel != null) {
-      _selectedPayerLabel = matchingLabel;
-    } else {
-      final fallbackLabel = widget.expense.isPaidByYou
-          ? 'You ($currentPayerName)'
-          : currentPayerName;
-      _payerDropdownItems.insert(0, fallbackLabel);
-      _labelToMemberName[fallbackLabel] = currentPayerName;
-      _selectedPayerLabel = fallbackLabel;
-    }
-
-    _isCustomSplit = _detectCustomSplit(initialMembers);
-  }
-
-  bool _detectCustomSplit(List<TripExpenseSettlement> list) {
-    if (list.length <= 1) return false;
-    final first = list.first.amount;
-    return list.any((s) => (s.amount - first).abs() > 0.02);
+    _payerDropdownItems = _payerOptions.keys.toList();
+    _selectedPayerLabel =
+        _payerOptions.entries
+            .where(
+              (entry) => widget.expense.paidById == null
+                  ? entry.value.memberName == widget.expense.paidByName
+                  : entry.value.id == widget.expense.paidById,
+            )
+            .firstOrNull
+            ?.key ??
+        '';
+    _isCustomSplit = widget.expense.isCustomSplit;
+    _category = widget.expense.category;
   }
 
   @override
@@ -197,15 +151,17 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
     super.dispose();
   }
 
-  double get _parsedTotalAmount {
-    final cleaned = _amountController.text
-        .replaceAll('₱', '')
-        .replaceAll('P', '')
-        .replaceAll('p', '')
-        .replaceAll(',', '')
-        .trim();
-    return double.tryParse(cleaned) ?? widget.expense.totalAmount;
+  int? _parseCents(String input) {
+    final match = RegExp(
+      r'^(\d{1,10})(?:\.(\d{0,2}))?$',
+    ).firstMatch(input.trim());
+    if (match == null) return null;
+    return int.parse(match[1]!) * 100 +
+        int.parse((match[2] ?? '').padRight(2, '0'));
   }
+
+  int? get _totalCents => _parseCents(_amountController.text);
+  double get _parsedTotalAmount => (_totalCents ?? 0) / 100;
 
   List<TripExpenseSettlement> get _includedMembers =>
       _allMembers.where((m) => _includedMap[m.id] == true).toList();
@@ -213,50 +169,58 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
   List<TripExpenseSettlement> get _availableToAddMembers =>
       _allMembers.where((m) => _includedMap[m.id] != true).toList();
 
-  double _parseMemberCustomAmount(String memberId) {
-    final raw = _customAmountControllers[memberId]?.text ?? '';
-    final cleaned = raw
-        .replaceAll('₱', '')
-        .replaceAll('P', '')
-        .replaceAll('p', '')
-        .replaceAll(',', '')
-        .trim();
-    return double.tryParse(cleaned) ?? 0.0;
-  }
+  int? _memberCents(String id) =>
+      _parseCents(_customAmountControllers[id]!.text);
 
-  double get _assignedTotal {
-    if (!_isCustomSplit) {
-      return _includedMembers.isEmpty ? 0.0 : _parsedTotalAmount;
+  int get _assignedCents => _includedMembers.fold(
+    0,
+    (sum, member) => sum + (_memberCents(member.id) ?? 0),
+  );
+
+  String? get _titleError =>
+      _titleController.text.trim().isEmpty ||
+          _titleController.text.trim().runes.length > 160
+      ? 'Enter an expense title of up to 160 characters.'
+      : null;
+
+  String? get _amountError => (_totalCents ?? 0) <= 0
+      ? 'Enter a positive amount with up to two decimal places.'
+      : null;
+
+  String? get _validationError {
+    if (!_payerOptions.containsKey(_selectedPayerLabel)) {
+      return 'Select a trip member as payer.';
     }
-    double sum = 0.0;
-    for (final m in _includedMembers) {
-      sum += _parseMemberCustomAmount(m.id);
+    if (_category.trim().isEmpty || _category.runes.length > 80) {
+      return 'Choose an expense category.';
     }
-    return sum;
-  }
-
-  double get _remainingAmount => _parsedTotalAmount - _assignedTotal;
-
-  String _formatPeso(double value) {
-    final normalized = value.abs() < 0.005 ? 0.0 : value;
-    if (normalized < 0) {
-      return '-₱${normalized.abs().toStringAsFixed(2)}';
-    }
-    return '₱${normalized.toStringAsFixed(2)}';
-  }
-
-  void _syncEqualControllers(double total) {
     final included = _includedMembers;
-    if (included.isEmpty || total <= 0) return;
-    final share = double.parse((total / included.length).toStringAsFixed(2));
-    double running = 0.0;
-    for (int i = 0; i < included.length; i++) {
-      final isLast = i == included.length - 1;
-      final amt = isLast
-          ? double.parse((total - running).toStringAsFixed(2))
-          : share;
-      running += amt;
-      _customAmountControllers[included[i].id]?.text = amt.toStringAsFixed(2);
+    if (included.isEmpty || included.length > 100) {
+      return 'Select between 1 and 100 trip members.';
+    }
+    if (_isCustomSplit) {
+      if (included.any((member) => _memberCents(member.id) == null)) {
+        return 'Enter a valid amount for each share. Enter 0 for a zero share.';
+      }
+      if (_assignedCents != _totalCents) {
+        return 'Custom shares must add up to the expense total.';
+      }
+    }
+    return null;
+  }
+
+  String _formatPeso(double value) => '₱${value.toStringAsFixed(2)}';
+
+  Map<String, double> get _equalShares {
+    final ids = _includedMembers.map((member) => member.id).toList()..sort();
+    return computeEqualSplit(_parsedTotalAmount, ids);
+  }
+
+  void _syncEqualControllers() {
+    for (final share in _equalShares.entries) {
+      _customAmountControllers[share.key]!.text = share.value.toStringAsFixed(
+        2,
+      );
     }
   }
 
@@ -272,7 +236,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       _includedMap[member.id] = !currentlyIncluded;
       _splitError = null;
       if (!_isCustomSplit) {
-        _syncEqualControllers(_parsedTotalAmount);
+        _syncEqualControllers();
       }
     });
   }
@@ -286,7 +250,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       }
       _splitError = null;
       if (!_isCustomSplit) {
-        _syncEqualControllers(_parsedTotalAmount);
+        _syncEqualControllers();
       }
     });
   }
@@ -297,122 +261,78 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => _AddExpenseMembersSheet(
-        availableMembers: _availableToAddMembers,
-      ),
+      builder: (ctx) =>
+          _AddExpenseMembersSheet(availableMembers: _availableToAddMembers),
     );
 
     if (!mounted || selectedIds == null || selectedIds.isEmpty) return;
     _addSelectedMembers(selectedIds);
   }
 
-  void _saveChanges() {
-    final title = _titleController.text.trim();
-    final amountText = _amountController.text
-        .replaceAll('₱', '')
-        .replaceAll('P', '')
-        .replaceAll('p', '')
-        .replaceAll(',', '')
-        .trim();
-    final amount = double.tryParse(amountText);
-
-    setState(() {
-      _titleError = title.isEmpty ? 'Expense title is required' : null;
-      _amountError = (amount == null || amount <= 0)
-          ? 'Enter a valid amount greater than 0'
-          : null;
-      _splitError = null;
-    });
-
-    if (_titleError != null || _amountError != null || amount == null) {
+  Future<void> _saveChanges() async {
+    if (_saving ||
+        _titleError != null ||
+        _amountError != null ||
+        _validationError != null) {
       return;
     }
-
-    final included = _includedMembers;
-    if (included.isEmpty) {
-      setState(() => _splitError = 'Select at least one member.');
-      return;
-    }
-
-    if (_isCustomSplit && (amount - _assignedTotal).abs() > 0.05) {
-      setState(() {
-        _splitError =
-            'Custom split amounts must total ₱${amount.toStringAsFixed(2)}.';
-      });
-      return;
-    }
-
-    final selectedPayerName =
-        _labelToMemberName[_selectedPayerLabel] ?? widget.expense.paidByName;
-
-    final updatedSettlements = <TripExpenseSettlement>[];
-    if (!_isCustomSplit) {
-      final share = double.parse((amount / included.length).toStringAsFixed(2));
-      double running = 0.0;
-      for (int i = 0; i < included.length; i++) {
-        final member = included[i];
-        final isLast = i == included.length - 1;
-        final memberAmount = isLast
-            ? double.parse((amount - running).toStringAsFixed(2))
-            : share;
-        running += memberAmount;
-        final isPayer = member.memberName == selectedPayerName;
-        updatedSettlements.add(
-          member.copyWith(
-            amount: memberAmount,
-            isPaidAtPurchase: isPayer,
-            isSettled: isPayer
-                ? true
-                : (member.isPaidAtPurchase ? false : member.isSettled),
-          ),
-        );
-      }
-    } else {
-      for (final member in included) {
-        final memberAmount = _parseMemberCustomAmount(member.id);
-        final isPayer = member.memberName == selectedPayerName;
-        updatedSettlements.add(
-          member.copyWith(
-            amount: memberAmount,
-            isPaidAtPurchase: isPayer,
-            isSettled: isPayer
-                ? true
-                : (member.isPaidAtPurchase ? false : member.isSettled),
-          ),
-        );
-      }
-    }
-
-    final currentUserName = _allMembers
-        .where((s) => s.isCurrentUser)
-        .map((s) => s.memberName)
-        .firstOrNull;
-
+    final payer = _payerOptions[_selectedPayerLabel]!;
+    final equalShares = _equalShares;
     final updated = widget.expense.copyWith(
-      title: title,
-      totalAmount: amount,
-      paidByName: selectedPayerName,
-      isPaidByYou:
-          currentUserName != null && selectedPayerName == currentUserName,
-      settlements: updatedSettlements,
+      title: _titleController.text.trim(),
+      totalAmount: _parsedTotalAmount,
+      category: _category,
+      paidById: payer.id,
+      paidByName: payer.memberName,
+      isPaidByYou: payer.isCurrentUser,
+      isCustomSplit: _isCustomSplit,
+      settlements: [
+        for (final member in _includedMembers)
+          member.copyWith(
+            amount: _isCustomSplit
+                ? _memberCents(member.id)! / 100
+                : equalShares[member.id]!,
+            isPaidAtPurchase: member.id == payer.id,
+          ),
+      ],
     );
 
-    Navigator.of(context).pop(TripEditExpenseResult.updated(updated));
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      await widget.onSave?.call(updated);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      Navigator.of(context).pop(TripEditExpenseResult.updated(updated));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = tripExpenseError(
+          error,
+          'Could not save the expense. Please try again.',
+        );
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final included = _includedMembers;
-    final equalShare =
-        included.isEmpty ? 0.0 : _parsedTotalAmount / included.length;
+    final equalShares = _equalShares;
+    final message = _saveError ?? _splitError ?? _validationError;
 
     final previewMembers = _allMembers
         .where((m) => _splitBarMemberIds.contains(m.id))
         .toList();
 
-    return Scaffold(
+    final screen = Scaffold(
       backgroundColor: AppColors.white,
-      appBar: TripSubTopBar(title: widget.isNew ? 'Add Expense' : 'Edit Expense'),
+      appBar: TripSubTopBar(
+        title: widget.isNew ? 'Add Expense' : 'Edit Expense',
+      ),
       body: SafeArea(
         top: false,
         child: ListView(
@@ -444,12 +364,8 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               label: 'Title',
               hint: 'Enter expense title',
               controller: _titleController,
-              errorText: _titleError,
-              onChanged: (_) {
-                if (_titleError != null) {
-                  setState(() => _titleError = null);
-                }
-              },
+              errorText: _titleController.text.isEmpty ? null : _titleError,
+              onChanged: (_) => setState(() => _saveError = null),
             ),
             const SizedBox(height: 16),
 
@@ -458,15 +374,16 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               label: 'Amount',
               hint: '0.00',
               controller: _amountController,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              errorText: _amountError,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              errorText: _amountController.text.isEmpty ? null : _amountError,
               onChanged: (val) {
                 setState(() {
-                  _amountError = null;
+                  _saveError = null;
                   _splitError = null;
                   if (!_isCustomSplit) {
-                    _syncEqualControllers(_parsedTotalAmount);
+                    _syncEqualControllers();
                   }
                 });
               },
@@ -477,7 +394,9 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
             AppDropdownField(
               label: 'Paid by',
               hintText: 'Select who paid',
-              selectedValue: _selectedPayerLabel,
+              selectedValue: _selectedPayerLabel.isEmpty
+                  ? null
+                  : _selectedPayerLabel,
               items: _payerDropdownItems,
               onChanged: (val) {
                 if (val != null) {
@@ -509,31 +428,33 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
                       isIncluded: _includedMap[member.id] == true,
                       onTap: () => _toggleMemberInclusion(member),
                     ),
-                  _SplitAmongAddToken(
-                    onTap: _showManageSplitMembersModal,
-                  ),
+                  _SplitAmongAddToken(onTap: _showManageSplitMembersModal),
                 ],
               )
             else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final member in previewMembers) ...[
-                      _SplitAmongMemberToken(
-                        label: member.isCurrentUser
-                            ? 'You'
-                            : member.memberName.split(' ').first,
-                        isIncluded: _includedMap[member.id] == true,
-                        onTap: () => _toggleMemberInclusion(member),
+              Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final member in previewMembers) ...[
+                            _SplitAmongMemberToken(
+                              label: member.isCurrentUser
+                                  ? 'You'
+                                  : member.memberName.split(' ').first,
+                              isIncluded: _includedMap[member.id] == true,
+                              onTap: () => _toggleMemberInclusion(member),
+                            ),
+                            const SizedBox(width: 14),
+                          ],
+                        ],
                       ),
-                      const SizedBox(width: 14),
-                    ],
-                    _SplitAmongAddToken(
-                      onTap: _showManageSplitMembersModal,
                     ),
-                  ],
-                ),
+                  ),
+                  _SplitAmongAddToken(onTap: _showManageSplitMembersModal),
+                ],
               ),
             const SizedBox(height: 18),
 
@@ -549,6 +470,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
             const SizedBox(height: 8),
             AppSegmentedTabs<_ExpenseSplitMethod>(
               key: const Key('split_method_tabs'),
+              height: 40,
               tabs: _ExpenseSplitMethod.values,
               selectedTab: _isCustomSplit
                   ? _ExpenseSplitMethod.custom
@@ -559,7 +481,7 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
                   _isCustomSplit = tab == _ExpenseSplitMethod.custom;
                   _splitError = null;
                   if (!_isCustomSplit) {
-                    _syncEqualControllers(_parsedTotalAmount);
+                    _syncEqualControllers();
                   }
                 });
               },
@@ -571,47 +493,49 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               decoration: BoxDecoration(
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 2.0,
-                ),
                 boxShadow: kTripHardShadow,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  // Solid Yellow Top Header Strip matching Figma 10.05 & 10.06
-                  Container(
-                    height: 44,
-                    width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: AppColors.semanticYellow,
-                      border: Border(
-                        bottom: BorderSide(
-                          color: AppColors.secondaryDark,
-                          width: 1.8,
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Column(
+                  children: [
+                    // Solid Yellow Top Header Strip matching Figma 10.05 & 10.06
+                    Container(
+                      height: 44,
+                      width: double.infinity,
+                      decoration: const BoxDecoration(
+                        color: AppColors.semanticYellow,
+                        border: Border(
+                          bottom: BorderSide(
+                            color: AppColors.secondaryDark,
+                            width: 1.8,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  for (int i = 0; i < included.length; i++) ...[
-                    _MemberSplitTableRow(
-                      member: included[i],
-                      isCustomSplit: _isCustomSplit,
-                      equalShareAmount: equalShare,
-                      controller: _customAmountControllers[included[i].id]!,
-                      onAmountChanged: (_) {
-                        setState(() => _splitError = null);
-                      },
-                    ),
-                    if (i < included.length - 1)
-                      const Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: AppColors.borderLight,
+                    for (int i = 0; i < included.length; i++) ...[
+                      _MemberSplitTableRow(
+                        member: included[i],
+                        isCustomSplit: _isCustomSplit,
+                        equalShareAmount: equalShares[included[i].id] ?? 0,
+                        controller: _customAmountControllers[included[i].id]!,
+                        onAmountChanged: (_) {
+                          setState(() => _splitError = null);
+                        },
                       ),
+                      if (i < included.length - 1)
+                        const Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: AppColors.borderLight,
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
 
@@ -623,24 +547,42 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
                   Expanded(
                     child: _OrangeSplitSummaryCard(
                       label: 'Assigned',
-                      amountText: _formatPeso(_assignedTotal),
+                      amountText: _formatPeso(_assignedCents / 100),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _OrangeSplitSummaryCard(
                       label: 'Remaining',
-                      amountText: _formatPeso(_remainingAmount),
+                      amountText: _formatPeso(
+                        ((_totalCents ?? 0) - _assignedCents) / 100,
+                      ),
                     ),
                   ),
                 ],
               ),
             ],
 
-            if (_splitError != null) ...[
+            const SizedBox(height: 18),
+            if (!widget.isNew) ...[
+              AppDropdownField(
+                label: 'Category',
+                hintText: 'Select a category',
+                selectedValue: _category,
+                items: {
+                  for (final category in ExpenseCategory.values) category.label,
+                  _category,
+                }.toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _category = value);
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (message != null) ...[
               const SizedBox(height: 12),
               Text(
-                _splitError!,
+                message,
                 textAlign: TextAlign.center,
                 style: AppTypography.bodySmall.copyWith(
                   color: AppColors.primaryOrange,
@@ -654,10 +596,16 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
             // Primary Navy CTA
             AppButton(
               key: const Key('save_expense_changes_button'),
-              text: widget.isNew ? 'Save Expense' : 'Save Changes',
+              text: widget.isNew ? 'Add Expense' : 'Save Changes',
               variant: AppButtonVariant.primaryNavy,
               borderRadius: 16,
-              onPressed: _saveChanges,
+              isLoading: _saving,
+              onPressed:
+                  _titleError == null &&
+                      _amountError == null &&
+                      _validationError == null
+                  ? _saveChanges
+                  : null,
             ),
             const SizedBox(height: 12),
 
@@ -667,24 +615,26 @@ class _TripEditExpenseScreenState extends State<TripEditExpenseScreen> {
               text: 'Cancel',
               variant: AppButtonVariant.secondary,
               borderRadius: 16,
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: _saving
+                  ? null
+                  : () => Navigator.of(context).maybePop(),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
+      bottomNavigationBar: AbsorbPointer(
+        absorbing: _saving,
+        child: AppBottomNavigation(currentIndex: 1),
       ),
     );
+    return PopScope(canPop: !_saving, child: screen);
   }
 }
 
 class _AddExpenseMembersSheet extends StatefulWidget {
   final List<TripExpenseSettlement> availableMembers;
 
-  const _AddExpenseMembersSheet({
-    required this.availableMembers,
-  });
+  const _AddExpenseMembersSheet({required this.availableMembers});
 
   @override
   State<_AddExpenseMembersSheet> createState() =>
@@ -726,8 +676,10 @@ class _AddExpenseMembersSheetState extends State<_AddExpenseMembersSheet> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-        final maxSheetHeight = (constraints.maxHeight - bottomInset - 8)
-            .clamp(240.0, constraints.maxHeight);
+        final maxSheetHeight = (constraints.maxHeight - bottomInset - 8).clamp(
+          240.0,
+          constraints.maxHeight,
+        );
 
         return Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
@@ -779,9 +731,7 @@ class _AddExpenseMembersSheetState extends State<_AddExpenseMembersSheet> {
                           ),
                         ),
                         const SizedBox(width: 12),
-                        TripModalCloseButton(
-                          onTap: _close,
-                        ),
+                        TripModalCloseButton(onTap: _close),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -853,7 +803,7 @@ class _AddExpenseMembersSheetState extends State<_AddExpenseMembersSheet> {
                                 setState(() => _query = '');
                               },
                               child: const Icon(
-                                Icons.close_rounded,
+                                Iconsax.close_circle,
                                 color: AppColors.shayne,
                                 size: 18,
                               ),
@@ -943,8 +893,9 @@ class _AddExpenseMembersSheetState extends State<_AddExpenseMembersSheet> {
                               for (int i = 0; i < filtered.length; i++) ...[
                                 _AddExpenseMemberTile(
                                   member: filtered[i],
-                                  isSelected:
-                                      _selectedIds.contains(filtered[i].id),
+                                  isSelected: _selectedIds.contains(
+                                    filtered[i].id,
+                                  ),
                                   onTap: () {
                                     setState(() {
                                       final id = filtered[i].id;
@@ -1079,10 +1030,7 @@ class _AddExpenseMemberTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected ? AppColors.primaryNavyLight : AppColors.white,
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(
-            color: AppColors.secondaryDark,
-            width: 1.7,
-          ),
+          border: Border.all(color: AppColors.secondaryDark, width: 1.7),
         ),
         child: Row(
           children: [
@@ -1122,18 +1070,16 @@ class _AddExpenseMemberTile extends StatelessWidget {
               width: 26,
               height: 26,
               decoration: BoxDecoration(
-                color:
-                    isSelected ? AppColors.primaryNavyLight : AppColors.white,
+                color: isSelected
+                    ? AppColors.primaryNavyLight
+                    : AppColors.white,
                 borderRadius: BorderRadius.circular(6.5),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.8,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.8),
               ),
               child: isSelected
                   ? const Center(
                       child: Icon(
-                        Icons.check_rounded,
+                        Iconsax.tick_circle,
                         size: 18,
                         color: AppColors.secondaryDark,
                       ),
@@ -1173,10 +1119,7 @@ class _SplitAmongMemberToken extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.semanticYellow,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.8,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.8),
               ),
               child: const Center(
                 child: AppIcon(
@@ -1205,9 +1148,7 @@ class _SplitAmongMemberToken extends StatelessWidget {
 class _SplitAmongAddToken extends StatelessWidget {
   final VoidCallback onTap;
 
-  const _SplitAmongAddToken({
-    required this.onTap,
-  });
+  const _SplitAmongAddToken({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -1223,14 +1164,11 @@ class _SplitAmongAddToken extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.primaryOrange,
               shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.secondaryDark,
-                width: 1.8,
-              ),
+              border: Border.all(color: AppColors.secondaryDark, width: 1.8),
             ),
             child: const Center(
               child: Icon(
-                Icons.add_rounded,
+                Iconsax.add,
                 color: AppColors.secondaryDark,
                 size: 24,
               ),
@@ -1296,10 +1234,7 @@ class _MemberSplitTableRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.secondaryLight,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppColors.secondaryDark,
-                  width: 1.6,
-                ),
+                border: Border.all(color: AppColors.secondaryDark, width: 1.6),
               ),
               alignment: Alignment.center,
               child: Row(
@@ -1319,8 +1254,9 @@ class _MemberSplitTableRow extends StatelessWidget {
                     child: TextField(
                       key: Key('custom_split_amount_field_${member.id}'),
                       controller: controller,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       inputFormatters: [
                         FilteringTextInputFormatter.allow(
                           RegExp(r'^\d*\.?\d{0,2}'),
@@ -1386,10 +1322,7 @@ class _OrangeSplitSummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.primaryOrange,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.secondaryDark,
-          width: 2.0,
-        ),
+        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
         boxShadow: kTripHardShadow,
       ),
       child: Column(

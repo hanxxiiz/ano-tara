@@ -1,5 +1,4 @@
 import '../domain/trip_view_models.dart' as history;
-import 'trip_expense_preview.dart';
 import 'trip_mappers.dart';
 import 'trip_repository.dart';
 
@@ -26,6 +25,7 @@ history.TripDetailData tripDetailData(TripModel trip) {
 
   return history.TripDetailData(
     id: trip.id,
+    groupName: trip.groupName,
     title: trip.name,
     location: trip.destination,
     about: trip.description,
@@ -44,8 +44,9 @@ history.TripDetailData tripDetailData(TripModel trip) {
     shortDayDates: [for (final d in dates) shortDay(d)],
     fullDayDates: [for (final d in dates) weekdayDay(d)],
     fullDateRange: trip.fullDateRange,
-    cancelledByText:
-        cancelledAt == null ? null : 'Cancelled on ${longDay(cancelledAt)}',
+    cancelledByText: cancelledAt == null
+        ? null
+        : 'Cancelled on ${longDay(cancelledAt)}',
     cancellationReason: trip.cancellationReason,
     meetingPointName: trip.meetingPlace,
     meetingPointAddress: trip.meetingAddress,
@@ -71,7 +72,7 @@ history.TripDetailData tripDetailData(TripModel trip) {
           notes: entry.notes,
         ),
     ],
-    expenses: previewExpensesFor(trip),
+    expenses: const [],
     memberResponses: members,
     respondedCount: going + notGoing,
     totalInvitedCount: members.length,

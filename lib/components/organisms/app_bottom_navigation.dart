@@ -2,7 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:iconsax/iconsax.dart';
 import '../../app_routes.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/theme/slide_page_route.dart';
+import '../../features/groups/presentation/widgets/data/group_mappers.dart';
+import '../../features/groups/presentation/widgets/data/group_repository.dart';
+import '../../screens/groups/create_group_screen.dart';
+import '../../screens/groups/group_details_screen.dart';
+import '../molecules/app_toast.dart';
 import '../molecules/app_navigation_item.dart';
+import 'create_action_menu.dart';
 
 enum AppTab { home, trips, create, groups, profile }
 
@@ -15,6 +22,9 @@ RectTween _fixedNavigationRectTween(Rect? begin, Rect? end) {
 /// Selected / Pressed tab uses AppColors.primaryNavy (#144885) and unselected uses AppColors.shayne (#868097).
 /// Features smooth scale and press feedback.
 class AppBottomNavigation extends StatefulWidget {
+  static const barHeight = 65.2;
+  static const _borderWidth = 1.2;
+
   final int currentIndex;
   final VoidCallback? onCreateTrip;
 
@@ -30,6 +40,8 @@ class AppBottomNavigation extends StatefulWidget {
 
 class _AppBottomNavigationState extends State<AppBottomNavigation> {
   bool _isCreatePressed = false;
+  bool _openingCreateMenu = false;
+  final _createButtonKey = GlobalKey();
 
   void _selectTab(AppTab tab) {
     final navigator = Navigator.of(context);
@@ -62,13 +74,51 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
   }
 
   Future<void> _handleCreateTapUp() async {
-    if (!_isCreatePressed) {
-      setState(() => _isCreatePressed = true);
+    if (_openingCreateMenu) return;
+    setState(() => _isCreatePressed = false);
+    final button =
+        _createButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    final navigator = Navigator.of(context);
+    final overlay = navigator.overlay?.context.findRenderObject() as RenderBox?;
+    if (button == null || overlay == null) return;
+    final anchor = button.localToGlobal(
+      button.size.center(Offset.zero),
+      ancestor: overlay,
+    );
+    final menu = CreateActionMenuRoute(anchor: anchor);
+    _openingCreateMenu = true;
+    try {
+      final action = await navigator.push(menu);
+      await menu.completed;
+      if (!mounted) return;
+      if (action == CreateAction.trip) {
+        _selectTab(AppTab.create);
+      } else if (action == CreateAction.group) {
+        await _createGroup();
+      }
+    } finally {
+      _openingCreateMenu = false;
     }
-    _selectTab(AppTab.create);
-    await Future<void>.delayed(const Duration(milliseconds: 120));
-    if (mounted) {
-      setState(() => _isCreatePressed = false);
+  }
+
+  Future<void> _createGroup() async {
+    final repository = GroupRepository();
+    final groupId = await Navigator.of(context).push<String>(
+      SlideUpPageRoute(page: CreateGroupScreen(repository: repository)),
+    );
+    if (!mounted || groupId == null) return;
+    try {
+      final group = groupDetailsFrom(await repository.loadGroup(groupId));
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        SlidePageRoute<void>(
+          page: GroupDetailsScreen(group: group, repository: repository),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        showAppToast(context, "Couldn't open the group. Please try again.");
+      }
     }
   }
 
@@ -81,12 +131,19 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
       child: Container(
         decoration: const BoxDecoration(
           color: AppColors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE8E6E3), width: 1.2)),
+          border: Border(
+            top: BorderSide(
+              color: Color(0xFFE8E6E3),
+              width: AppBottomNavigation._borderWidth,
+            ),
+          ),
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 64,
+            height:
+                AppBottomNavigation.barHeight -
+                AppBottomNavigation._borderWidth,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
@@ -140,6 +197,7 @@ class _AppBottomNavigationState extends State<AppBottomNavigation> {
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               child: AnimatedContainer(
+                key: _createButtonKey,
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
                 width: 46,

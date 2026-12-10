@@ -199,7 +199,8 @@ class AiItineraryDraft {
 /// Thrown when itinerary generation fails. [message] is shown to the user.
 class AiItineraryException implements Exception {
   final String message;
-  const AiItineraryException(this.message);
+  final bool isQuotaExceeded;
+  const AiItineraryException(this.message, {this.isQuotaExceeded = false});
 
   @override
   String toString() => 'AiItineraryException: $message';
@@ -250,6 +251,13 @@ class SupabaseAiItineraryService implements AiItineraryDraftService {
       rethrow;
     } on FunctionException catch (error) {
       final details = error.details;
+      if (details is Map &&
+          details['code'] == 'quota_exceeded:ai_generations') {
+        throw const AiItineraryException(
+          'You have reached your AI generation limit for this plan period.',
+          isQuotaExceeded: true,
+        );
+      }
       final message = details is Map ? details['error'] : null;
       const safeMessages = {
         'Authentication required',

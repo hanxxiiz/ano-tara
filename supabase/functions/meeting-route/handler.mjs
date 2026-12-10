@@ -72,8 +72,10 @@ export function createMeetingRouteHandler({ createClient, env, fetchImpl = fetch
           : !coordinate(input.latitude, 90) || !coordinate(input.longitude, 180))
         || (input.accuracy_meters != null && (typeof input.accuracy_meters !== 'number'
           || !Number.isFinite(input.accuracy_meters) || input.accuracy_meters < 0 || input.accuracy_meters > 100000))
+        || (input.target_member_id != null && (!uuid.test(input.target_member_id) || input.member_id != null))
+        || (input.to_current_place != null && (input.to_current_place !== true || input.member_id != null || input.target_member_id != null))
         || Object.keys(input).some((key) => !(input.member_id != null
-          ? ['trip_id', 'member_id'] : ['trip_id', 'latitude', 'longitude', 'accuracy_meters']).includes(key))) {
+          ? ['trip_id', 'member_id'] : ['trip_id', 'latitude', 'longitude', 'accuracy_meters', 'target_member_id', 'to_current_place']).includes(key))) {
         return reply({ error: 'Invalid request' }, 400);
       }
     } catch { return reply({ error: 'Invalid request' }, 400); }
@@ -87,6 +89,8 @@ export function createMeetingRouteHandler({ createClient, env, fetchImpl = fetch
     try {
       const { data: auth, error: authError } = await user.auth.getUser();
       if (authError || !auth?.user) return reply({ error: 'Authentication required' }, 401);
+      if (input.target_member_id != null) return await routeToMember(user, input, env, fetchImpl);
+      if (input.to_current_place === true) return await routeToMember(user, input, env, fetchImpl, true);
       const otherMember = input.member_id != null;
       const { data: context, error } = await user.rpc(otherMember ? 'anotara_claim_member_meeting_route' : 'anotara_claim_meeting_route', otherMember ? {
         p_trip_id: input.trip_id, p_member_id: input.member_id,
@@ -144,4 +148,38 @@ export function createMeetingRouteHandler({ createClient, env, fetchImpl = fetch
         route: null, traffic_points: [] }, 502);
     }
   };
+}
+
+async function routeToMember(user, input, env, fetchImpl, currentPlace = false) {
+  const args = { p_trip_id: input.trip_id, ...(!currentPlace ? { p_member_id: input.target_member_id } : {}) };
+  const { data: context, error } = await user.rpc(currentPlace ? 'anotara_claim_place_route' : 'anotara_claim_member_destination_route', {
+    ...args, p_latitude: input.latitude, p_longitude: input.longitude,
+    ...(currentPlace ? { p_accuracy_meters: input.accuracy_meters ?? null } : {}),
+  });
+  if (error) return rpcError(error);
+  const { map, member } = context;
+  if (!member) return reply({ map, route: null, traffic_points: [] });
+  const key = env.get('TOMTOM_API_KEY');
+  if (!key) return reply({ error: 'Routing service is not configured', route: null }, 503);
+  const path = `${input.latitude},${input.longitude}:${member.latitude},${member.longitude}`;
+  const url = new URL(`https://api.tomtom.com/routing/1/calculateRoute/${path}/json`);
+  url.search = new URLSearchParams({ key, traffic: 'true', departAt: 'now', travelMode: 'car',
+    routeType: 'fastest', routeRepresentation: 'polyline', sectionType: 'traffic' }).toString();
+  const response = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) {
+    const code = [401, 403].includes(response.status) ? 'routing_provider_access_denied'
+      : response.status === 429 ? 'routing_provider_rate_limited' : 'routing_provider_unavailable';
+    return reply({ error: 'Unable to load directions', error_code: code, route: null }, 502);
+  }
+  const route = normalizeRoute(await response.json());
+  const { data: latest, error: latestError } = await user.rpc(currentPlace ? 'anotara_get_place_route_context' : 'anotara_get_member_destination_context', args);
+  if (latestError) return rpcError(latestError);
+  if (!latest.member || latest.member.captured_at !== member.captured_at
+      || latest.member.latitude !== member.latitude || latest.member.longitude !== member.longitude) {
+    return reply({ map: latest.map, route: null, traffic_points: [] });
+  }
+  const validUntil = new Date(Math.min(Date.parse(latest.member.expires_at),
+    Date.parse(latest.map.trip_ends_at), Date.parse(latest.map.server_time) + 30000)).toISOString();
+  return reply({ map: latest.map, ...route, target_member_id: input.target_member_id,
+    target_captured_at: member.captured_at, valid_until: validUntil, provider: 'TomTom', travel_mode: 'car' });
 }

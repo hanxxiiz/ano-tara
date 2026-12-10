@@ -9,10 +9,12 @@ import '../widgets/home_section.dart';
 import '../components/atoms/app_button.dart';
 import '../components/organisms/app_main_top_bar.dart';
 import '../components/organisms/app_bottom_navigation.dart';
+import '../components/organisms/floating_messaging_layout.dart';
 import '../components/organisms/trip_summary_card.dart';
 import '../components/molecules/group_tile.dart';
 import '../components/molecules/action_needed_tile.dart';
 import '../core/theme/smooth_page_route.dart';
+import '../core/theme/container_transform_route.dart';
 import '../../features/groups/presentation/widgets/data/group_repository.dart';
 import '../../features/groups/presentation/widgets/data/group_mappers.dart';
 import '../features/trips/presentation/screens/trip_overview_screen.dart';
@@ -20,7 +22,6 @@ import 'groups/group_details_screen.dart';
 import '../models/group_models.dart' show GroupSummary;
 import 'groups/groups_list_screen.dart';
 import 'notifications_screen.dart';
-import '../components/molecules/floating_messages_button.dart';
 
 /// Dashboard for group travel planning.
 class HomeScreen extends StatefulWidget {
@@ -282,17 +283,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   buildContent: _buildActions,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(
+                  height: FloatingMessagingLayout.contentClearance,
+                ),
               ],
             ),
           ),
         ),
       ),
-
-      // =======================================================================
-      // FLOATING MESSAGES BUTTON
-      // =======================================================================
-      floatingActionButton: const FloatingMessagesButton(),
 
       // =======================================================================
       // G. BOTTOM NAVBAR
@@ -370,15 +368,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Align(
                   alignment: Alignment.topCenter,
-                  child: TripSummaryCard(
-                    title: trip.name,
-                    location: trip.destination,
-                    groupLabel: trip.goingCount > 0
-                        ? '${trip.groupName} (${trip.goingCount} going)'
-                        : trip.groupName,
-                    dateRange: dates.join(' - '),
-                    imageAsset: 'assets/cover.png',
-                    onTap: () => _openTripOverview(trip),
+                  child: Builder(
+                    builder: (itemContext) => TripSummaryCard(
+                      title: trip.name,
+                      location: trip.destination,
+                      groupLabel: trip.goingCount > 0
+                          ? '${trip.groupName} (${trip.goingCount} going)'
+                          : trip.groupName,
+                      dateRange: dates.join(' - '),
+                      imageAsset: 'assets/cover.png',
+                      onTap: () => _openTripOverview(trip, itemContext),
+                    ),
                   ),
                 ),
               );
@@ -448,10 +448,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openAction(Widget page) =>
       Navigator.of(context).push(SmoothPageRoute<void>(page: page));
 
-  void _openTripOverview(HomeTrip trip) {
-    Navigator.of(
-      context,
-    ).push(SmoothPageRoute<void>(page: TripOverviewScreen(tripId: trip.id)));
+  /// Grows the tapped upcoming-trip card into the trip screen.
+  void _openTripOverview(HomeTrip trip, BuildContext itemContext) {
+    Navigator.of(context).push(
+      containerTransformRoute<void>(
+        itemContext,
+        page: TripOverviewScreen(tripId: trip.id),
+        radius: 20,
+      ),
+    );
   }
 }
 

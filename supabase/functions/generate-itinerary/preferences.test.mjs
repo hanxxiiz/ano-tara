@@ -141,6 +141,7 @@ test('organizer budget takes precedence while preserving conflicting participant
   assert.deepEqual(result.budget, {
     tripPerPerson: 8000.5, participantMinimum: 2000,
     participantDistribution: [{ amount: 2000, count: 2 }, { amount: 5000, count: 1 }],
+    participantRanges: [{ min: 2000, max: 2000, count: 2 }, { min: 5000, max: 5000, count: 1 }],
     planningTarget: 8000.5, source: 'trip', scope: 'whole_trip_per_person',
   });
   assert.equal(result.preferenceCoverage.participantsWithValidBudget, 3);
@@ -164,7 +165,7 @@ test('zero is a valid trip or participant budget and is distinct from null', () 
 
 test('invalid participant budgets are ignored and missing budgets stay unknown', () => {
   const result = profile([null, undefined, '', '  ', false, true, [], {}, -1, '-1', NaN, Infinity, 'Infinity', '0x10', '2000 pesos'].map((budget_preference) => ({ budget_preference })));
-  assert.deepEqual(result.budget, { tripPerPerson: null, participantMinimum: null, participantDistribution: [], planningTarget: null, source: 'unknown', scope: 'whole_trip_per_person' });
+  assert.deepEqual(result.budget, { tripPerPerson: null, participantMinimum: null, participantDistribution: [], participantRanges: [], planningTarget: null, source: 'unknown', scope: 'whole_trip_per_person' });
   assert.equal(result.preferenceCoverage.participantsWithValidBudget, 0);
 });
 
@@ -181,6 +182,39 @@ test('output is deterministic across participant and selection retrieval order w
     assert.deepEqual(profile(shuffled, { participantCount: 4, tripBudgetPerPerson: 7000 }), expected);
   }
   assert.deepEqual(rows, snapshot);
+});
+
+test('range upper bounds cap affordability while both bounds are retained deterministically', () => {
+  const rows = [
+    { budget_min: 2000, budget_max: 10000, budget_preference: 1 },
+    { budget_min: '500.50', budget_max: '5000.75' },
+    { budget_min: 2000, budget_max: 10000 },
+    { budget_min: 0, budget_max: 0 },
+  ];
+  const result = profile(rows);
+  assert.deepEqual(result.budget.participantRanges, [
+    { min: 0, max: 0, count: 1 },
+    { min: 500.5, max: 5000.75, count: 1 },
+    { min: 2000, max: 10000, count: 2 },
+  ]);
+  assert.equal(result.budget.planningTarget, 0);
+  assert.equal(profile(rows.slice(0, 3)).budget.planningTarget, 5000.75);
+  assert.equal(result.preferenceCoverage.participantsWithValidBudget, 4);
+  assert.deepEqual(profile([...rows].reverse()), result);
+});
+
+test('invalid or unknown explicit ranges never fall back to a stale scalar', () => {
+  const invalid = [
+    { budget_min: null, budget_max: null }, { budget_min: 500 },
+    { budget_max: 2000 }, { budget_min: 500, budget_max: null },
+    { budget_min: 3000, budget_max: 2000 }, { budget_min: -1, budget_max: 2000 },
+    { budget_min: 0, budget_max: Infinity }, { budget_min: NaN, budget_max: 2000 },
+    { budget_min: false, budget_max: 2000 }, { budget_min: '', budget_max: 2000 },
+  ];
+  const result = profile(invalid.map((row) => ({ ...row, budget_preference: 2000 })));
+  assert.equal(result.budget.planningTarget, null);
+  assert.deepEqual(result.budget.participantRanges, []);
+  assert.equal(result.preferenceCoverage.participantsWithValidBudget, 0);
 });
 
 test('profiles omit database identities and use only local ordinal identifiers', () => {

@@ -10,6 +10,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
   final T selectedTab;
   final String Function(T) labelBuilder;
   final ValueChanged<T> onTabChanged;
+  final double height;
 
   const AppSegmentedTabs({
     super.key,
@@ -17,6 +18,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     required this.selectedTab,
     required this.labelBuilder,
     required this.onTabChanged,
+    this.height = 46,
   });
 
   @override
@@ -29,12 +31,17 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     final int rawIndex = tabs.indexOf(selectedTab);
     final int selectedIndex = rawIndex >= 0 ? rawIndex : 0;
 
+    final radius = BorderRadius.circular(14);
     return Container(
-      height: 46,
+      height: height,
+      clipBehavior: Clip.antiAlias,
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: AppColors.secondaryDark, width: 2),
+      ),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.secondaryDark, width: 2.0),
+        borderRadius: radius,
         boxShadow: const [
           BoxShadow(
             color: AppColors.secondaryDark,
@@ -61,10 +68,6 @@ class AppSegmentedTabs<T> extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.primaryNavy,
                     borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: AppColors.secondaryDark,
-                      width: 1.5,
-                    ),
                   ),
                 ),
               ),
@@ -95,10 +98,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
                                     : FontWeight.w600,
                                 fontSize: 12.5,
                               ),
-                              child: Text(
-                                labelBuilder(tab),
-                                maxLines: 1,
-                              ),
+                              child: Text(labelBuilder(tab), maxLines: 1),
                             ),
                           ),
                         ),

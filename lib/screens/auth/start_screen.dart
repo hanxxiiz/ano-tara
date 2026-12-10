@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../components/atoms/app_button.dart';
 import '../../core/theme/slide_page_route.dart';
-import '../../core/constants/app_colors.dart';
 import 'login_screen.dart';
 import 'sign_up_screen.dart';
 
@@ -20,13 +19,10 @@ class StartScreen extends StatelessWidget {
             children: [
               const Spacer(),
               Center(
-                child: Container(
-                  width: 164,
-                  height: 164,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryOrange,
-                    shape: BoxShape.circle,
-                  ),
+                child: Image.asset(
+                  'assets/icons/logo.png',
+                  width: 240,
+                  height: 240,
                 ),
               ),
               // Logo stays centered; the buttons sit near the bottom edge.

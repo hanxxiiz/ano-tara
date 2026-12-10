@@ -5,6 +5,7 @@ import '../../../../core/constants/app_typography.dart';
 import '../../data/trip_repository.dart';
 import 'trip_map_banner.dart';
 import 'trip_member_avatars.dart';
+import 'trip_group_pill.dart';
 
 /// Trip Card for the Trips List screen matching Figma 07.01.
 class TripListCard extends StatefulWidget {
@@ -69,7 +70,7 @@ class _TripListCardState extends State<TripListCard> {
                 ),
                 child: TripMapBanner(
                   status: trip.status,
-                  height: 100,
+                  height: 76,
                   imageAsset: 'assets/cover.png',
                 ),
               ),
@@ -88,6 +89,10 @@ class _TripListCardState extends State<TripListCard> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (trip.groupName.trim().isNotEmpty) ...[
+                            TripGroupPill(groupName: trip.groupName),
+                            const SizedBox(height: 6),
+                          ],
                           Text(
                             trip.name,
                             maxLines: 1,

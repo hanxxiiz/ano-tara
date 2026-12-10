@@ -1,7 +1,7 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../components/atoms/app_button.dart';
+import '../components/molecules/success_animation.dart';
 import '../models/notification_models.dart';
 import '../theme/app_theme.dart';
 
@@ -73,15 +73,15 @@ class InvitationResultScreen extends StatelessWidget {
             children: [
               const Spacer(flex: 3),
               Center(
-                child: SizedBox(
-                  width: 142,
-                  height: 142,
-                  child: CustomPaint(
-                    painter: accepted
-                        ? const _AcceptedBadgePainter(color: badgeOrange)
-                        : const _DeclinedBadgePainter(color: badgeOrange),
-                  ),
-                ),
+                child: accepted
+                    ? const SuccessAnimation(width: 230)
+                    : const SizedBox(
+                        width: 142,
+                        height: 142,
+                        child: CustomPaint(
+                          painter: _DeclinedBadgePainter(color: badgeOrange),
+                        ),
+                      ),
               ),
               const SizedBox(height: 36),
               Text(
@@ -125,61 +125,6 @@ class InvitationResultScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Paints the 8-lobe scalloped terracotta seal with a bold white checkmark
-/// matching Figma `04.04`.
-class _AcceptedBadgePainter extends CustomPainter {
-  const _AcceptedBadgePainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final baseRadius = size.width * 0.44;
-    const lobes = 8;
-    const amplitude = 0.085;
-    const steps = 240;
-
-    final path = Path();
-    for (int i = 0; i <= steps; i++) {
-      final theta = (i / steps) * 2 * math.pi - (math.pi / 2);
-      final r = baseRadius * (1 + amplitude * math.cos(lobes * theta));
-      final x = center.dx + r * math.cos(theta);
-      final y = center.dy + r * math.sin(theta);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
-
-    final fillPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, fillPaint);
-
-    // Thick rounded white checkmark
-    final checkPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.085
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final checkPath = Path()
-      ..moveTo(size.width * 0.36, size.height * 0.51)
-      ..lineTo(size.width * 0.46, size.height * 0.61)
-      ..lineTo(size.width * 0.65, size.height * 0.41);
-
-    canvas.drawPath(checkPath, checkPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _AcceptedBadgePainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 /// Paints the solid terracotta circle with a bold white X mark

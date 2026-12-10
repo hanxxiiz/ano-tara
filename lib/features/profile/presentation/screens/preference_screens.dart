@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/theme/slide_page_route.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 
 import '../../../../components/atoms/app_button.dart';
@@ -10,39 +12,51 @@ import '../widgets/preference_category.dart';
 
 const preferencePagePadding = EdgeInsets.fromLTRB(26, 24, 26, 32);
 
-/// Save Changes + Cancel pair at the bottom of every edit screen.
-class PreferenceEditActions extends StatelessWidget {
-  const PreferenceEditActions({
+/// Scrollable preference content with Save Changes and Cancel pinned below it.
+class PreferenceEditBody extends StatelessWidget {
+  const PreferenceEditBody({
     super.key,
+    required this.content,
     required this.saving,
     required this.onSave,
   });
 
+  final Widget content;
   final bool saving;
   final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppButton(
-          key: const ValueKey('pref-save'),
-          text: 'Save Changes',
-          borderRadius: 16,
-          customHeight: 53,
-          isLoading: saving,
-          onPressed: onSave,
-        ),
-        const SizedBox(height: 15),
-        AppButton(
-          key: const ValueKey('pref-cancel'),
-          text: 'Cancel',
-          variant: AppButtonVariant.secondary,
-          borderRadius: 16,
-          customHeight: 50,
-          isDisabled: saving,
-          onPressed: () => Navigator.of(context).pop(false),
+        Expanded(child: content),
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(26, 12, 26, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppButton(
+                key: const ValueKey('pref-save'),
+                text: 'Save Changes',
+                borderRadius: 16,
+                customHeight: 53,
+                isLoading: saving,
+                onPressed: onSave,
+              ),
+              const SizedBox(height: 15),
+              AppButton(
+                key: const ValueKey('pref-cancel'),
+                text: 'Cancel',
+                variant: AppButtonVariant.secondary,
+                borderRadius: 16,
+                customHeight: 50,
+                isDisabled: saving,
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -64,7 +78,7 @@ class PreferenceViewScreen extends StatelessWidget {
 
   void _edit(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      InstantPageRoute<bool>(
         builder: (_) =>
             PreferenceEditScreen(category: category, repository: _repo),
       ),
@@ -152,18 +166,22 @@ class _PreferenceEditScreenState extends State<PreferenceEditScreen> {
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
+
     final values = _category.collect(_selected, _other.text);
-    final synced = await _repo.save(
-      _category.write(_repo.preferences.value, values),
-    );
-    if (!mounted) return;
-    showAppToast(
-      context,
-      synced
-          ? '${_category.title} updated.'
-          : '${_category.title} saved on this device.',
-    );
-    Navigator.of(context).pop(true);
+    final updated = _category.write(_repo.preferences.value, values);
+
+    try {
+      await _repo.save(updated);
+      if (!mounted) return;
+      showAppToast(context, '${_category.title} updated.');
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save preferences: $error')),
+      );
+    }
   }
 
   @override
@@ -172,27 +190,23 @@ class _PreferenceEditScreenState extends State<PreferenceEditScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: AppTopBar(title: _category.editTitle),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: preferencePagePadding,
-              children: [
-                PreferenceQuestion(category: _category),
-                const SizedBox(height: 28),
-                PreferenceTileGrid(
-                  category: _category,
-                  selected: _selected,
-                  onToggle: _toggle,
-                ),
-                const SizedBox(height: 17),
-                PreferenceSpecifyBox(controller: _other, enabled: othersOn),
-                const SizedBox(height: 30),
-                PreferenceEditActions(saving: _saving, onSave: _save),
-              ],
+      body: PreferenceEditBody(
+        saving: _saving,
+        onSave: _save,
+        content: ListView(
+          padding: preferencePagePadding,
+          children: [
+            PreferenceQuestion(category: _category),
+            const SizedBox(height: 28),
+            PreferenceTileGrid(
+              category: _category,
+              selected: _selected,
+              onToggle: _toggle,
             ),
-          ),
-        ],
+            const SizedBox(height: 17),
+            PreferenceSpecifyBox(controller: _other, enabled: othersOn),
+          ],
+        ),
       ),
     );
   }

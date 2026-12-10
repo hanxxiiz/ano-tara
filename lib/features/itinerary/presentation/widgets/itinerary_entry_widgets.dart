@@ -193,10 +193,8 @@ Future<bool> showDeleteEntriesSheet({
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (sheetContext) => _DeleteEntriesSheet(
-      title: title,
-      message: message,
-    ),
+    builder: (sheetContext) =>
+        _DeleteEntriesSheet(title: title, message: message),
   );
   return confirmed ?? false;
 }
@@ -349,11 +347,13 @@ class EntryTypeSelector extends StatelessWidget {
         for (final type in ItineraryEntryType.values) ...[
           if (type != ItineraryEntryType.values.first)
             const SizedBox(width: 14),
-          Expanded(child: _TypeCard(
-            type: type,
-            selected: type == selected,
-            onTap: () => onChanged(type),
-          )),
+          Expanded(
+            child: _TypeCard(
+              type: type,
+              selected: type == selected,
+              onTap: () => onChanged(type),
+            ),
+          ),
         ],
       ],
     );
@@ -424,7 +424,7 @@ class EntryLocationCard extends StatelessWidget {
   final String? placeName;
   final String? address;
   final double? rating;
-  final VoidCallback onChoose;
+  final VoidCallback? onChoose;
 
   final VoidCallback? onViewInMap;
 
@@ -480,10 +480,7 @@ class EntryLocationCard extends StatelessWidget {
 
   Widget _buildEmpty() {
     return CustomPaint(
-      painter: const _DashedBorderPainter(
-        color: AppColors.shayne,
-        radius: 6,
-      ),
+      painter: const _DashedBorderPainter(color: AppColors.shayne, radius: 6),
       child: Container(
         constraints: const BoxConstraints(minHeight: 62),
         padding: const EdgeInsets.fromLTRB(10, 10, 9, 10),
@@ -527,12 +524,14 @@ class EntryLocationCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            _YellowButton(
-              label: 'Add',
-              semanticLabel: 'Add location',
-              onTap: onChoose,
-            ),
+            if (onChoose != null) ...[
+              const SizedBox(width: 8),
+              _YellowButton(
+                label: 'Add',
+                semanticLabel: 'Add location',
+                onTap: onChoose!,
+              ),
+            ],
           ],
         ),
       ),
@@ -575,12 +574,14 @@ class EntryLocationCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          _YellowButton(
-            label: 'Change',
-            semanticLabel: 'Change location',
-            onTap: onChoose,
-          ),
+          if (onChoose != null) ...[
+            const SizedBox(width: 8),
+            _YellowButton(
+              label: 'Change',
+              semanticLabel: 'Change location',
+              onTap: onChoose!,
+            ),
+          ],
         ],
       ),
     );
@@ -726,9 +727,20 @@ class PlaceCard extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.access_time, size: 14, color: AppColors.slate),
+                      const Icon(
+                        Icons.access_time,
+                        size: 14,
+                        color: AppColors.slate,
+                      ),
                       const SizedBox(width: 4),
-                      Expanded(child: Text(openingHours.first, style: AppTypography.bodySmall.copyWith(color: AppColors.slate))),
+                      Expanded(
+                        child: Text(
+                          openingHours.first,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.slate,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ],

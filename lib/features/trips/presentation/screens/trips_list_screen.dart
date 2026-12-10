@@ -3,10 +3,12 @@ import 'package:iconsax/iconsax.dart';
 import '../../../../components/molecules/app_empty_state.dart';
 import 'package:anotara/components/molecules/app_toast.dart';
 import '../../../../app_routes.dart';
+import '../../../../core/theme/container_transform_route.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/atoms/app_skeleton.dart';
 import '../../../../components/molecules/app_search_filter_bar.dart';
 import '../../../../components/organisms/app_bottom_navigation.dart';
+import 'package:anotara/components/organisms/floating_messaging_layout.dart';
 import '../../../../components/organisms/app_main_top_bar.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../data/trip_repository.dart';
@@ -133,9 +135,14 @@ class _TripsListScreenState extends State<TripsListScreen> {
     return filtered;
   }
 
-  void _openTripOverview(TripModel trip) {
+  /// Grows the tapped trip card into the trip screen.
+  void _openTripOverview(TripModel trip, BuildContext itemContext) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => TripOverviewScreen(tripId: trip.id)),
+      containerTransformRoute<void>(
+        itemContext,
+        page: TripOverviewScreen(tripId: trip.id),
+        radius: 18,
+      ),
     );
   }
 
@@ -164,34 +171,12 @@ class _TripsListScreenState extends State<TripsListScreen> {
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
                         sliver: SliverToBoxAdapter(
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              AppSearchFilterBar(
-                                hintText: 'Search trips...',
-                                controller: _searchController,
-                                onChanged: (value) =>
-                                    setState(() => _searchQuery = value),
-                                onFilterTap: _openFilterSheet,
-                              ),
-                              if (_filterState.hasActiveFilters)
-                                Positioned(
-                                  right: -2,
-                                  top: -2,
-                                  child: Container(
-                                    width: 12,
-                                    height: 12,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryOrange,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: AppColors.secondaryDark,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                          child: AppSearchFilterBar(
+                            hintText: 'Search trips...',
+                            controller: _searchController,
+                            onChanged: (value) =>
+                                setState(() => _searchQuery = value),
+                            onFilterTap: _openFilterSheet,
                           ),
                         ),
                       ),
@@ -230,16 +215,24 @@ class _TripsListScreenState extends State<TripsListScreen> {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            2,
+                            16,
+                            FloatingMessagingLayout.contentClearance,
+                          ),
                           sliver: SliverList.separated(
                             itemCount: trips.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 18),
                             itemBuilder: (context, index) {
                               final trip = trips[index];
-                              return TripListCard(
-                                trip: trip,
-                                onTap: () => _openTripOverview(trip),
+                              return Builder(
+                                builder: (itemContext) => TripListCard(
+                                  trip: trip,
+                                  onTap: () =>
+                                      _openTripOverview(trip, itemContext),
+                                ),
                               );
                             },
                           ),

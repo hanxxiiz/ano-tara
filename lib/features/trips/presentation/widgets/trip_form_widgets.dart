@@ -80,7 +80,10 @@ class TripEssentialsController extends ChangeNotifier {
   DateTime? _end;
   final Map<TripField, String> _errors = {};
 
-  TripEssentialsController({GroupTrip? trip}) {
+  TripEssentialsController({
+    GroupTrip? trip,
+    this.preventPastStartDate = false,
+  }) {
     if (trip != null) {
       name.text = trip.title;
       meetingPlace.text = trip.meetingPlace;
@@ -92,6 +95,8 @@ class TripEssentialsController extends ChangeNotifier {
     name.addListener(() => _clear(TripField.name));
     meetingPlace.addListener(() => _clear(TripField.meetingPlace));
   }
+
+  final bool preventPastStartDate;
 
   PlaceResult? get destination => _destination;
   set destination(PlaceResult? value) {
@@ -145,6 +150,9 @@ class TripEssentialsController extends ChangeNotifier {
     }
     if (_start == null) {
       _errors[TripField.startDate] = 'Pick a start date';
+    } else if (preventPastStartDate &&
+        _start!.isBefore(dateOnly(DateTime.now()))) {
+      _errors[TripField.startDate] = 'Start date cannot be in the past';
     }
     if (_end == null) {
       _errors[TripField.endDate] = 'Pick an end date';
@@ -250,9 +258,10 @@ class TripEssentialsFields extends StatelessWidget {
   Future<void> _pickDate(BuildContext context, {required bool start}) async {
     final today = dateOnly(DateTime.now());
     final current = start ? controller.startDate : controller.endDate;
-    final first = start
-        ? DateTime(today.year - 1)
-        : (controller.startDate ?? DateTime(today.year - 1));
+    final earliest = controller.preventPastStartDate
+        ? today
+        : DateTime(today.year - 1);
+    final first = start ? earliest : (controller.startDate ?? earliest);
     var initial = current ?? controller.startDate ?? today;
     if (initial.isBefore(first)) initial = first;
 

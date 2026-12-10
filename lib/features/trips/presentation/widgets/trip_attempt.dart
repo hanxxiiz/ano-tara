@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:anotara/components/molecules/app_toast.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/trip_repository.dart';
@@ -14,9 +15,13 @@ Future<bool> attemptTripAction(
     return true;
   } on TripException catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(e.message)));
+      if (e.quota != null) {
+        showAppToast(context, e.message, type: AppToastType.error);
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
     return false;
   }

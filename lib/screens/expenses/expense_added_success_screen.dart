@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../components/atoms/app_button.dart';
+import '../../components/molecules/success_animation.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
-import '../../widgets/expense_widgets.dart';
 import 'add_expense_category_screen.dart';
 
 /// Success confirmation screen shown after adding an expense.
@@ -10,12 +10,19 @@ import 'add_expense_category_screen.dart';
 class ExpenseAddedSuccessScreen extends StatelessWidget {
   final String expenseTitle;
   final int dayIndex;
+  final bool returnAction;
 
   const ExpenseAddedSuccessScreen({
     super.key,
     required this.expenseTitle,
     required this.dayIndex,
-  });
+  }) : returnAction = false;
+
+  const ExpenseAddedSuccessScreen.forTrip({
+    super.key,
+    required this.expenseTitle,
+  }) : dayIndex = 0,
+       returnAction = true;
 
   @override
   Widget build(BuildContext context) {
@@ -27,19 +34,7 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(flex: 3),
-              Container(
-                width: 176,
-                height: 176,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                ),
-                child: const ExpenseWalletGlyph(
-                  size: 98,
-                  showPlusBadge: true,
-                ),
-              ),
+              const SuccessAnimation(),
               const SizedBox(height: 26),
               Text(
                 'Expense Added!',
@@ -64,6 +59,10 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
                 variant: AppButtonVariant.primaryNavy,
                 borderRadius: 18,
                 onPressed: () {
+                  if (returnAction) {
+                    Navigator.of(context).pop(true);
+                    return;
+                  }
                   Navigator.of(context).pushReplacement(
                     MaterialPageRoute(
                       builder: (_) =>
@@ -78,10 +77,13 @@ class ExpenseAddedSuccessScreen extends StatelessWidget {
                 variant: AppButtonVariant.secondary,
                 borderRadius: 18,
                 onPressed: () {
+                  if (returnAction) {
+                    Navigator.of(context).pop(false);
+                    return;
+                  }
                   // Pop back to ViewExpensesScreen
                   Navigator.of(context).popUntil((route) {
-                    return route.isFirst ||
-                        route.settings.name == '/expenses';
+                    return route.isFirst || route.settings.name == '/expenses';
                   });
                 },
               ),

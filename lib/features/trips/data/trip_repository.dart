@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../services/subscription_service.dart';
 import '../../itinerary/data/manual_itinerary_repository.dart';
 
 import 'trip_mappers.dart';
@@ -184,6 +185,9 @@ class TripModel {
   final List<ItineraryItemModel> itineraryItems;
   final String groupId;
   final DateTime? startsAt;
+
+  /// Actual start-of-day instant in the trip's time zone, for countdowns.
+  final DateTime? countdownStartAt;
   final DateTime? endsAt;
   final String? myResponse;
   final int goingCount;
@@ -218,6 +222,7 @@ class TripModel {
     required this.itineraryItems,
     this.groupId = '',
     this.startsAt,
+    this.countdownStartAt,
     this.endsAt,
     this.myResponse,
     this.goingCount = 0,
@@ -268,6 +273,7 @@ class TripModel {
     List<ItineraryItemModel>? itineraryItems,
     String? groupId,
     DateTime? startsAt,
+    DateTime? countdownStartAt,
     DateTime? endsAt,
     String? myResponse,
     int? goingCount,
@@ -302,6 +308,7 @@ class TripModel {
       itineraryItems: itineraryItems ?? this.itineraryItems,
       groupId: groupId ?? this.groupId,
       startsAt: startsAt ?? this.startsAt,
+      countdownStartAt: countdownStartAt ?? this.countdownStartAt,
       endsAt: endsAt ?? this.endsAt,
       myResponse: myResponse ?? this.myResponse,
       goingCount: goingCount ?? this.goingCount,
@@ -375,8 +382,9 @@ class _DefaultDateTime implements DateTime {
 
 /// A failure with a message that is safe to show in a snackbar.
 class TripException implements Exception {
-  const TripException(this.message);
+  const TripException(this.message, {this.quota});
   final String message;
+  final String? quota;
 
   @override
   String toString() => message;
@@ -487,6 +495,7 @@ class TripRepository {
         readable.contains(e.code)
             ? e.message
             : 'Something went wrong. Please try again.',
+        quota: QuotaExceededException.from(e)?.quota,
       );
     } catch (e) {
       debugPrint('Trip request failed: $e');
@@ -516,20 +525,27 @@ class TripRepository {
     String? role,
     String sort = 'start_asc',
   }) => _run(() async {
-    final rows =
-        await _db.rpc(
-              'anotara_my_trips',
-              params: {
-                'p_group_id': groupId,
-                'p_trip_id': tripId,
-                'p_statuses': statuses?.map((s) => s.name).toList(),
-                'p_search': search,
-                'p_role': role,
-                'p_sort': sort,
-              },
-            )
-            as List<dynamic>;
-    return [for (final row in rows) tripFromRow(row as Map<String, dynamic>)];
+    const pageSize = 100;
+    final trips = <TripModel>[];
+    for (var offset = 0; ; offset += pageSize) {
+      final rows =
+          await _db.rpc(
+                'anotara_my_trips',
+                params: {
+                  'p_group_id': groupId,
+                  'p_trip_id': tripId,
+                  'p_statuses': statuses?.map((s) => s.name).toList(),
+                  'p_search': search,
+                  'p_role': role,
+                  'p_sort': sort,
+                  'p_limit': pageSize,
+                  'p_offset': offset,
+                },
+              )
+              as List<dynamic>;
+      trips.addAll(rows.cast<Map<String, dynamic>>().map(tripFromRow));
+      if (rows.length < pageSize) return trips;
+    }
   });
 
   /// Reloads the cache with every trip the user can see.
@@ -571,12 +587,48 @@ class TripRepository {
 
   /// One trip with its participants. Call when opening the overview.
   Future<TripModel> loadTrip(String tripId) async {
-    await _syncStatuses();
-    final rows = await fetchTrips(tripId: tripId);
-    if (rows.isEmpty) {
+    final trip = await _loadPersonalTrip(tripId);
+    if (trip == null) {
       _forget(tripId);
       throw const TripException('This trip is no longer available.');
     }
+    return trip;
+  }
+
+  /// Group members can view general trip details before joining. Keep those
+  /// rows out of the personal trips cache.
+  Future<({TripModel trip, bool groupOnly})> loadTripFromGroup(
+    String tripId,
+    String groupId,
+  ) async {
+    final personal = await _loadPersonalTrip(tripId, groupId: groupId);
+    if (personal != null) return (trip: personal, groupOnly: false);
+
+    return _run(() async {
+      final row = await _db
+          .from('trips')
+          .select('*,groups!inner(name,archived_at)')
+          .eq('id', tripId)
+          .eq('group_id', groupId)
+          .isFilter('groups.archived_at', null)
+          .maybeSingle();
+      if (row == null) {
+        throw const TripException('This trip is no longer available.');
+      }
+      return (
+        trip: tripFromRow({
+          ...row,
+          'group_name': (row['groups'] as Map)['name'],
+        }),
+        groupOnly: true,
+      );
+    });
+  }
+
+  Future<TripModel?> _loadPersonalTrip(String tripId, {String? groupId}) async {
+    await _syncStatuses();
+    final rows = await fetchTrips(tripId: tripId, groupId: groupId);
+    if (rows.isEmpty) return null;
     final trip = _keepDetails(
       rows.first,
     ).copyWith(members: await participants(tripId));
@@ -795,8 +847,23 @@ class TripRepository {
 
   Future<List<Map<String, dynamic>>> myInvitations() => _run(() async {
     final rows = await _db.rpc('anotara_my_trip_invitations') as List<dynamic>;
-    return rows.cast<Map<String, dynamic>>();
+    return [
+      for (final row in rows.cast<Map<String, dynamic>>())
+        {
+          ...row,
+          'inviter_avatar_url': _inviterAvatarUrl(row['inviter_avatar_url']),
+        },
+    ];
   });
+
+  String? _inviterAvatarUrl(Object? value) {
+    final path = (value as String?)?.trim();
+    if (path == null || path.isEmpty) return null;
+    if (Uri.tryParse(path)?.hasScheme == true) return path;
+    return _db.storage
+        .from('profile-avatars')
+        .getPublicUrl(path.replaceFirst(RegExp(r'^/+'), ''));
+  }
 
   /// Returns accepted | declined | expired | cancelled.
   Future<String> respondToInvitation(

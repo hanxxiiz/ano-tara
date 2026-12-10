@@ -1,11 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/app_responsive.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../core/routes/app_routes.dart';
 
 /// Landing screen matching Figma Auth Screen 1:
-/// Solid orange circle logo, "Create Account" primary button, "Log In" secondary button.
+/// Logo, "Create Account" primary button, and "Log In" secondary button.
 /// Follows the Atomic Design system with 2px Ink outlines & hard shadows.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -21,15 +21,8 @@ class WelcomeScreen extends StatelessWidget {
             children: [
               const Spacer(flex: 3),
 
-              // Solid Orange Brand Graphic Circle
-              Container(
-                width: 190,
-                height: 190,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  shape: BoxShape.circle,
-                ),
-              ),
+              // Ano Tara logo
+              Image.asset('assets/icons/logo.png', width: 240, height: 240),
 
               // Spacing keeping buttons close to the logo
               const SizedBox(height: 36),

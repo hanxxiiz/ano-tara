@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../components/atoms/app_button.dart';
 import '../../../../components/organisms/app_top_bar.dart';
+import '../../../../core/theme/slide_page_route.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../models/payment_session.dart';
@@ -99,8 +100,9 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen>
       _poller?.cancel();
       if (payment.requiresReview) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => PaymentSuccessScreen(
+        SlidePageRoute<void>(
+          slideRight: true,
+          page: PaymentSuccessScreen(
             plan: SubscriptionPlan.find(
               SubscriptionPlan.fallbackCatalog,
               payment.planId,

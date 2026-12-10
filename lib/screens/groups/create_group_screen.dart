@@ -7,6 +7,7 @@ import 'package:iconsax/iconsax.dart';
 import '../../components/atoms/app_avatar.dart';
 import '../../components/atoms/app_button.dart';
 import '../../components/atoms/app_input_field.dart';
+import '../../components/molecules/success_animation.dart';
 import '../../components/molecules/app_empty_state.dart';
 import '../../components/organisms/app_top_bar.dart';
 import '../../components/organisms/group_member_card.dart';
@@ -65,12 +66,15 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
   Widget _avatarPreview() => _avatar == null
       ? AppAvatar.group(size: 92)
-      : ClipOval(
-          child: Image.memory(
-            _avatar!.bytes,
-            width: 92,
-            height: 92,
-            fit: BoxFit.cover,
+      : Container(
+          width: 92,
+          height: 92,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.secondaryDark, width: 2),
+          ),
+          child: ClipOval(
+            child: Image.memory(_avatar!.bytes, fit: BoxFit.cover),
           ),
         );
 
@@ -565,11 +569,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.verified,
-              size: 96,
-              color: AppColors.primaryOrange,
-            ),
+            const SuccessAnimation(),
             const SizedBox(height: 20),
             Text(
               'Your group is ready!',

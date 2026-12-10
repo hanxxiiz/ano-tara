@@ -34,6 +34,7 @@ class ItineraryEntryFormScreen extends StatefulWidget {
   final ItineraryItemModel? entry;
   final PlaceService? placeService;
   final TripRepository? repository;
+  final bool readOnly;
 
   const ItineraryEntryFormScreen({
     super.key,
@@ -44,7 +45,8 @@ class ItineraryEntryFormScreen extends StatefulWidget {
     this.entry,
     this.placeService,
     this.repository,
-  });
+    this.readOnly = false,
+  }) : assert(!readOnly || entry != null);
 
   bool get isEditing => entry != null;
 
@@ -162,6 +164,17 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
           destination: widget.destination,
           placeService: widget.placeService,
           entryType: _type,
+          initialPlace: _placeName == null
+              ? null
+              : PlaceResult(
+                  id: 'entry-location',
+                  name: _placeName!,
+                  address: _address,
+                  latitude: _lat,
+                  longitude: _lng,
+                  rating: _rating,
+                  openingHours: _openingHours,
+                ),
         ),
       ),
     );
@@ -278,6 +291,7 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.readOnly) return _buildReadOnly();
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: itineraryAppBar(
@@ -375,6 +389,127 @@ class _ItineraryEntryFormScreenState extends State<ItineraryEntryFormScreen> {
       ),
     );
   }
+
+  Widget _buildReadOnly() {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: itineraryAppBar(context, 'View Entry Details'),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+          children: [
+            const ItineraryFieldLabel('Type'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.secondaryDark,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIcon(
+                      entryTypeIcon(_type!),
+                      size: 16,
+                      color: AppColors.white,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _type!.label,
+                      style: AppTypography.titleMedium.copyWith(
+                        color: AppColors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            const ItineraryFieldLabel('Location'),
+            EntryLocationCard(
+              placeName: _placeName,
+              address: _address,
+              rating: _rating,
+              onChoose: null,
+              onViewInMap:
+                  _lat != null &&
+                      _lng != null &&
+                      (_placeName?.isNotEmpty ?? false)
+                  ? _viewInMap
+                  : null,
+            ),
+            const SizedBox(height: 26),
+            const ItineraryFieldLabel('Title'),
+            _ReadOnlyValue(value: _title.text),
+            const SizedBox(height: 22),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const ItineraryFieldLabel('Start Time'),
+                      _ReadOnlyValue(
+                        value: _start == null
+                            ? 'Not set'
+                            : ItineraryTime.format(_start!),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const ItineraryFieldLabel('End Time'),
+                      _ReadOnlyValue(
+                        value: _end == null
+                            ? 'Not set'
+                            : ItineraryTime.format(_end!),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            const ItineraryFieldLabel('Notes'),
+            _ReadOnlyValue(
+              value: _notes.text.isEmpty ? 'No notes' : _notes.text,
+              minHeight: 110,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadOnlyValue extends StatelessWidget {
+  final String value;
+  final double minHeight;
+  const _ReadOnlyValue({required this.value, this.minHeight = 51});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    constraints: BoxConstraints(minHeight: minHeight),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    decoration: BoxDecoration(
+      color: AppColors.secondaryLight,
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: AppColors.secondaryDark, width: 2),
+    ),
+    child: Text(value, style: AppTypography.inputText),
+  );
 }
 
 class _TimeField extends StatelessWidget {

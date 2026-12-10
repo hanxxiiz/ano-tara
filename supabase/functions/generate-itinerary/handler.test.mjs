@@ -4,7 +4,7 @@ import { createGenerationHandler } from './handler.mjs';
 import { phase4Context, mockCandidateFetch, activityRows, restaurantRows } from './fixtures/candidate-discovery.mjs';
 
 const tripId = '12345678-1234-1234-1234-123456789abc';
-function backend({ authenticated = true, organizer = true, quotaError = false, eligible = true, databaseError = false } = {}) {
+function backend({ authenticated = true, organizer = true, quotaError = false, requestError = null, eligible = true, databaseError = false } = {}) {
   const events = [], queries = [], charges = [];
   const values = { SUPABASE_URL: 'https://example.test', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service',
     GROQ_API_KEY: 'groq', GROQ_ITINERARY_MODEL: 'test-model', TAVILY_API_KEY: 'tavily', TOMTOM_API_KEY: 'tomtom' };
@@ -24,7 +24,7 @@ function backend({ authenticated = true, organizer = true, quotaError = false, e
       if (name === 'anotara_p3_manage_trip') return { data: organizer };
       assert.equal(name, 'anotara_request_itinerary_generation');
       charges.push(args);
-      return { error: quotaError ? { code: 'P0001' } : null };
+      return { error: quotaError ? { code: 'P0001', hint: 'quota_exceeded:ai_generations' } : requestError };
     },
   };
   const service = { from(table) {
@@ -86,9 +86,19 @@ test('quota denial is checked once and prevents every provider request', async (
     const response = await state.handler(state.request());
     assert.equal(response.status, 403);
     assert.equal(state.charges.length, 1); assert.equal(requests.length, 0);
-    assert.match((await response.json()).error, /quota/);
+    assert.deepEqual(await response.json(), {
+      error: 'You have reached your AI generation limit for this plan period.',
+      code: 'quota_exceeded:ai_generations',
+    });
     assert.deepEqual(state.charges[0], { p_trip_id: tripId, p_input_data: {} });
   });
+});
+
+test('other request errors are not reported as an exhausted AI quota', async () => {
+  const state = backend({ requestError: { code: 'P0001', hint: 'other' } });
+  const response = await state.handler(state.request());
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Unable to start generation; check permissions and your AI quota.' });
 });
 
 test('invalid scope/day, ineligible participants and context failure do not consume credits', async () => {

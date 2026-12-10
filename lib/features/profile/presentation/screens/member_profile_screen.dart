@@ -36,6 +36,7 @@ class MemberProfileScreen extends StatefulWidget {
 class _MemberProfileScreenState extends State<MemberProfileScreen> {
   bool _loading = true;
   MemberPreferences? _prefs;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -45,15 +46,18 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
 
   Future<void> _load() async {
     MemberPreferences? prefs;
+    var failed = false;
     try {
       final load = widget.loadPreferences ?? PreferencesService().loadFor;
       prefs = await load(widget.member.id);
     } catch (e) {
       debugPrint('Member preferences load skipped: $e');
+      failed = true;
     }
     if (!mounted) return;
     setState(() {
       _prefs = prefs;
+      _failed = failed;
       _loading = false;
     });
   }
@@ -156,6 +160,12 @@ class _MemberProfileScreenState extends State<MemberProfileScreen> {
                           ),
                         ),
                       ),
+                    )
+                  else if (_failed)
+                    const AppEmptyState(
+                      icon: Iconsax.warning_2,
+                      title: 'Could not load preferences',
+                      message: 'Pull down to try again.',
                     )
                   else if (prefs == null)
                     AppEmptyState(

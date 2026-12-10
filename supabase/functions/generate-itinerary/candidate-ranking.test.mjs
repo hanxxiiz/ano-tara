@@ -21,7 +21,7 @@ test('ranking payload is bounded and projects no full profiles, identifiers or r
   const payload = buildRankingPayload(input.context, input);
   assert.ok(payload.candidates.length < input.pool.length);
   assert.ok(input.runtime.limitations.some((item) => item.code === 'ranking_input_ceiling'));
-  for (const key of ['participantCount', 'participantDistribution', 'existingEntryId', 'providerPlaceId', 'excerpt', 'url']) assert.ok(!JSON.stringify(payload).includes(`"${key}"`));
+  for (const key of ['participantCount', 'participantDistribution', 'participantRanges', 'existingEntryId', 'providerPlaceId', 'excerpt', 'url']) assert.ok(!JSON.stringify(payload).includes(`"${key}"`));
   assert.equal(payload.budget.scope, 'whole_trip_per_person');
   assert.ok(payload.requirementProfiles.every((profile) => !Object.hasOwn(profile, 'count')));
 });
